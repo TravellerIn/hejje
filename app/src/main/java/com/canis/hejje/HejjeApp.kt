@@ -1,6 +1,7 @@
 package com.canis.hejje
 
 import android.app.Application
+import com.canis.hejje.data.db.SafeDb
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -8,8 +9,14 @@ class HejjeApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** The trips could not be made ready for this version; nothing else is started then, and the first page says so. */
+    var stopped: SafeDb.Problem? = null
+        private set
+
     override fun onCreate() {
         super.onCreate()
+        stopped = SafeDb.problem(this)
+        if (stopped != null) return
         container = AppContainer(this)
         container.notifier.createChannels()
         // If the app was killed or the phone rebooted mid-drive, pick the recording up again.

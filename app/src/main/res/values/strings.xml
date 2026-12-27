@@ -420,6 +420,26 @@
     <string name="github_help_limit">Goes on by itself in about an hour.</string>
     <string name="github_help_copy">Hejje makes a backup file on this phone before the first sync, and it didn\'t work. Free some space and sync again. Nothing was changed.</string>
     <string name="github_help_list">GitHub didn\'t send the whole list, so nothing was changed. Tries again by itself.</string>
+    <string name="github_fail_space">phone almost full</string>
+    <string name="github_help_space">Free some space and sync again. Nothing was changed.</string>
+    <string name="github_fail_paused">a drive is being recorded</string>
+    <string name="github_help_paused">Goes on by itself after the drive.</string>
+    <string name="github_verified">Last checked on GitHub %1$s</string>
+    <plurals name="github_twins">
+        <item quantity="one">%1$d drive was also recorded by another device. Both are in the backup; here only one is shown and counted.</item>
+        <item quantity="other">%1$d drives were also recorded by another device. Both are in the backup; here only one of each is shown and counted.</item>
+    </plurals>
+    <plurals name="github_restore_ready">
+        <item quantity="one">%1$d trip was restored and checked. It appears once Hejje is opened anew.</item>
+        <item quantity="other">%1$d trips were restored and checked. They appear once Hejje is opened anew.</item>
+    </plurals>
+    <string name="github_restore_nothing">Every trip in the backup is already here.</string>
+    <string name="github_restore_open">Open anew</string>
+    <string name="github_restore_failed">The backup could not be restored whole, so nothing here was changed.</string>
+    <string name="upgrade_title">Your trips are safe</string>
+    <string name="upgrade_no_space">This version of Hejje first makes a copy of your trips, and there is too little space for it. Free some space, then try again. Nothing was changed.</string>
+    <string name="upgrade_different">After the update not everything was there, so Hejje put your trips back as they were and stopped. Try again, or install the version you had before.</string>
+    <string name="upgrade_again">Try again</string>
     <string name="github_help_newer">Another device uses a newer Hejje. Nothing was changed.</string>
     <plurals name="github_safe_here">
         <item quantity="one">%d trip is waiting, safe on this phone.</item>
@@ -442,6 +462,10 @@
     <string name="github_part_vehicle">vehicle</string>
     <string name="github_a_trip">A trip</string>
     <string name="github_got_it">Got it</string>
+    <plurals name="github_unreadable">
+        <item quantity="one">%d trip on this phone cannot be read and is not in the backup. Nothing about it was changed.</item>
+        <item quantity="other">%d trips on this phone cannot be read and are not in the backup. Nothing about them was changed.</item>
+    </plurals>
     <plurals name="github_damaged">
         <item quantity="one">%d damaged file on GitHub was skipped. Your trips here are not touched by it.</item>
         <item quantity="other">%d damaged files on GitHub were skipped. Your trips here are not touched by them.</item>

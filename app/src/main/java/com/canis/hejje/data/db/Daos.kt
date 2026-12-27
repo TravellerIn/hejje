@@ -8,6 +8,11 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+private const val MARK = "SELECT t.id, t.uuid, t.note, t.startPlace, t.endPlace, t.vehicleId, t.passenger, t.editedAt, " +
+    "(SELECT group_concat(id) FROM (SELECT id FROM segments WHERE tripId = t.id ORDER BY id)) AS segments, " +
+    "(SELECT group_concat(id) FROM (SELECT id FROM trip_raw WHERE tripId = t.id ORDER BY id)) AS raw, " +
+    "(SELECT group_concat(name, char(10)) FROM (SELECT g.name FROM tags g JOIN trip_tags x ON x.tagId = g.id WHERE x.tripId = t.id ORDER BY g.name)) AS tags FROM trips t"
+
 @Dao
 interface TripDao {
     @Transaction
@@ -62,6 +67,12 @@ interface TripDao {
     /** Trips that share time with one from [start] to [end]. */
     @Query("SELECT uuid, startTime, endTime FROM trips WHERE startTime < :end AND endTime > :start")
     suspend fun during(start: Long, end: Long): List<TripTime>
+
+    @Query("$MARK ORDER BY t.startTime DESC")
+    suspend fun marks(): List<TripMark>
+
+    @Query("$MARK WHERE t.uuid = :uuid")
+    suspend fun mark(uuid: String): TripMark?
 
     @Query("SELECT * FROM trips WHERE uuid = :uuid LIMIT 1")
     suspend fun byUuid(uuid: String): TripEntity?
@@ -120,6 +131,14 @@ interface TripDao {
 
     @Query("SELECT t.name FROM tags t JOIN trip_tags x ON x.tagId = t.id WHERE x.tripId = :tripId")
     suspend fun tagNames(tripId: Long): List<String>
+}
+
+/** A trip without its drive: what tells whether it changed. [segments] and [raw]: row numbers, new ones whenever a drive is saved. */
+data class TripMark(
+    val id: Long, val uuid: String, val note: String, val startPlace: String?, val endPlace: String?, val vehicleId: Long?, val passenger: Boolean, val editedAt: Long,
+    val segments: String?, val raw: String?, /** Names with a line break between them. */ val tags: String?,
+) {
+    fun tagNames(): List<String> = tags?.split('\n').orEmpty().filter { it.isNotEmpty() }
 }
 
 @Dao

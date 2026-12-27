@@ -1,0 +1,157 @@
+package com.canis.hejje.data
+
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.canis.hejje.HejjeApp
+import com.canis.hejje.data.db.HejjeDb
+import com.canis.hejje.data.db.SafeDb
+import com.canis.hejje.data.db.UpgradeStop
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** The one file with every drive: an upgrade that goes wrong, or is cut off, must leave it as it was. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class SafeDbTest {
+    private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
+    private val name = "safe.db"
+    private val file: File get() = app.getDatabasePath(name)
+
+    @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), HejjeDb::class.java)
+
+    @After fun clean() { file.parentFile!!.listFiles()!!.filter { it.name.startsWith("safe") }.forEach { it.delete() } }
+
+    /** A phone with 30 trips, as version [v] kept them. */
+    private fun old(v: Int, trips: Int = 30) {
+        clean()
+        helper.createDatabase(name, v).apply {
+            val columns = query("PRAGMA table_info(trips)").use { c ->
+                buildList { while (c.moveToNext()) if (c.getInt(3) == 1 && c.getString(1) !in setOf("id", "uuid", "distanceM", "note", "endTime")) add(c.getString(1) to if (c.getString(2) == "TEXT") "'x'" else "0") }
+            }
+            for (i in 1..trips) {
+                execSQL("INSERT INTO trips (id, uuid, distanceM, note, endTime${columns.joinToString("") { ", " + it.first }}) VALUES ($i, 'u-$i', ${i * 100.25}, 'note $i', ${i * 1000}${columns.joinToString("") { ", " + it.second }})")
+                execSQL("INSERT INTO segments (tripId, startTime, endTime, data) VALUES ($i, 0, 1, zeroblob(${i * 1000}))")
+            }
+            execSQL("INSERT INTO zones (name, lat, lon, radiusM) VALUES ('Home', 1.9, 2.6, 300.0)")
+            close()
+        }
+    }
+
+    private fun open() = HejjeDb.create(app, name = name)
+    private fun <T> read(f: File, work: (SQLiteDatabase) -> T): T = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY).use(work)
+    private fun trips(f: File) = read(f) { db -> db.rawQuery("SELECT group_concat(uuid || distanceM || note) FROM trips", null).use { it.moveToFirst(); it.getString(0) } }
+
+    @Test fun everyVersion_isCopiedChecked_andOpens() {
+        for (v in 1..11) {
+            old(v)
+            val before = trips(file)
+            open().run { assertEquals("from $v", 30L, openHelper.writableDatabase.query("SELECT count(*) FROM trips").use { it.moveToFirst(); it.getLong(0) }); close() }
+            assertEquals(12, SafeDb.version(file)); assertEquals(before, trips(file))
+            val copy = File(file.path + SafeDb.COPY)
+            assertEquals("the copy is the old one", v, SafeDb.version(copy)); assertEquals(before, trips(copy))
+            // Kept until a later start, and a backup after it.
+            SafeDb.tidy(app, verifiedAt = 0, startedAt = System.currentTimeMillis() + 5_000, name = name); assertTrue(copy.exists())
+            SafeDb.tidy(app, verifiedAt = Long.MAX_VALUE, startedAt = System.currentTimeMillis() - 60_000, name = name); assertTrue("the same start", copy.exists())
+            SafeDb.tidy(app, verifiedAt = Long.MAX_VALUE, startedAt = System.currentTimeMillis() + 5_000, name = name); assertFalse(copy.exists())
+        }
+    }
+
+    @Test fun whatIsStillInTheLog_isCopiedToo() {
+        old(11)
+        val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
+        db.execSQL("UPDATE trips SET note = 'only in the log' WHERE id = 1")
+        // The app dies here: the files stay as they are.
+        val dead = file.parentFile!!.listFiles()!!.filter { it.name.startsWith("safe.db") }.associate { it.name to it.readBytes() }
+        db.close()
+        dead.forEach { (n, b) -> File(file.parentFile, n).writeBytes(b) }
+        assertTrue(File(file.path + "-wal").length() > 0)
+        open().run { openHelper.writableDatabase; close() }
+        assertTrue("only in the log" in trips(File(file.path + SafeDb.COPY))); assertTrue("only in the log" in trips(file))
+    }
+
+    @Test fun cutOffAtAnyStep_itStartsAgainFromTheSame() {
+        for (v in 1..11) for (cut in v until 12) {
+            old(v, trips = 5)
+            val before = trips(file)
+            // Killed inside the upgrade: some steps are done and nothing was committed.
+            SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).let { db ->
+                db.beginTransaction()
+                db.execSQL("ALTER TABLE trips ADD COLUMN half$cut TEXT"); db.execSQL("DELETE FROM segments"); db.version = cut + 1
+                db.endTransaction(); db.close()
+            }
+            // And while the copy was being written.
+            File(file.path + SafeDb.COPY + ".part").writeBytes(ByteArray(100)); File(file.path + SafeDb.COPY).writeBytes(ByteArray(50))
+            open().run { openHelper.writableDatabase; close() }
+            assertEquals("$v cut at $cut", before, trips(file)); assertEquals(5L, read(file) { SafeDb.count(it) }.rows["segments"])
+        }
+    }
+
+    @Test fun lostRows_putTheOldOneBack() {
+        old(11)
+        val before = trips(file)
+        // A step that loses something.
+        val bad = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_11_12.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
+        }
+        val db = androidx.room.Room.databaseBuilder(app, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory()).addMigrations(bad).allowMainThreadQueries().build()
+        val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
+        assertEquals(SafeDb.Problem.DIFFERENT, (stop as UpgradeStop).why)
+        runCatching { db.close() }
+        assertEquals(11, SafeDb.version(file)); assertEquals(before, trips(file))
+        assertEquals("told on the first screen", SafeDb.Problem.DIFFERENT, SafeDb.problem(app, name))
+        SafeDb.again(app, name); assertNull(SafeDb.problem(app, name))
+        open().run { openHelper.writableDatabase; close() }
+        assertEquals(before, trips(file))
+    }
+
+    @Test fun withoutSpace_nothingIsTouched() {
+        old(9)
+        val bytes = file.readBytes()
+        assertEquals(SafeDb.Problem.NO_SPACE, SafeDb.problem(app, name) { 1000 })
+        assertNull(SafeDb.problem(app, name))
+        assertTrue(bytes.contentEquals(file.readBytes()))
+        clean(); assertNull("a new phone", SafeDb.problem(app, name))
+    }
+
+    private fun fingerprint(f: File) = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { SafeDb.fingerprint(it) }
+
+    @Test fun aRestoredOne_takesItsPlace_unlessSomethingChangedHere() {
+        old(11); open().run { openHelper.writableDatabase; close() }
+        val restored = File(file.path + SafeDb.RESTORED)
+        fun prepare() { file.copyTo(restored, overwrite = true); SQLiteDatabase.openDatabase(restored.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE trips SET note = 'restored'") }; SafeDb.ready(file, fingerprint(file)) }
+        val before = trips(file)
+
+        prepare()
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE trips SET editedAt = 99 WHERE id = 2") }
+        open().run { openHelper.writableDatabase; close() }
+        assertEquals("edited since: what is here stays", before, trips(file)); assertFalse(restored.exists())
+
+        prepare()
+        open().run { openHelper.writableDatabase; close() }
+        assertTrue("restored" in trips(file)); assertEquals(before, trips(File(file.path + SafeDb.REPLACED)))
+
+        // A broken one never does.
+        val now = trips(file)
+        prepare(); restored.writeBytes(ByteArray(5000) { 7 })
+        open().run { openHelper.writableDatabase; close() }
+        assertEquals(now, trips(file))
+
+        // Cut off between the two renames.
+        prepare(); File(file.path + SafeDb.REPLACED).delete(); file.renameTo(File(file.path + SafeDb.REPLACED))
+        open().run { openHelper.writableDatabase; close() }
+        assertTrue("restored" in trips(file))
+        assertNotNull(restored)
+    }
+}

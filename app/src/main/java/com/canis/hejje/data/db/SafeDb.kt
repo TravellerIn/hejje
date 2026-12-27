@@ -1,0 +1,205 @@
+package com.canis.hejje.data.db
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import com.canis.hejje.domain.HejjeJson
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+
+/** The trips' database could not be made ready for this version. The one from before is untouched. */
+class UpgradeStop(val why: SafeDb.Problem) : IOException(why.name)
+
+/**
+ * Looks after the one file that holds every drive. Before a newer Hejje changes its tables, it is copied (with what
+ * is still in its write-ahead log), the copy is opened and checked, and afterwards both are compared: with
+ * anything missing, the copy goes back. The same care when a restored database takes its place.
+ */
+object SafeDb {
+    enum class Problem { NO_SPACE, NO_COPY, DIFFERENT }
+
+    const val COPY = ".before-upgrade"
+    const val RESTORED = ".restored"
+    const val REPLACED = ".before-restore"
+    /** Left for whoever keeps something that belongs to the database: it was exchanged. */
+    const val SWAPPED = ".swapped"
+    private const val FAILED = ".upgrade-failed"
+    private const val SPARE = 50L * 1024 * 1024
+    private val EXTRA = listOf("-wal", "-journal", "-shm")
+
+    private fun with(f: File, end: String) = File(f.path + end)
+
+    /** Rows of each table and the sums that would tell of a drive lost or changed. */
+    @Serializable
+    data class Count(val rows: Map<String, Long>, val sums: Map<String, Double>)
+
+    /** The version in the file itself, without opening it; 0 for none. */
+    fun version(file: File): Int = if (file.length() < 100) 0 else RandomAccessFile(file, "r").use { it.seek(60); it.readInt() }
+
+    /** What keeps this version from opening the trips, before anything is opened. Quick: for the first screen. */
+    fun problem(context: Context, name: String = HejjeDb.NAME, space: (File) -> Long = { it.usableSpace }): Problem? {
+        val file = context.getDatabasePath(name)
+        if (version(file) !in 1 until HejjeDb.VERSION) return null
+        if (with(file, FAILED).exists()) return Problem.DIFFERENT
+        return if (space(file.parentFile!!) < needed(file)) Problem.NO_SPACE else null
+    }
+
+    /** The person wants to try once more. */
+    fun again(context: Context, name: String = HejjeDb.NAME) { with(context.getDatabasePath(name), FAILED).delete() }
+
+    private fun needed(file: File) = 2 * (file.length() + with(file, "-wal").length()) + SPARE
+
+    private fun open(file: File) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
+
+    private fun SQLiteDatabase.sound(): Boolean = rawQuery("PRAGMA quick_check(1)", null).use { it.moveToFirst() && it.getString(0) == "ok" }
+
+    fun count(db: SQLiteDatabase): Count = count { sql -> db.rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getDouble(if (c.columnCount > 1) 1 else 0)) } } }
+    private fun count(db: SupportSQLiteDatabase): Count = count { sql -> db.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getDouble(if (c.columnCount > 1) 1 else 0)) } } }
+
+    private fun count(ask: (String) -> List<Pair<String?, Double>>): Count {
+        val tables = ask("SELECT name, 0 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata', 'room_master_table')").mapNotNull { it.first }
+        val rows = tables.associateWith { t -> ask("SELECT '', count(*) FROM `$t`").single().second.toLong() }
+        val sums = SUMS.filterKeys { it.substringBefore(' ') in tables }.mapValues { (t, sum) -> ask("SELECT '', coalesce($sum, 0) FROM ${t.substringBefore(' ')}").single().second }
+        return Count(rows, sums)
+    }
+
+    private val SUMS = mapOf(
+        "trips distance" to "sum(distanceM)", "trips time" to "sum(endTime - startTime)", "trips notes" to "sum(length(note))",
+        "segments bytes" to "sum(length(data))", "raw_points time" to "sum(t)", "zones radius" to "sum(radiusM)",
+    )
+
+    /** Nothing that was there is missing. New tables, and rows in them, are fine. */
+    fun holds(before: Count, after: Count): Boolean =
+        before.rows.all { (t, n) -> after.rows[t] == n } && before.sums.all { (t, x) -> after.sums[t]?.let { kotlin.math.abs(it - x) <= 1e-6 * maxOf(1.0, kotlin.math.abs(x)) } == true }
+
+    private fun copy(from: File, to: File) {
+        val tmp = with(to, ".part")
+        from.inputStream().use { i -> tmp.outputStream().use { o -> i.copyTo(o, 256 * 1024); o.fd.sync() } }
+        if (tmp.length() != from.length() || !tmp.renameTo(to)) throw IOException("Copy failed")
+    }
+
+    /** A database that is open, with its log. The caller keeps others from writing meanwhile. */
+    fun copyOpen(from: File, to: File) {
+        copy(from, to)
+        with(from, "-wal").let { if (it.length() > 0) copy(it, with(to, "-wal")) }
+    }
+
+    private fun remove(f: File) { (EXTRA + "").forEach { with(f, it).delete() } }
+
+    /** Copies and checks before an upgrade; null when there is none to make. Nobody has the file open. */
+    private fun before(file: File, target: Int): Count? {
+        if (version(file) !in 1 until target) return null
+        if (file.parentFile!!.usableSpace < needed(file)) throw UpgradeStop(Problem.NO_SPACE)
+        val copy = with(file, COPY)
+        try {
+            remove(copy)
+            copy(file, copy)
+            // What was not yet written into the main file, or was cut off while it was, belongs to it.
+            for (end in listOf("-wal", "-journal")) if (with(file, end).length() > 0) copy(with(file, end), with(copy, end))
+            return open(copy).use { db ->
+                if (!db.sound()) throw IOException("The copy cannot be read")
+                count(db)
+            }
+        } catch (e: Exception) {
+            remove(copy)
+            throw UpgradeStop(Problem.NO_COPY)
+        }
+    }
+
+    private fun putBack(file: File) {
+        val copy = with(file, COPY)
+        remove(file)
+        copy(copy, file)
+        with(file, FAILED).writeText("")
+    }
+
+    /** Puts a restored database in place of the one here, which is kept beside it; back again when it does not open. */
+    private fun swap(file: File) {
+        val new = with(file, RESTORED)
+        val ready = with(file, "$RESTORED.ready")
+        val old = with(file, REPLACED)
+        if (!ready.exists()) {
+            // Cut off between the two renames.
+            if (!file.exists() && old.exists()) old.renameTo(file)
+            return
+        }
+        val was = runCatching { HejjeJson.decodeFromString(Fingerprint.serializer(), ready.readText()) }.getOrNull()
+        val same = !file.exists() && old.exists() || file.exists() && was != null && runCatching { open(file).use { fingerprint(it) } }.getOrNull() == was
+        // Something was recorded or edited since the copy was made: what is here stays.
+        if (!new.exists() || !same) { ready.delete(); remove(new); return }
+        if (file.exists()) {
+            remove(old)
+            if (!file.renameTo(old)) { ready.delete(); return }
+            old.setLastModified(System.currentTimeMillis()) // when it was put aside, for [tidy]
+            EXTRA.forEach { with(file, it).delete() } // empty: opened and closed just now
+        }
+        val fine = new.renameTo(file) && runCatching { open(file).use { it.sound() && it.version == HejjeDb.VERSION } }.getOrDefault(false)
+        if (!fine) { remove(file); old.renameTo(file) } else with(file, SWAPPED).writeText("")
+        ready.delete()
+    }
+
+    /** Whether anything a person would miss was written between two looks. The diagnostics log is not. */
+    @Serializable
+    data class Fingerprint(val count: Count, val text: String)
+
+    fun fingerprint(file: File): Fingerprint = open(file).use { fingerprint(it) }
+
+    fun fingerprint(db: SQLiteDatabase): Fingerprint {
+        val c = count(db)
+        fun one(sql: String) = db.rawQuery(sql, null).use { if (it.moveToFirst()) it.getString(0).orEmpty() else "" }
+        val text = listOf(
+            "SELECT max(id) || ',' || sum(editedAt) FROM trips", "SELECT max(id) FROM segments", "SELECT max(id) FROM trip_raw", "SELECT max(id) FROM raw_points", "SELECT max(id) FROM obd_points",
+            "SELECT group_concat(id || name || lat || lon || radiusM || icon || hide || coalesce(tag, '') || rating || coalesce(purpose, '')) FROM zones",
+            "SELECT group_concat(id || name) FROM road_segments", "SELECT group_concat(id || kind || coalesce(name, '') || count) FROM sightings", "SELECT group_concat(uuid || name || body) FROM saved_views",
+        ).joinToString("|") { one(it) }
+        return Fingerprint(c.copy(rows = c.rows - setOf("log", "places", "changes", "stop_asks")), text)
+    }
+
+    /** The restored database is whole and checked: it takes its place when Hejje next starts. */
+    fun ready(file: File, was: Fingerprint) {
+        val tmp = with(file, "$RESTORED.ready.part")
+        tmp.writeText(HejjeJson.encodeToString(Fingerprint.serializer(), was))
+        if (!tmp.renameTo(with(file, "$RESTORED.ready"))) throw IOException("Cannot write")
+    }
+
+    /** The copies go only once the new database was opened by an earlier start and all of it is on GitHub. */
+    fun tidy(context: Context, verifiedAt: Long, startedAt: Long, name: String = HejjeDb.NAME) {
+        val file = context.getDatabasePath(name)
+        for (end in listOf(COPY, REPLACED)) with(file, end).let { if (it.exists() && it.lastModified() < startedAt && verifiedAt > startedAt) remove(it) }
+    }
+
+    /** Does all of it when the database is first opened, on whatever thread that is (never the main one). */
+    class Factory(private val from: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()) : SupportSQLiteOpenHelper.Factory {
+        override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
+            val name = configuration.name ?: return from.create(configuration)
+            return Guarded(from.create(configuration), configuration.context.getDatabasePath(name), configuration.callback.version)
+        }
+    }
+
+    private class Guarded(private val helper: SupportSQLiteOpenHelper, private val file: File, private val target: Int) : SupportSQLiteOpenHelper by helper {
+        private var checked = false
+
+        @Synchronized private fun check() {
+            if (checked) return
+            swap(file)
+            val before = before(file, target)
+            if (before != null) {
+                // All steps in one transaction of Android's helper: cut off, the file is as it was.
+                val after = helper.writableDatabase.let { count(it) }
+                if (!holds(before, after)) {
+                    helper.close()
+                    putBack(file)
+                    throw UpgradeStop(Problem.DIFFERENT)
+                }
+            }
+            checked = true
+        }
+
+        override val writableDatabase: SupportSQLiteDatabase get() { check(); return helper.writableDatabase }
+        override val readableDatabase: SupportSQLiteDatabase get() { check(); return helper.readableDatabase }
+    }
+}

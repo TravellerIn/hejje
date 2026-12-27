@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class, SightingEntity::class,
         TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class,
     ],
-    version = 12,
+    version = HejjeDb.VERSION,
     exportSchema = true,
 )
 abstract class HejjeDb : RoomDatabase() {
@@ -31,6 +31,9 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun savedViews(): SavedViewDao
 
     companion object {
+        const val VERSION = 12
+        const val NAME = "hejje.db"
+
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
 
         fun insertPresetTags(db: SupportSQLiteDatabase) {
@@ -177,11 +180,11 @@ abstract class HejjeDb : RoomDatabase() {
             trigger("tag_off", "DELETE ON trip_tags", "(SELECT uuid FROM trips WHERE id = OLD.tripId)")
         }
 
-        fun create(context: Context, inMemory: Boolean = false): HejjeDb {
+        fun create(context: Context, inMemory: Boolean = false, name: String = NAME): HejjeDb {
             val builder = if (inMemory) {
                 Room.inMemoryDatabaseBuilder(context, HejjeDb::class.java).allowMainThreadQueries()
             } else {
-                Room.databaseBuilder(context, HejjeDb::class.java, "hejje.db")
+                Room.databaseBuilder(context, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory())
             }
             return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)

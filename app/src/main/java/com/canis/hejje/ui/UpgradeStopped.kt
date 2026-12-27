@@ -1,0 +1,45 @@
+package com.canis.hejje.ui
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.canis.hejje.R
+import com.canis.hejje.data.db.SafeDb
+import com.canis.hejje.ui.theme.HejjeTheme
+
+/** Instead of everything else when the trips could not be made ready for this version. They are as they were. */
+@Composable
+fun UpgradeStopped(why: SafeDb.Problem) {
+    val context = LocalContext.current
+    HejjeTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                Text(stringResource(R.string.upgrade_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(if (why == SafeDb.Problem.NO_SPACE) R.string.upgrade_no_space else R.string.upgrade_different), style = MaterialTheme.typography.bodyLarge)
+                Button({ SafeDb.again(context); restart(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.upgrade_again)) }
+            }
+        }
+    }
+}
+
+/** Closes Hejje and opens it anew: a database is only ever exchanged before anything has it open. */
+fun restart(context: Context) {
+    val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: return
+    context.startActivity(Intent.makeRestartActivityTask(open))
+    Runtime.getRuntime().exit(0)
+}
