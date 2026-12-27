@@ -900,6 +900,11 @@
     <string name="obd_rpm_avg_top">Average / top RPM</string>
     <string name="obd_warm_up">Warm-up</string>
     <string name="obd_coolant_peak">Coolant peak</string>
+    <string name="obd_intake">Intake air temperature</string>
+    <string name="obd_intake_note">The air going into the engine. The engine bay warms it, most of all in slow traffic, so it is usually hotter than the weather.</string>
+    <string name="obd_intake_description">Intake air temperature over the trip, from %1$s to %2$s</string>
+    <string name="obd_intake_low">Lowest</string>
+    <string name="obd_intake_high">Highest</string>
     <string name="obd_battery">Battery</string>
     <string name="obd_health_section">Car health</string>
     <string name="obd_fault_lamp">Fault lamp</string>

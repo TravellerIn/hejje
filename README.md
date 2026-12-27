@@ -69,6 +69,7 @@
 - Drives started by hand look for your saved adapters (3 tries each); the one that answers sets the vehicle. None answering: the drive is recorded without OBD.
 - The car's wheel speed leads speed and distance, corrected against GPS. If the adapter drops, the drive carries on with GPS.
 - Per trip: fuel used and economy (estimates), idling, RPM, warm-up, battery and the check-engine state. Time by RPM is split into fifths of each vehicle's highest RPM.
+- The intake air temperature over the drive is a chart in line with the others, for cars that report it without an air flow sensor (drives recorded from 1.45.0 on).
 - **The engine** rests at the end of OBD trip pages and of Insights: scroll past everything to meet it. It shows its moods along the drive (tap one to see where) and says a few calm, true lines from the readings. It never appears for drives without the adapter.
 - A sensor that stops answering during a drive has no value after about 15 seconds (up to a minute on a slow adapter), instead of repeating its last one (from 1.47.0 on; earlier trips keep what was recorded).
 - Read-only: Hejje never clears fault codes or changes anything in the car.

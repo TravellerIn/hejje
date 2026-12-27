@@ -26,6 +26,7 @@ import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
+import com.canis.hejje.domain.TripRaw
 import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdLive
@@ -85,11 +86,20 @@ class ObdScreensTest {
         return Segment(s.start, s.end, SegmentData(d.route, d.profile, d.events, d.baro, track))
     }
 
+    /** The drive's raw readings: the intake air cools while it moves and warms while it stands. */
+    private fun intake(s: Segment): TripRaw {
+        val p = s.data.profile
+        var c = 44f
+        val values = FloatArray(p.size) { i -> c += ((if (p.moving[i] > 0) 31f else 50f) - c) * .06f; c }
+        return TripRaw(s.start, s.end, obdT = LongArray(p.size) { it.toLong() * p.stepMs }, obd = mapOf("iat" to values))
+    }
+
     private suspend fun seed() {
         val c = app.container
         val sim = DriveSim(t = System.currentTimeMillis() - 3_600_000L, pressureAtStart = 915f)
         sim.drive(240, 14f).drive(30, 9f, turnPerSec = 3.0).drive(300, 22f).idle(70).drive(200, 16f, turnPerSec = -0.4).drive(20, 0f, accel = 1.6f)
-        c.trips.insertTrip("obd1", listOf(withObd(sim.segment())), "", "Home", "Indiranagar", emptyList())
+        val drive = withObd(sim.segment())
+        c.trips.insertTrip("obd1", listOf(drive), "", "Home", "Indiranagar", emptyList(), raw = listOf(intake(drive)))
         val profile = ObdProfile("ELM327 v1.5", "6", listOf(Pid.STATUS, Pid.LOAD, Pid.COOLANT, Pid.RPM, Pid.SPEED, Pid.MAF, Pid.THROTTLE, Pid.VOLTS), "MA3EWDE1S00123456", 12.6f, 14.2f, true)
         c.settings.update {
             it.copy(
@@ -140,6 +150,10 @@ class ObdScreensTest {
         scrollTo("Engine")
         await("Fuel used")
         shot("obd-detail-1")
+        rule.waitUntil("the intake trend", 10_000) {
+            rule.mainClock.advanceTimeBy(500)
+            rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Intake air temperature over the trip", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         scrollTo("Car health")
         shot("obd-detail-2")
     }

@@ -44,7 +44,11 @@ import kotlin.math.max
 private val noteLock = Mutex()
 
 /** Speed-over-time series for the chart, with the place and time of every sample. */
-class ChartSeries(val speeds: FloatArray, val times: LongArray, val lat: DoubleArray, val lon: DoubleArray, val alts: FloatArray = FloatArray(speeds.size) { Float.NaN }) {
+class ChartSeries(
+    val speeds: FloatArray, val times: LongArray, val lat: DoubleArray, val lon: DoubleArray, val alts: FloatArray = FloatArray(speeds.size) { Float.NaN },
+    /** How much time one sample stands for, ms. */
+    val spanMs: Long = 0,
+) {
     val size: Int get() = speeds.size
 
     companion object {
@@ -83,7 +87,7 @@ class ChartSeries(val speeds: FloatArray, val times: LongArray, val lat: DoubleA
                     i = end
                 }
             }
-            return ChartSeries(speeds.toFloatArray(), times.toLongArray(), lat.toDoubleArray(), lon.toDoubleArray(), alts.toFloatArray())
+            return ChartSeries(speeds.toFloatArray(), times.toLongArray(), lat.toDoubleArray(), lon.toDoubleArray(), alts.toFloatArray(), group * segments.maxOf { it.data.profile.stepMs }.toLong())
         }
     }
 }
@@ -252,6 +256,16 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
             emit(UsualState(whole?.usual))
             if (whole != null && saved.isNotEmpty()) emit(UsualState(whole.usual, runCatching { container.similar.segments(tripId, saved) }.getOrDefault(emptyList())))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UsualState())
+
+    /**
+     * The air going into the engine over the drive, one value per sample of the chart; empty without any.
+     * Read from the raw readings kept with the trip, once the page has settled.
+     */
+    val intake: StateFlow<FloatArray> = loaded.transformLatest { l ->
+        if (l?.obd == null) { emit(FloatArray(0)); return@transformLatest }
+        kotlinx.coroutines.delay(600)
+        emit(runCatching { com.canis.hejje.obd.IntakeTrend.of(trips.raw(tripId), l.chart.times, l.chart.spanMs) }.getOrDefault(FloatArray(0)))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FloatArray(0))
 
     /** What others recorded along the wild parts of the drive; looked up after everything else. */
     val wild: StateFlow<WildState> = combine(loaded, container.settings.data.map { it.mapWildlife to it.mapLand }.distinctUntilChanged(), container.db.zones().observe()) { l, on, _ -> l to on }

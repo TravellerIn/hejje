@@ -15,17 +15,19 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
+import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SeriesChart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** The trip's car figures from the OBD adapter: engine, time by RPM, and the car's health. */
 @Composable
-internal fun ObdSections(s: ObdStats, f: Formatter) {
+internal fun ObdSections(s: ObdStats, f: Formatter, intake: @Composable () -> Unit = {}) {
     val est = stringResource(R.string.obd_est)
     Column {
         SectionTitle(stringResource(R.string.obd_engine_section))
@@ -64,6 +66,7 @@ internal fun ObdSections(s: ObdStats, f: Formatter) {
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
+        intake()
         SectionTitle(stringResource(R.string.obd_health_section))
         StatRow {
             StatTile(stringResource(R.string.obd_fault_lamp), stringResource(if (s.mil) R.string.obd_lamp_on else R.string.obd_lamp_off), Modifier.weight(1f))
@@ -79,5 +82,27 @@ internal fun ObdSections(s: ObdStats, f: Formatter) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp),
         )
+    }
+}
+
+/** The air going into the engine over the drive ([values], see [com.canis.hejje.obd.IntakeTrend]), in line with the other charts. */
+@Composable
+internal fun IntakeSection(values: FloatArray, selected: Int, onSelect: (Int) -> Unit) {
+    val known = values.filter { !it.isNaN() }
+    if (known.size < 2) return
+    val lo = known.min()
+    val hi = known.max()
+    // At least 20 degrees tall, so a steady temperature looks steady.
+    val low = floor(((lo + hi) / 2f - max(20f, hi - lo) / 2f) / 5f) * 5f
+    val high = ceil(((lo + hi) / 2f + max(20f, hi - lo) / 2f) / 5f) * 5f
+    InfoTitle(stringResource(R.string.obd_intake), stringResource(R.string.obd_intake_note))
+    SeriesChart(
+        values, low, high, ObdFormat.temp(high), ObdFormat.temp(low),
+        stringResource(R.string.obd_intake_description, ObdFormat.temp(lo), ObdFormat.temp(hi)),
+        selected = selected, onSelect = onSelect, valueLabel = { ObdFormat.temp(it) },
+    )
+    StatRow {
+        StatTile(stringResource(R.string.obd_intake_low), ObdFormat.temp(lo), Modifier.weight(1f))
+        StatTile(stringResource(R.string.obd_intake_high), ObdFormat.temp(hi), Modifier.weight(1f))
     }
 }

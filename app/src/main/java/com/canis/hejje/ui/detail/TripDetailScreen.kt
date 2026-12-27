@@ -595,7 +595,10 @@ fun TripDetailScreen(
                             passenger = trip.passenger, unset = vehicle.unset,
                         )
                     }
-                    if (obdStats != null) item(key = "obd") { ObdSections(obdStats, f) }
+                    if (obdStats != null) item(key = "obd") {
+                        val intake by vm.intake.collectAsStateWithLifecycle()
+                        ObdSections(obdStats, f) { IntakeSection(intake, selected, pick) }
+                    }
                     item(key = "route") { RouteSection(stats.shape, f) }
                     // The engine rests here, past everything else; only when the adapter saw the drive.
                     val engine = state.engine
