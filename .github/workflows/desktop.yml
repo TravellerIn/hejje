@@ -1,0 +1,39 @@
+name: Desktop
+
+# Only when the desktop app, or the code it shares with the Android app, changed.
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - 'app/src/main/java/com/canis/hejje/sync/**'
+      - 'app/src/main/java/com/canis/hejje/domain/**'
+      - 'app/src/main/java/com/canis/hejje/obd/**'
+      - 'app/src/main/java/com/canis/hejje/engine/EngineMood.kt'
+      - 'app/src/main/java/com/canis/hejje/data/GithubApi.kt'
+      - 'app/src/main/java/com/canis/hejje/data/db/Entities.kt'
+      - 'app/src/test/java/com/canis/hejje/data/FakeGithub.kt'
+      - 'app/src/test/java/com/canis/hejje/domain/DriveSim.kt'
+      - 'app/src/test/java/com/canis/hejje/domain/Synthetic.kt'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test
+        working-directory: desktop
+        run: ./gradlew test --stacktrace
