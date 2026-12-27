@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hejje
+Comment=Your drives, from your own backup
+Exec=@DIR@/bin/hejje-desktop
+Icon=@DIR@/lib/hejje-desktop.png
+Terminal=false
+Categories=Utility;Maps;
+StartupWMClass=com-canis-hejje-desktop-MainKt
