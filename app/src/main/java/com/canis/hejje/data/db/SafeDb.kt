@@ -27,6 +27,8 @@ object SafeDb {
     const val REPLACED = ".before-restore"
     /** Left for whoever keeps something that belongs to the database: it was exchanged. */
     const val SWAPPED = ".swapped"
+    /** The upgraded one that was found wanting: something may have been recorded in it. */
+    const val WANTING = ".after-upgrade"
     private const val FAILED = ".upgrade-failed"
     /** What was counted before; gone once it was compared. */
     const val COUNTED = ".before-upgrade.count"
@@ -53,7 +55,7 @@ object SafeDb {
     /** The person wants to try once more. */
     fun again(context: Context, name: String = HejjeDb.NAME) { with(context.getDatabasePath(name), FAILED).delete() }
 
-    private fun needed(file: File) = 2 * (file.length() + with(file, "-wal").length()) + SPARE
+    private fun needed(file: File) = 3 * (file.length() + with(file, "-wal").length()) + SPARE
 
     private fun open(file: File) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
 
@@ -69,14 +71,17 @@ object SafeDb {
         return Count(rows, sums)
     }
 
+    /** Emptied in daily use. */
+    private val PASSING = setOf("raw_points", "obd_points", "log", "changes", "places", "stop_asks")
     private val SUMS = mapOf(
         "trips distance" to "sum(distanceM)", "trips time" to "sum(endTime - startTime)", "trips notes" to "sum(length(note))",
         "segments bytes" to "sum(length(data))", "raw_points time" to "sum(t)", "zones radius" to "sum(radiusM)",
     )
 
-    /** Nothing that was there is missing. New tables, and rows in them, are fine. */
-    fun holds(before: Count, after: Count): Boolean =
-        before.rows.all { (t, n) -> after.rows[t] == n } && before.sums.all { (t, x) -> after.sums[t]?.let { kotlin.math.abs(it - x) <= 1e-6 * maxOf(1.0, kotlin.math.abs(x)) } == true }
+    /** Nothing that was there is missing. New tables, and rows in them, are fine. [more]: compared later, when an older Hejje may have added to it. */
+    fun holds(before: Count, after: Count, more: Boolean = false): Boolean =
+        if (more) before.rows.all { (t, n) -> t in PASSING || (after.rows[t] ?: 0) >= n }
+        else before.rows.all { (t, n) -> after.rows[t] == n } && before.sums.all { (t, x) -> after.sums[t]?.let { kotlin.math.abs(it - x) <= 1e-6 * maxOf(1.0, kotlin.math.abs(x)) } == true }
 
     private fun copy(from: File, to: File) {
         val tmp = with(to, ".part")
@@ -129,6 +134,7 @@ object SafeDb {
     /** Cut off anywhere, there is always a whole database, and the next start compares again. */
     private fun putBack(file: File) {
         EXTRA.forEach { with(file, it).delete() } // empty: closed just now
+        copy(file, with(file, WANTING))
         copy(with(file, COPY), file)
         with(file, FAILED).writeText("")
         with(file, COUNTED).delete()
@@ -186,14 +192,14 @@ object SafeDb {
     /** The copies go only once the new database was opened by an earlier start and all of it is on GitHub. */
     fun tidy(context: Context, verifiedAt: Long, startedAt: Long, name: String = HejjeDb.NAME) {
         val file = context.getDatabasePath(name)
-        for (end in listOf(COPY, REPLACED)) with(file, end).let { if (it.exists() && it.lastModified() < startedAt && verifiedAt > startedAt) remove(it) }
+        for (end in listOf(COPY, REPLACED, WANTING)) with(file, end).let { if (it.exists() && it.lastModified() < startedAt && verifiedAt > startedAt) remove(it) }
     }
 
     /** Delete all data: the copies too, and a restore that waits. */
     fun forget(context: Context, name: String = HejjeDb.NAME) {
         val file = context.getDatabasePath(name)
         with(file, "$RESTORED.ready").delete()
-        for (end in listOf(COPY, REPLACED, RESTORED)) remove(with(file, end))
+        for (end in listOf(COPY, REPLACED, RESTORED, WANTING)) remove(with(file, end))
         with(file, COUNTED).delete()
     }
 
@@ -214,8 +220,9 @@ object SafeDb {
             val before = before(file, target) ?: notCompared(file, target)
             if (before != null) {
                 // All steps in one transaction of Android's helper: cut off, the file is as it was.
+                val now = version(file) == target
                 val after = helper.writableDatabase.let { count(it) }
-                if (!holds(before, after)) {
+                if (!holds(before, after, more = now)) {
                     helper.close()
                     putBack(file)
                     throw UpgradeStop(Problem.DIFFERENT)

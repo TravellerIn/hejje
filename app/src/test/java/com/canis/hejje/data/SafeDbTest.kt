@@ -117,7 +117,7 @@ class SafeDbTest {
     }
 
     @Test fun cutOffBeforeItCompared_theNextStartDoes() {
-        for (lost in listOf(false, true)) {
+        for ((lost, more) in listOf(false to false, true to false, false to true)) {
             old(11)
             val before = trips(file)
             open().run { openHelper.writableDatabase; close() }
@@ -126,9 +126,12 @@ class SafeDbTest {
             // As the start that was cut off left it.
             counted.writeText(com.canis.hejje.domain.HejjeJson.encodeToString(SafeDb.Count.serializer(), read(File(file.path + SafeDb.COPY)) { SafeDb.count(it) }))
             if (lost) SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DELETE FROM trips WHERE id = 7") }
+            // Or the version before was put back for a while, and recorded something.
+            if (more) SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("INSERT INTO zones (name, lat, lon, radiusM) SELECT 'New', 3, 3, 100 FROM zones") }
             val db = open()
             val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
             runCatching { db.close() }
+            assertEquals("kept, whatever it is", lost, File(file.path + SafeDb.WANTING).exists())
             assertEquals(lost, stop is UpgradeStop); assertFalse(counted.exists())
             assertEquals(if (lost) 11 else 12, SafeDb.version(file)); assertEquals(before, trips(file))
         }

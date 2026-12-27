@@ -145,9 +145,9 @@ The desktop does the same with its library, at once, since nothing else has it o
 ## Upgrades of `hejje.db` (`SafeDb`)
 
 Version 12 is what the app has now, so this runs only on phones coming from an older one, and for upgrades to come. Before Room
-opens an older file: is there room for two more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
+opens an older file: is there room for three more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
 key sums of every table, and write those down. Room then upgrades in one transaction. Rows and sums are compared, by the next start if this one
-is cut off before; on any difference the copy goes back, and
+is cut off before; on any difference the copy goes back, the upgraded one is kept beside it, and
 the next start shows a page that says so and starts nothing else. The copy stays until a later start and a verified backup.
 
 ## The desktop
