@@ -116,6 +116,24 @@ class SafeDbTest {
         assertEquals(before, trips(file))
     }
 
+    @Test fun cutOffBeforeItCompared_theNextStartDoes() {
+        for (lost in listOf(false, true)) {
+            old(11)
+            val before = trips(file)
+            open().run { openHelper.writableDatabase; close() }
+            val counted = File(file.path + SafeDb.COUNTED)
+            assertFalse(counted.exists())
+            // As the start that was cut off left it.
+            counted.writeText(com.canis.hejje.domain.HejjeJson.encodeToString(SafeDb.Count.serializer(), read(File(file.path + SafeDb.COPY)) { SafeDb.count(it) }))
+            if (lost) SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DELETE FROM trips WHERE id = 7") }
+            val db = open()
+            val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
+            runCatching { db.close() }
+            assertEquals(lost, stop is UpgradeStop); assertFalse(counted.exists())
+            assertEquals(if (lost) 11 else 12, SafeDb.version(file)); assertEquals(before, trips(file))
+        }
+    }
+
     @Test fun withoutSpace_nothingIsTouched() {
         old(9)
         val bytes = file.readBytes()

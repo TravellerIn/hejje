@@ -351,6 +351,30 @@ class PhoneSyncTest {
         assertEquals(2, a.trips.all().size)
     }
 
+    /** The new half may come first there, while the trip it was cut from is still whole. */
+    @Test fun splitWithAnyId_arrives_whicheverComesFirst() = runBlocking {
+        val (a, b) = pair()
+        val whole = a.trips.byUuid("a")!!
+        val raw = a.trips.raw(whole.id)
+        val (first, second) = com.canis.hejje.domain.TripEditor.split(a.trips.segments(whole.id), whole.startTime + 60_000)
+        // "0" sorts before "a", so it is taken over before it.
+        a.trips.insertTrip("0", second, "", null, null, emptyList(), raw = raw.mapNotNull { it.cut(whole.startTime + 60_000).second })
+        a.trips.applyFromBackup("a", first, "", null, null, emptyList(), null, false, 5, raw.mapNotNull { it.cut(whole.startTime + 60_000).first })
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertTrue(b.has("0")); assertEquals(a.all(), b.all()); assertEquals(0, b.sync.state.value.twins)
+        settled(a, b)
+    }
+
+    /** What was edited before the first sync has the time it was made; the phone's clock was put right since. */
+    @Test fun anEditAfterTheFirstSync_winsOverTheOneBefore_alsoWithTheClockSetBack() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        a.drive("a", 900); a.trips.setNote(a.id("a"), "before") // with the time of today, long after T0
+        assertTrue(a.trips.byUuid("a")!!.editedAt > real + a.wrong)
+        a.gh.syncBoth(); b.gh.syncBoth(); assertEquals("before", b.note("a"))
+        a.note("a", "after"); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("after", b.note("a")); settled(a, b)
+    }
+
     /** Said, not passed over; the others go on, edits to it too, and what is there is not written over. */
     @Test fun aTripThatCannotBeRead_isSaid_andHoldsNothingUp() = runBlocking {
         val (a, b) = pair()
@@ -366,6 +390,16 @@ class PhoneSyncTest {
         assertEquals("from two", a.note("d")); assertEquals("and this", a.note("a"))
         a.restart(); a.gh.syncBoth()
         assertEquals("said for as long as it is so", 2, a.sync.state.value.unreadable)
+    }
+
+    @Test fun deleteAll_forgetsTheSyncToo_unlessTheBackupIsOn() = runBlocking {
+        val (a, _) = pair()
+        a.note("a", "to the doctor")
+        a.trips.deleteEverything(); a.gh.deleteCopy()
+        assertTrue("others are still to be told", a.sync.store.ids(Engine.TRIP).isNotEmpty())
+        a.gh.turnOff(); a.gh.deleteCopy()
+        assertTrue(a.sync.store.ids(Engine.TRIP).isEmpty()); assertEquals(0, a.sync.store.unsent)
+        a.restart(); assertTrue(a.sync.store.device.isNotEmpty())
     }
 
     /** Three phones with wrong clocks, edits, deletions, and no network now and then, in any order. */

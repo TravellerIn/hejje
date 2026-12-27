@@ -81,13 +81,14 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         db.run("INSERT OR REPLACE INTO ops(kind, id, field, value, clock, prev) VALUES(?, ?, ?, ?, ?, ?)", c.kind, c.id, c.field, c.value, c.clock, if (prev == null) c.prev else prev.ifEmpty { null })
     }
 
-    private fun tick(): String = Clock.next(get(LAST), now(), device).also { set(LAST, it) }
+    /** Later than all this device has seen, and than what it replaces: that may be from before this format, with the time of a clock that was wrong. */
+    private fun tick(over: Field?): String = Clock.next(listOfNotNull(get(LAST), over?.clock, over?.applied).maxOrNull(), now(), device).also { set(LAST, it) }
 
     /** An edit made here, now. */
     fun edit(kind: String, id: String, field: String, value: String, seen: String = value) = db.tx {
         val had = field(kind, id, field)
         if (had != null && had.value == value && !had.waiting) return@tx
-        val c = Change(kind, id, field, value, tick(), had?.let { if (it.seen != null) it.applied else it.clock })
+        val c = Change(kind, id, field, value, tick(had), had?.let { if (it.seen != null) it.applied else it.clock })
         put(c, seen, c.clock)
         queue(c)
     }
@@ -103,7 +104,7 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
             had != null && had.seen == seen -> {}
             had != null && same(had.value, value) -> seen(kind, id, field, seen, had.clock)
             had != null && had.seen != null -> {
-                val c = Change(kind, id, field, value, tick(), had.applied)
+                val c = Change(kind, id, field, value, tick(had), had.applied)
                 put(c, seen, c.clock)
                 queue(c)
             }
@@ -183,6 +184,12 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         db.run("DELETE FROM outbox"); db.run("DELETE FROM files"); db.run("DELETE FROM ops")
         db.run("INSERT INTO ops(kind, id, field, value, clock, prev) SELECT kind, id, field, value, clock, prev FROM fields")
         set(STAGED, null); set(SENT, null); set(CHECKED, null)
+        set(DEVICE, newDevice())
+    }
+
+    /** Everything it knows, and who it is. Only for a person who deletes all data and syncs with nobody. */
+    fun forget() = db.tx {
+        for (t in db.list("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'android_metadata'") { it.text(0)!! }) db.run("DELETE FROM $t")
         set(DEVICE, newDevice())
     }
 

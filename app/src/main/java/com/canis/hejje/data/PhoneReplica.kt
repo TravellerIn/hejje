@@ -345,10 +345,14 @@ class PhoneReplica(
         return Want(best, f[TripFields.RAW]?.value.orEmpty().split(' ').filter { it.isNotEmpty() })
     }
 
+    /** Which two drives were found to be the same. */
+    private fun together(store: Store, f: Map<String, Field>, other: String) = f[TripFields.DRIVE]?.clock + " " + store.field(Engine.TRIP, other, TripFields.DRIVE)?.seen
+
     /** The one it was put aside for is still here. */
     private suspend fun aside(store: Store, id: String, f: Map<String, Field>): Boolean {
         val (other, clock) = store.db.one("SELECT other, clock FROM aside WHERE id = ?", id) { it.text(0)!! to it.text(1)!! } ?: return false
-        return clock == f[TripFields.DRIVE]?.clock && f[TripFields.SEPARATE]?.value != "1" && store.field(Engine.TRIP, other, TripFields.SEPARATE)?.value != "1" && trips.byUuid(other) != null
+        // Either one cut or joined since: looked at again.
+        return clock == together(store, f, other) && f[TripFields.SEPARATE]?.value != "1" && store.field(Engine.TRIP, other, TripFields.SEPARATE)?.value != "1" && trips.byUuid(other) != null
     }
 
     /** Deleted here with many others, and not confirmed yet: it does not come back by itself. */
@@ -416,7 +420,7 @@ class PhoneReplica(
             if (segs.isEmpty()) { settled(store, Engine.TRIP, uuid); return Taken.DONE }
             val pieces = raw() ?: return Taken.LATER
             twin(store, uuid, f, segs)?.let { other ->
-                store.db.run("INSERT OR REPLACE INTO aside(id, other, clock) VALUES(?, ?, ?)", uuid, other, f.getValue(TripFields.DRIVE).clock)
+                store.db.run("INSERT OR REPLACE INTO aside(id, other, clock) VALUES(?, ?, ?)", uuid, other, together(store, f, other))
                 return Taken.ASIDE
             }
             trips.insertTrip(uuid, segs, note, start, end, tags, vehicle, passenger, editedAt, pieces)

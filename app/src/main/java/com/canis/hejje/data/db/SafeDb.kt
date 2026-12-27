@@ -28,6 +28,8 @@ object SafeDb {
     /** Left for whoever keeps something that belongs to the database: it was exchanged. */
     const val SWAPPED = ".swapped"
     private const val FAILED = ".upgrade-failed"
+    /** What was counted before; gone once it was compared. */
+    const val COUNTED = ".before-upgrade.count"
     private const val SPARE = 50L * 1024 * 1024
     private val EXTRA = listOf("-wal", "-journal", "-shm")
 
@@ -100,21 +102,36 @@ object SafeDb {
             copy(file, copy)
             // What was not yet written into the main file, or was cut off while it was, belongs to it.
             for (end in listOf("-wal", "-journal")) if (with(file, end).length() > 0) copy(with(file, end), with(copy, end))
-            return open(copy).use { db ->
+            val count = open(copy).use { db ->
                 if (!db.sound()) throw IOException("The copy cannot be read")
                 count(db)
             }
+            if (with(copy, "-wal").length() > 0) throw IOException("The copy is not whole")
+            val tmp = with(file, "$COUNTED.part")
+            tmp.outputStream().use { it.write(HejjeJson.encodeToString(Count.serializer(), count).toByteArray()); it.fd.sync() }
+            if (!tmp.renameTo(with(file, COUNTED))) throw IOException("Cannot write")
+            return count
         } catch (e: Exception) {
             remove(copy)
             throw UpgradeStop(Problem.NO_COPY)
         }
     }
 
+    /** Upgraded by a start that was cut off before it compared. Nothing was written since: this comes first. */
+    private fun notCompared(file: File, target: Int): Count? {
+        val counted = with(file, COUNTED)
+        if (!counted.exists()) return null
+        if (version(file) == target && with(file, COPY).exists()) runCatching { HejjeJson.decodeFromString(Count.serializer(), counted.readText()) }.getOrNull()?.let { return it }
+        counted.delete()
+        return null
+    }
+
+    /** Cut off anywhere, there is always a whole database, and the next start compares again. */
     private fun putBack(file: File) {
-        val copy = with(file, COPY)
-        remove(file)
-        copy(copy, file)
+        EXTRA.forEach { with(file, it).delete() } // empty: closed just now
+        copy(with(file, COPY), file)
         with(file, FAILED).writeText("")
+        with(file, COUNTED).delete()
     }
 
     /** Puts a restored database in place of the one here, which is kept beside it; back again when it does not open. */
@@ -172,6 +189,14 @@ object SafeDb {
         for (end in listOf(COPY, REPLACED)) with(file, end).let { if (it.exists() && it.lastModified() < startedAt && verifiedAt > startedAt) remove(it) }
     }
 
+    /** Delete all data: the copies too, and a restore that waits. */
+    fun forget(context: Context, name: String = HejjeDb.NAME) {
+        val file = context.getDatabasePath(name)
+        with(file, "$RESTORED.ready").delete()
+        for (end in listOf(COPY, REPLACED, RESTORED)) remove(with(file, end))
+        with(file, COUNTED).delete()
+    }
+
     /** Does all of it when the database is first opened, on whatever thread that is (never the main one). */
     class Factory(private val from: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()) : SupportSQLiteOpenHelper.Factory {
         override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
@@ -186,7 +211,7 @@ object SafeDb {
         @Synchronized private fun check() {
             if (checked) return
             swap(file)
-            val before = before(file, target)
+            val before = before(file, target) ?: notCompared(file, target)
             if (before != null) {
                 // All steps in one transaction of Android's helper: cut off, the file is as it was.
                 val after = helper.writableDatabase.let { count(it) }
@@ -195,6 +220,7 @@ object SafeDb {
                     putBack(file)
                     throw UpgradeStop(Problem.DIFFERENT)
                 }
+                with(file, COUNTED).delete()
             }
             checked = true
         }

@@ -154,6 +154,9 @@ class PhoneSync(
         }
     }
 
+    /** After Delete all data, with no backup on. What is on GitHub stays there. */
+    fun forget() { store.forget(); File(dir, "out").listFiles()?.forEach { it.delete() }; refresh() }
+
     suspend fun asked(): PendingDeletes = replica.asked(store) { backup.tripTitle(it).orEmpty() }
     suspend fun confirm(p: PendingDeletes) { replica.confirm(store, p); refresh() }
     fun keep(p: PendingDeletes) { replica.keep(store, p); refresh() }

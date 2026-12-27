@@ -251,6 +251,7 @@ class Engine(
         val full = HashMap<String, Set<String>>()
         fun drop(id: String) { if (!replica.keepsHeld) full.getValue(id).forEach(store::drop) }
         val byFile = LinkedHashMap<String, MutableList<String>>()
+        val aside = ArrayList<String>()
         for (id in waiting) {
             val need = replica.needs(store, id).also { full[id] = it }.filterTo(HashSet()) { !store.holds(it) }
             needs[id] = need
@@ -275,10 +276,17 @@ class Engine(
                 when (replica.take(store, TRIP, id, store::held)) {
                     Taken.DONE -> { r.taken++; r.takenTrips++; drop(id) }
                     Taken.LATER -> drop(id)
-                    Taken.ASIDE -> {} // held here: it comes in when the other one goes
+                    Taken.ASIDE -> aside += id // held here: it comes in when the other one goes
                 }
             }
             files.values.forEach { it.delete() }
+        }
+        // The other one was cut only afterwards: half of a trip that was split is not the same drive any more.
+        for (id in aside) {
+            val need = replica.needs(store, id)
+            if (need.isEmpty() || need.any { !store.holds(it) }) continue
+            pause()
+            if (replica.take(store, TRIP, id, store::held) == Taken.DONE) { r.taken++; r.takenTrips++; drop(id) }
         }
     }
 
