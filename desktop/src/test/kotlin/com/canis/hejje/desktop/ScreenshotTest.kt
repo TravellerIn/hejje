@@ -5,7 +5,6 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import com.canis.hejje.data.FakeGithub
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -19,11 +18,16 @@ class ScreenshotTest {
     private fun shot(name: String, d: Desk, page: Page, dark: Boolean = false, width: Int = 1280, height: Int = 900, trip: String? = null) {
         d.set { it.copy(theme = if (dark) 2 else 1, tiles = false) }
         val job = Job()
-        val scene = ImageComposeScene(width, height, Density(1f)) { HejjeTheme(d.prefs.value.theme) { App(d, Tiles(d.http, File("none")), CoroutineScope(job + Dispatchers.Default), Keys(), page, trip) } }
+        // One thread for the page, as in a real window: what was read elsewhere comes back to it here.
+        val queue = java.util.concurrent.ConcurrentLinkedQueue<Runnable>()
+        val ui = object : kotlinx.coroutines.CoroutineDispatcher() { override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) { queue += block } }
+        fun turn() { while (true) (queue.poll() ?: break).run() }
+        val scene = ImageComposeScene(width, height, Density(1f), coroutineContext = ui) { HejjeTheme(d.prefs.value.theme) { App(d, Tiles(d.http, File("none")), CoroutineScope(job + ui), Keys(), page, trip) } }
         try {
             // Pages read off the main thread: a few frames later all is there.
             var t = 0L
-            repeat(40) { scene.render(t); t += 50_000_000; Thread.sleep(25) }
+            repeat(40) { turn(); scene.render(t); t += 50_000_000; Thread.sleep(25) }
+            turn()
             val png = scene.render(t).encodeToData()!!.bytes
             File("build/screens").apply { mkdirs() }.resolve("$name.png").writeBytes(png)
             assertTrue(png.size > 5_000)

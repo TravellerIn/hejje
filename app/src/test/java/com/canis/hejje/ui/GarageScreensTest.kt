@@ -190,6 +190,8 @@ class GarageScreensTest {
     @Test fun passengerTrip_hidesDrivingStyle_andInsightsLeavesItOut() {
         // The first test here also waits for the app itself to start, which takes long on a busy machine.
         await("Hebbal", 60_000)
+        // A tap while the list still loads would be lost.
+        awaitTrips()
         rule.onAllNodesWithText("Hebbal", substring = true).onFirst().performClick()
         await("Passenger")
         scrollTo("You were a passenger")
