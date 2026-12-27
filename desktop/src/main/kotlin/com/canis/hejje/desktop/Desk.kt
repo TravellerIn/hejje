@@ -231,7 +231,7 @@ class Desk(
         const val OLD = "library-before-restore.db"
         private val COLUMNS = listOf("id", "start", "end", "from", "to", "distance_km", "moving_min", "top_speed_kmh", "fuel", "hard_events", "vehicle", "passenger", "tags", "note", "device", "same_drive_as")
 
-        fun folder(): File = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.local/share"), "hejje-desktop")
+        fun folder(): File = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.local/share"), "hejje-desktop")
 
         private fun noNetwork(e: Exception) = e is IOException && e !is GithubError && e !is SyncStop && e !is Told && e !is java.nio.file.FileSystemException
 

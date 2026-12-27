@@ -24,7 +24,7 @@ fun main() {
     open(Desk(dir))
 }
 
-fun open(desk: Desk, tiles: Tiles = Tiles(desk.http, File(System.getenv("XDG_CACHE_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.cache"), "hejje-desktop/tiles"))) {
+fun open(desk: Desk, tiles: Tiles = Tiles(desk.http, File(System.getenv("XDG_CACHE_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.cache"), "hejje-desktop/tiles"))) {
     val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     work.launch(Dispatchers.IO) { tiles.tidy() }
     application {

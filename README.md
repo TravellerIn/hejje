@@ -142,6 +142,7 @@ The next release then appears in internal testing.
 ```sh
 cd desktop
 ./gradlew run     # start it
+./install.sh      # or put it in the applications menu
 ./gradlew demo    # with made-up drives and a pretend GitHub
 ./gradlew test    # tests, with pictures of every page in desktop/build/screens
 ```

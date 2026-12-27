@@ -176,13 +176,24 @@ Before: the real backup had 67 trip files, 3.2 MB (its `.git` 18 MB, for a chang
 | largest file | 4.1 MB | 4.2 MB | 4.2 MB | GitHub: 100 MB |
 | one changed note | 2 small files | 2 | 2, 46 ms | |
 | everything onto an empty phone | 8.8 s | 50 s | 218 s | |
+| restore on a new phone, checked | 4.1 s | | 219 s | |
+| upgrade: copy, check, change, compare | 0.1 s | | 0.4 s | |
 | memory in use afterwards (before: 77 to 89 MB) | 85 MB | 78 MB | 82 MB | flat |
 
 All of it ran in a heap of 512 MB. Readings written every 5 ms while a sync ran: none lost, the slowest took 24 ms.
 The list and the trip page were fast enough at five years, so neither their code nor any index was changed: every query above goes through an
 index (`EXPLAIN QUERY PLAN` is printed by the test).
 
-@DESK@
+| The desktop, three phones | 2,010 trips | 13,196 (5 years each) | target |
+|---|---|---|---|
+| library file | 244 MB | 1.5 GB | |
+| first page of the list | 5 to 8 ms | 4 to 7 ms | 200 ms |
+| last page | 15 ms | 107 ms | |
+| search | 15 ms | 28 ms | |
+| opening the longest trip | 8 ms | 11 ms | 500 ms |
+| first sync, without the network | 64 s | 336 s | |
+| most memory during it, before 11 MB | 212 MB | 226 MB | flat |
+| one changed note | 21 ms | 28 ms | |
 
 ## Not covered
 
