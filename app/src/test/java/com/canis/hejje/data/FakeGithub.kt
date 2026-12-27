@@ -15,12 +15,15 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.buffer
+import okio.source
 import org.junit.After
 
 /** Just enough of GitHub's REST API: a repository, its default branch, blobs, trees and commits. */
-internal class FakeGithub(var private: Boolean = true) : Interceptor {
+internal class FakeGithub(var private: Boolean = true, /** Where its files are kept when there are too many for the memory. */ private val disk: java.io.File? = null) : Interceptor {
     /** Answers new files the way GitHub does when its rate limit is reached. */
     var limited = false
     /** Cuts every file list short that is asked for whole. */
@@ -33,7 +36,7 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
     val parents = HashMap<String, String?>()
     /** What was asked, as "GET /git/...". */
     val asked = ArrayList<String>()
-    val blobs = HashMap<String, ByteArray>()
+    val blobs: MutableMap<String, ByteArray> = disk?.let(::OnDisk) ?: HashMap()
     val trees = HashMap<String, Map<String, String>>()
     val commits = HashMap<String, Pair<String, String>>()   // sha → (tree, message)
     var head: String? = null
@@ -74,7 +77,7 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
                 put("tree", buildJsonObject { put("sha", commits.getValue(path.removePrefix("/git/commits/")).first) })
             })
             req.method == "GET" && path.startsWith("/tarball/") && archives -> Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("")
-                .body(tar(commits.getValue(path.removePrefix("/tarball/")).first).toResponseBody("application/x-gzip".toMediaType())).build()
+                .body(archive(commits.getValue(path.removePrefix("/tarball/")).first)).build()
             req.method == "GET" && path == "/commits" -> ok(JsonArray(generateSequence(head) { parents[it] }.take(3).toList().map { c ->
                 buildJsonObject { put("commit", buildJsonObject { put("message", commits.getValue(c).second); put("committer", buildJsonObject { put("date", "2026-12-23T10:42:00Z") }) }) }
             }))
@@ -114,8 +117,14 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
         }
     }
 
-    private fun tar(tree: String): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
+    private fun archive(tree: String): okhttp3.ResponseBody {
+        val type = "application/x-gzip".toMediaType()
+        if (disk == null) return java.io.ByteArrayOutputStream().also { tar(tree, it) }.toByteArray().toResponseBody(type)
+        val file = java.io.File(disk, "archive").also { f -> f.outputStream().buffered().use { tar(tree, it) } }
+        return file.source().buffer().asResponseBody(type, file.length())
+    }
+
+    private fun tar(tree: String, out: java.io.OutputStream) {
         java.util.zip.GZIPOutputStream(out).use { z ->
             fun entry(name: String, type: Char, bytes: ByteArray) {
                 val h = ByteArray(512)
@@ -130,7 +139,6 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
             trees.getValue(tree).forEach { (p, sha) -> entry("me-backup-0123/$p", '0', blobs.getValue(sha)) }
             z.write(ByteArray(1024))
         }
-        return out.toByteArray()
     }
 
     /** One folder of a tree ("sha" or "sha:folder"); the whole list comes back cut short. */
@@ -164,6 +172,17 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
     }
 
     fun bytes(path: String): ByteArray = blobs.getValue(files().getValue(path))
+}
+
+private class OnDisk(private val dir: java.io.File) : AbstractMutableMap<String, ByteArray>() {
+    init { dir.mkdirs() }
+    private val names = HashSet<String>()
+    override val size get() = names.size
+    override fun containsKey(key: String) = key in names
+    override fun get(key: String) = if (key in names) java.io.File(dir, key).readBytes() else null
+    override fun put(key: String, value: ByteArray): ByteArray? { java.io.File(dir, key).writeBytes(value); names += key; return null }
+    override fun clear() { names.forEach { java.io.File(dir, it).delete() }; names.clear() }
+    override val entries get() = throw UnsupportedOperationException()
 }
 
 internal object PlainVault : TokenVault {

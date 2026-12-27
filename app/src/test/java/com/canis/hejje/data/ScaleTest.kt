@@ -41,7 +41,7 @@ class ScaleTest {
             override fun getNoBackupFilesDir() = File(dir, "apart").apply { mkdirs() }
             override fun getExternalFilesDir(type: String?): File? = File(dir, "out").apply { mkdirs() }
         }
-        val hub = FakeGithub().apply { longList = true; archives = true }
+        val hub = FakeGithub(disk = File(dir, "hub")).apply { longList = true; archives = true }
         fun phone(name: String) = HejjeDb.create(context, name = "$name.db")
         val db = phone("scale-a")
         val trips = TripRepository(db)
@@ -51,6 +51,8 @@ class ScaleTest {
             println("SCALE trips $count")
             timed("made and saved") { for (n in 0 until count) s.drive(n, n % 3).let { d -> if (d.segments.isNotEmpty()) trips.insertTrip("$n", d.segments, d.note, d.from, d.to, d.tags, d.vehicle, d.passenger, raw = d.raw) } }
             db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            // -Dhejje.keep=file: the made-up database, to look at in an emulator.
+            System.getProperty("hejje.keep")?.let { app.getDatabasePath("scale-a.db").copyTo(File(it), overwrite = true) }
             println("SCALE database ${app.getDatabasePath("scale-a.db").length() / 1024} KB")
             repeat(2) { timed("list of all trips") { assertTrue(trips.trips.first().size > count * 0.9) } }
             val long = db.openHelper.readableDatabase.query("SELECT id FROM trips ORDER BY endTime - startTime DESC LIMIT 1").use { it.moveToFirst(); it.getLong(0) }
@@ -67,6 +69,11 @@ class ScaleTest {
                     last = left
                 }
             }
+            for (q in listOf(
+                "the list" to "SELECT * FROM trips ORDER BY startTime DESC", "one drive" to "SELECT * FROM segments WHERE tripId = 1", "what was recorded" to "SELECT * FROM trip_raw WHERE tripId = 1 ORDER BY startTime",
+                "marks" to "SELECT t.id, (SELECT group_concat(s.id) FROM segments s WHERE s.tripId = t.id), (SELECT group_concat(r.id) FROM trip_raw r WHERE r.tripId = t.id) FROM trips t",
+                "at that time" to "SELECT * FROM trips WHERE startTime < 5 AND endTime > 1",
+            )) db.openHelper.readableDatabase.query("EXPLAIN QUERY PLAN " + q.second).use { c -> while (c.moveToNext()) println("SCALE plan, ${q.first}: ${c.getString(3)}") }
             var top = 0L
             val watch = Thread { try { while (true) { top = maxOf(top, Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1_048_576); Thread.sleep(20) } } catch (_: InterruptedException) {} }.apply { isDaemon = true }
             println("SCALE heap before ${heap()} MB"); watch.start()
@@ -91,6 +98,24 @@ class ScaleTest {
             println("SCALE trips here ${here.first}, there ${there.first}, twins ${PhoneReplica.twins(sb.store)}")
             assertEquals(here.first, there.first + PhoneReplica.twins(sb.store))
             sync.store.db.close(); sb.store.db.close(); b.close()
+
+            // Restored on a new phone, which opens it at the next start.
+            val c = phone("scale-c"); val ct = TripRepository(c); c.openHelper.writableDatabase
+            val onC = object : ContextWrapper(context) { override fun getNoBackupFilesDir() = File(dir, "c").apply { mkdirs() } }
+            val sc = PhoneSync(onC, c, ct, app.container.settings, BackupManager(onC, c, ct, app.container.settings), "scale c", Limits(spare = 0)) { Long.MAX_VALUE }
+            timed("restore") { assertEquals(here.first.toInt(), sc.restore(api, "me/backup")) }
+            sc.store.db.close(); c.close()
+            fun sums(x: HejjeDb) = x.openHelper.readableDatabase.query("SELECT count(*), sum(distanceM), (SELECT count(*) FROM segments), (SELECT count(*) FROM trip_raw) FROM trips").use { it.moveToFirst(); List(4) { i -> it.getDouble(i) } }
+            phone("scale-c").let { x -> assertEquals(sums(db).map { "%.3f".format(it) }, sums(x).map { "%.3f".format(it) }); x.close() }
+
+            // Upgraded from the version before.
+            val want = sums(db); db.close()
+            val file = app.getDatabasePath("scale-a.db")
+            android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("DROP TABLE saved_views"); it.version = 11 }
+            val up = phone("scale-a")
+            timed("copy, check, upgrade, compare") { up.openHelper.writableDatabase }
+            assertEquals(want, sums(up)); up.close()
+            assertEquals(11, com.canis.hejje.data.db.SafeDb.version(File(file.path + com.canis.hejje.data.db.SafeDb.COPY)))
         } finally { db.close(); dir.deleteRecursively(); app.getDatabasePath("x").parentFile!!.listFiles()!!.filter { it.name.startsWith("scale-") }.forEach { it.delete() } }
     }
 

@@ -73,7 +73,7 @@ still going on is not in `trips`, so it is never sent.
 ### Which edit wins
 
 A hybrid logical clock: `(milliseconds, counter, device id)`, as text that sorts. A device's clock is never behind
-anything it has seen, so an edit made after seeing another always beats it, however wrong the phone's time is.
+anything it has seen or replaces, so an edit made after seeing another always beats it, however wrong the phone's time is.
 Edits made without seeing each other: the larger clock wins; the same clock (never, but): the larger value. A phone whose
 time is far ahead wins such ties until others have synced with it. That cannot be told from a real later edit.
 
@@ -146,7 +146,8 @@ The desktop does the same with its library, at once, since nothing else has it o
 
 Version 12 is what the app has now, so this runs only on phones coming from an older one, and for upgrades to come. Before Room
 opens an older file: is there room for two more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
-key sums of every table. Room then upgrades in one transaction. Rows and sums are compared; on any difference the copy goes back, and
+key sums of every table, and write those down. Room then upgrades in one transaction. Rows and sums are compared, by the next start if this one
+is cut off before; on any difference the copy goes back, and
 the next start shows a page that says so and starts nothing else. The copy stays until a later start and a verified backup.
 
 ## The desktop
@@ -156,8 +157,37 @@ files for the sync rules, the drives and their figures; only the map, the pages 
 SQLite file: the store above with every drive and raw piece in it, so it is also a complete second copy, plus one table for
 the list, made from the rest. A trip deleted on a phone is hidden there and its recording is kept.
 
+## Measured
+
+On a laptop (8 cores, NVMe) with made-up drives (`Synthetic`: a fix and an engine reading a second) and a pretend GitHub without a
+network. **None of it is from a phone**, which is several times slower. Again with `-Dhejje.scale=4400` and `ScaleTest`, `DeskScaleTest`.
+
+Before: the real backup had 67 trip files, 3.2 MB (its `.git` 18 MB, for a changed note sent the whole trip again).
+
+| One phone's code | 40 trips | 670 | 4,400 (5 years) | target |
+|---|---|---|---|---|
+| `hejje.db` | 5.6 MB | 81 MB | 485 MB | |
+| list of all trips | 24 ms | 12 ms | 49 ms | 200 ms |
+| opening the longest trip | 30 ms | 25 ms | 22 ms | 500 ms |
+| looking for changes, none there | 46 ms | 12 ms | 30 ms | |
+| first look at every trip | 2.8 s | 14 s | 62 s | |
+| first backup, without the network | 4.3 s | 31 s | 142 s | |
+| files, commits | 4, 2 | 24, 4 | 135, 14 | |
+| largest file | 4.1 MB | 4.2 MB | 4.2 MB | GitHub: 100 MB |
+| one changed note | 2 small files | 2 | 2, 46 ms | |
+| everything onto an empty phone | 8.8 s | 50 s | 218 s | |
+| memory in use afterwards (before: 77 to 89 MB) | 85 MB | 78 MB | 82 MB | flat |
+
+All of it ran in a heap of 512 MB. Readings written every 5 ms while a sync ran: none lost, the slowest took 24 ms.
+The list and the trip page were fast enough at five years, so neither their code nor any index was changed: every query above goes through an
+index (`EXPLAIN QUERY PLAN` is printed by the test).
+
+@DESK@
+
 ## Not covered
 
 - Two phones that never met may both have a vehicle number 2. They then become one vehicle, with the latest name. This was so before.
 - A phone that is not updated does not see what updated ones record.
+- After Delete all data with the backup on, a drive another phone recorded too comes in from there at the next sync, as its other trips do.
+- A trip that cannot be read on a phone is not in its backup. The backup page says how many there are.
 - A field whose edit was replaced before it was ever sent is not in the logs; only the latest is.

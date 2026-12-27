@@ -39,6 +39,8 @@ class Synthetic(private val seed: Int = 1, /** About how many trips a day. */ pr
             if (r.nextInt(120) == 0 && sim.points.size - at > 60) { pieces += at until sim.points.size; at = sim.points.size; sim.t += r.nextLong(3, 25) * 60_000 }
         }
         if (sim.points.size - at > 1) pieces += at until sim.points.size
+        // The adapter only, no GPS: nothing came of it.
+        if (sim.points.isEmpty()) return Drive("syn-$seed-$phone-$n", emptyList(), emptyList(), "", "", "", emptyList(), 1, false)
         val engine = phone != 2 && r.nextInt(5) != 0
         val readings = if (!engine) emptyList() else {
             val dead = if (r.nextInt(12) == 0) r.nextInt(sim.points.size).let { it..it + 300 } else IntRange.EMPTY
