@@ -223,7 +223,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     failure != null -> listOfNotNull(
                         if (toPush > 0) pluralStringResource(R.plurals.github_safe_here, toPush, toPush) else null, stringResource(failure.second),
                     ).joinToString(" ")
-                    left != null && github.sync == null -> ((left + GithubBackup.MAX_PER_RUN - 1) / GithubBackup.MAX_PER_RUN).let { pluralStringResource(R.plurals.github_part_left, it, it) }
+                    left != null -> ((left + GithubBackup.MAX_PER_RUN - 1) / GithubBackup.MAX_PER_RUN).let { pluralStringResource(R.plurals.github_part_left, it, it) }
                     else -> listOfNotNull(
                         if (status.pushed > 0) stringResource(R.string.github_last_push, at(status.pushed)) else null,
                         if (status.pulled > 0) stringResource(R.string.github_last_pull, at(status.pulled)) else null,
