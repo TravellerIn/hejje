@@ -83,14 +83,19 @@ The app uses the internet for these things only:
 7. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
    (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles, settings and the queries pinned in Ask Engine (which can hold place names and positions) to that repository on [GitHub](https://github.com), which you own and should keep
-   private. Each backup's message there names your device's model, so you can tell your devices apart.
+   private. Each backup's message there names your device's model, so you can tell your devices apart; your device writes in a folder named by a random number made for this purpose.
    If you also turn on bringing changes from GitHub, the app downloads from that same
    repository the trips, places, saved segments, vehicles and saved queries another device of yours added or changed there
    (also once when you first connect a repository that already has trips);
    anything deleted there is only deleted on this phone after you confirm it. Before the first sync with
    version 1.45.0 or later, a full backup file is made on the phone, in Hejje's own folder; "Delete all data" removes it. The token is stored
    encrypted on your phone and is sent only to GitHub. Turning it off forgets the token; what is
-   already in the repository stays there until you delete it on GitHub.
+   already in the repository stays there until you delete it on GitHub. Before every backup the app asks
+   GitHub whether the repository is private, and sends nothing when it is not.
+
+The **desktop app** talks only to that repository and, unless you switch map pictures off, to
+[openstreetmap.org](https://osmfoundation.org/wiki/Privacy_Policy), whose server sees which area you look at. It keeps your
+trips in your home folder and the token in your keyring.
 
 These services have their own privacy policies:
 [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement),

@@ -101,7 +101,7 @@
 - Pinned queries of Ask Engine are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
-  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Only what changed is sent. Edits made on two devices are joined; when both changed the same thing, the newest is kept and the older one stays in GitHub's history. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
+  - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Each device writes only in a folder of its own, only what is new is sent, and a backup counts as done once GitHub was asked and has it. Edits made on two devices are joined; when both changed the same thing, the latest is kept, also when a phone's clock is wrong, and the older one stays in the repository. A drive that two phones recorded is kept from both and counted once. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
 
 Full details: [Privacy policy](PRIVACY.md).
 
@@ -134,6 +134,19 @@ The release workflow sends each release's bundle (`.aab`) to the Play Store's **
 3. In the GitHub repository → **Settings → Secrets and variables → Actions**, add a secret named `PLAY_SERVICE_ACCOUNT_JSON` with the whole JSON key as its value.
 
 The next release then appears in internal testing.
+
+## On the desktop (Linux)
+
+[`desktop/`](desktop) is an app of its own that syncs with the same private repository: search and filters, trips with their map, speed and engine charts, tags, notes, places and vehicles to edit, totals, restore, and export as CSV. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
+
+```sh
+cd desktop
+./gradlew run     # start it
+./gradlew demo    # with made-up drives and a pretend GitHub
+./gradlew test    # tests, with pictures of every page in desktop/build/screens
+```
+
+It needs `secret-tool` (package `libsecret`) for the token. Its map pictures come from openstreetmap.org and can be switched off.
 
 ## Credits
 

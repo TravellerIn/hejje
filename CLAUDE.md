@@ -98,11 +98,16 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The body and the shaders are made from one model; `TigerTest` holds the movement to it. How, and what was learnt: `docs/tiger/README.md`.
 
 ## GitHub backup
-- The device is the real copy; GitHub is where devices meet. Everything works offline. Rules and tests: `GithubBackup`, `TripJoin`, `SyncDevicesTest`.
+- The device is the real copy; GitHub is where devices meet. Everything works offline. How it works: `docs/architecture/sync.md`. Rules and tests: `sync/`, `PhoneReplica`, `PhoneSyncTest`, `ContentTest`.
+- Each device writes only in its own folder (`hejje-v2/devices/<id>/`), and no file there is changed again but the manifest. `hejje/`, from before, is only read.
+- What a newer Hejje wrote is kept and passed on; a newer format stops the sync. Raise `Manifest.FORMAT` only when an older Hejje would do harm with it.
+- `sync/` knows nothing of Android: the desktop app is built from the same files. A new field in a drive goes into `Content` too.
+- `hejje.db` is copied and checked before an upgrade, and exchanged only before anything opens it (`SafeDb`).
 - Nothing may be lost: between saving space and keeping data, keep the data. No force push, no cleared history, older backups always open.
 - A deletion is never carried over to another device without asking, nor many at once to GitHub. If anything looks wrong, stop and change nothing.
 - The database lists what changed (`changes`, by triggers); it is crossed off only once GitHub has it.
-- Same part edited on two devices: the newest stays, the older one goes into GitHub's history first, and the person is told.
+- Same part edited on two devices: the latest stays, by a clock that never runs behind what the device has seen (`Clock`); the other stays in the logs, and the person is told.
+- A drive two devices recorded: both are kept in the repository, one is shown and counted (`SameDrive`).
 - Git's words (push, pull, commit) only on the GitHub backup page and its notifications. Plain words elsewhere, and for deleting.
 
 ## Removed features
