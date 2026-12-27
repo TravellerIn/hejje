@@ -1,0 +1,421 @@
+package com.canis.hejje.data
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
+import com.canis.hejje.HejjeApp
+import com.canis.hejje.data.db.HejjeDb
+import com.canis.hejje.data.db.ZoneEntity
+import com.canis.hejje.domain.BackupView
+import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.TripRaw
+import com.canis.hejje.sync.Content
+import com.canis.hejje.sync.Engine
+import com.canis.hejje.sync.Limits
+import com.canis.hejje.sync.Manifest
+import com.canis.hejje.sync.Pack
+import com.canis.hejje.sync.Store
+import com.canis.hejje.sync.list
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import kotlin.random.Random
+
+/** Phones that each write in their own folder of one pretend GitHub: whatever happens, nothing is lost and all end the same. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class PhoneSyncTest {
+    private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
+    private val devices = ArrayList<Device>()
+    private val hub = FakeGithub().apply { longList = true }
+    private var real = T0
+
+    /** A phone. [wrong]: how far its clock is off. */
+    private inner class Device(val name: String, var wrong: Long = 0, val limits: Limits = Limits(spare = 0)) {
+        val context = object : ContextWrapper(app) {
+            override fun getSharedPreferences(n: String, mode: Int) = app.getSharedPreferences("$name-$n", mode)
+            override fun getFilesDir() = File(app.filesDir, name).apply { mkdirs() }
+            override fun getNoBackupFilesDir() = File(filesDir, "apart").apply { mkdirs() }
+            override fun getExternalFilesDir(type: String?): File? = File(filesDir, "out").apply { mkdirs() }
+        }
+        val db = HejjeDb.create(context, inMemory = true)
+        val trips = TripRepository(db)
+        val backup = BackupManager(context, db, trips, app.container.settings)
+        var recording = false
+        var free = Long.MAX_VALUE
+        var sync = open()
+        private fun open() = PhoneSync(context, db, trips, app.container.settings, backup, name, limits, { real + wrong }, { !recording }) { free }
+        val gh get() = GithubBackup(context, OkHttpClient.Builder().addInterceptor(hub).build(), backup, PlainVault, "https://api.github.test", sync = sync)
+
+        init { devices += this; gh.save("me/backup", wifiOnly = true, token = "t") }
+
+        /** The app is closed and opened again. */
+        fun restart() { sync.store.db.close(); sync = open() }
+
+        suspend fun drive(uuid: String, minutesAgo: Long, raw: Boolean = false, heading: Double = 30.0, seed: Int = 1, obd: Boolean = false): Long {
+            val sim = DriveSim(t = T0 - minutesAgo * 60_000, seed = seed, positionNoiseM = 3.0).apply { this.heading = heading }
+            sim.drive(120, 15f).drive(10, 0f, accel = 1.5f)
+            return trips.insertTrip(uuid, listOf(sim.segment()), "", null, null, emptyList(), raw = if (raw) TripRaw.pieces(sim.points, emptyList()) else emptyList())
+        }
+        suspend fun id(uuid: String) = trips.byUuid(uuid)!!.id
+        suspend fun has(uuid: String) = trips.byUuid(uuid) != null
+        suspend fun note(uuid: String, text: String) { real += 1000; trips.setNote(id(uuid), text); sync.notice() }
+        suspend fun note(uuid: String) = trips.byUuid(uuid)?.note
+        val folder get() = Pack.folder(sync.store.device)
+
+        /** All a person can see, and all that was recorded. */
+        suspend fun all(): Map<String, Any> = trips.all().associate { t ->
+            t.uuid to listOf(t.note, t.startPlace, t.endPlace, t.vehicleId, t.passenger, trips.tagNames(t.id).sorted(), Content.drive(trips.segments(t.id)), trips.raw(t.id).map(Content::raw))
+        } + db.zones().all().associate { "z" + it.lat to it.copy(id = 0) } + db.savedViews().all().associate { it.uuid to it.copy(id = 0) }
+    }
+
+    @After fun close() = devices.forEach { it.sync.store.db.close(); it.db.close(); it.context.getSharedPreferences("github-backup", Context.MODE_PRIVATE).edit().clear().commit(); it.context.filesDir.deleteRecursively() }
+
+    private suspend fun pair(): Pair<Device, Device> {
+        val a = Device("one"); val b = Device("two")
+        a.drive("a", 900, raw = true); a.drive("b", 600)
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(a.all(), b.all())
+        return a to b
+    }
+
+    private suspend fun settled(vararg d: Device) {
+        repeat(2) { d.forEach { it.gh.syncBoth() } }
+        val head = hub.head
+        d.forEach { it.gh.syncBoth() }
+        assertEquals("nothing goes back and forth", head, hub.head)
+        d.forEach { assertEquals(it.name, 0, it.sync.store.unsent) }
+        d.forEach { assertEquals("${d[0].name} and ${it.name}", d[0].all(), it.all()) }
+    }
+
+    @Test fun drivesAndEdits_reachEveryPhone_eachInItsOwnFolder() = runBlocking {
+        val (a, b) = pair()
+        b.drive("c", 100, raw = true)
+        a.note("a", "hills"); b.trips.setTag(b.id("a"), "Work", true)
+        a.trips.setVehicle(a.id("b"), 1, passenger = true)
+        a.db.zones().upsert(ZoneEntity(0, "Home", 1.9, 2.6, 200.0)); b.db.zones().upsert(ZoneEntity(0, "Work", 1.8, 2.5, 150.0))
+        b.backup.putViews(listOf(BackupView("v", "sql", "Mine", "SELECT 1", 5, 5)))
+        settled(a, b)
+        assertEquals("hills", b.note("a")); assertEquals(listOf("Work"), a.trips.tagNames(a.id("a"))); assertTrue(b.trips.byUuid("b")!!.passenger)
+        assertEquals(setOf("Home", "Work"), a.db.zones().all().map { it.name }.toSet())
+        val folders = hub.files().keys.filter { it.startsWith(Pack.ROOT) }.map { it.split('/')[2] }.toSet()
+        assertEquals(setOf(a.sync.store.device, b.sync.store.device), folders)
+        assertTrue("the format before is never written", hub.files().keys.none { it.startsWith("hejje/") })
+        assertTrue(a.sync.state.value.verified > 0)
+    }
+
+    @Test fun theLaterEditWins_howeverWrongTheClock() = runBlocking {
+        val (a, b) = pair()
+        b.wrong = -400L * 24 * 3600 * 1000
+        a.note("a", "first"); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("first", b.note("a"))
+        b.note("a", "seen the first, then changed"); b.gh.syncBoth(); a.gh.syncBoth()
+        assertEquals("seen the first, then changed", a.note("a"))
+        settled(a, b)
+    }
+
+    @Test fun editedOnBoth_oneStays_theOtherIsKept_andThePersonIsTold() = runBlocking {
+        val (a, b) = pair()
+        a.note("a", "older"); b.note("a", "newer")
+        b.gh.syncBoth(); a.gh.syncBoth()
+        assertEquals("newer", a.note("a"))
+        assertEquals(TripPart, a.gh.status.value.kept.single().let { it.part.toString() to it.mine })
+        settled(a, b)
+        assertTrue("the older one is in the repository", changes(a).any { it.value == "older" })
+    }
+
+    private fun changes(of: Device) = hub.files().filterKeys { it.startsWith(of.folder + "/log") }.values.flatMap { sha ->
+        val f = File.createTempFile("log", null).apply { writeBytes(hub.blobs.getValue(sha)) }
+        buildList { Pack.readLog(f, {}, {}, { add(it) }) }.also { f.delete() }
+    }
+
+    @Test fun aDeletion_isAskedAbout_andNotUndoneByAnOldPhone() = runBlocking {
+        val (a, b) = pair()
+        val old = Device("old"); old.gh.syncBoth()
+        a.trips.delete(a.id("a")); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(setOf("a"), b.gh.pending.value.trips.keys); assertTrue(b.has("a"))
+        b.gh.confirmDeletes(); assertFalse(b.has("a"))
+        // A phone that was off all the while edited it: the edit does not bring it back anywhere.
+        old.note("a", "still here"); old.gh.syncBoth()
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertFalse(a.has("a")); assertFalse(b.has("a"))
+        assertEquals("asked there too", setOf("a"), old.gh.pending.value.trips.keys)
+        // Kept there: now it is back, with its edit, everywhere.
+        old.gh.keepDeleted()
+        settled(old, a, b)
+        assertEquals("still here", a.note("a"))
+        assertEquals(1, a.trips.raw(a.id("a")).size)
+    }
+
+    @Test fun undoingADeletionThatWasSent_bringsItBack() = runBlocking {
+        val (a, b) = pair()
+        val undo = a.trips.delete(a.id("b"))!!
+        a.gh.syncBoth(); b.gh.syncBoth()
+        a.trips.undo(undo)
+        settled(a, b)
+        assertTrue(b.has("b")); assertEquals(0, b.gh.pending.value.count)
+    }
+
+    @Test fun manyDeleted_areAskedAbout_andComeBack() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        for (i in 1..6) a.drive("t$i", i * 100L)
+        a.gh.syncBoth(); b.gh.syncBoth()
+        a.trips.all().forEach { a.trips.delete(it.id) }
+        a.gh.syncBoth(); a.gh.syncBoth()
+        assertEquals(6, a.gh.pending.value.out); assertEquals("not by themselves", 0, a.trips.all().size)
+        b.gh.syncBoth(); assertEquals(0, b.gh.pending.value.count)
+        a.gh.bringBack(); a.gh.syncBoth()
+        assertEquals(6, a.trips.all().size)
+        a.trips.all().forEach { a.trips.delete(it.id) }
+        a.gh.syncBoth(); a.gh.deleteThere(); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(6, b.gh.pending.value.trips.size)
+    }
+
+    @Test fun lostWithoutADeletion_comesBack() = runBlocking {
+        val (a, b) = pair()
+        val before = a.all()
+        a.trips.delete(a.id("a")); a.db.changes().forget("a")
+        a.gh.syncBoth()
+        assertEquals(before, a.all())
+        settled(a, b)
+    }
+
+    @Test fun twoPhonesInOneCar_bothKept_countedOnce_twoCarsAreTwoDrives() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        a.drive("a", 300, raw = true, seed = 1); b.drive("b", 300, raw = true, seed = 2)
+        b.drive("other-car", 200, heading = 200.0); a.drive("mine", 200, heading = 30.0)
+        repeat(3) { a.gh.syncBoth(); b.gh.syncBoth() }
+        assertEquals(setOf("a", "mine", "other-car"), a.trips.all().map { it.uuid }.toSet())
+        assertEquals(setOf("b", "mine", "other-car"), b.trips.all().map { it.uuid }.toSet())
+        assertEquals(1, a.sync.state.value.twins)
+        // Its own deleted: the other phone's recording comes in.
+        a.trips.delete(a.id("a")); a.gh.syncBoth(); a.gh.syncBoth()
+        assertTrue(a.has("b")); assertEquals(1, a.trips.raw(a.id("b")).size)
+    }
+
+    @Test fun cutOffAnywhere_andTheAppClosed_nothingIsLostOrTwice() = runBlocking {
+        val a = Device("one", limits = Limits(files = 1, cap = 2_000, spare = 0))
+        for (i in 1..4) a.drive("t$i", i * 100L, raw = true)
+        fun until(d: Device) = runBlocking {
+            var n = 1
+            while (true) {
+                hub.dropAfter = n++
+                val done = runCatching { d.gh.syncBoth() }
+                hub.dropAfter = -1
+                d.restart()
+                // Whatever is on GitHub is whole.
+                if (hub.head != null) hub.files().filterKeys { it.endsWith(Manifest.NAME) }.values.forEach { m -> val x = Manifest.decode(hub.blobs.getValue(m))!!; assertEquals(x.log, hub.files().keys.count { "/${x.device}/log/" in it }) }
+                if (done.isSuccess && d.sync.store.unsent == 0) break
+                if (done.isFailure) assertTrue("" + done.exceptionOrNull(), done.exceptionOrNull() is IOException)
+                check(n < 200)
+            }
+        }
+        until(a)
+        val ids = hub.files().filterKeys { "/data/" in it }.values.flatMap { sha -> val f = File.createTempFile("data", null).apply { writeBytes(hub.blobs.getValue(sha)) }; buildList { Pack.blobs(f) { id, _ -> add(id) } } }
+        assertEquals("each drive once", ids.toSet().size, ids.size)
+        val b = Device("two"); until(b)
+        settled(a, b)
+        assertEquals(4, b.trips.all().size)
+    }
+
+    @Test fun refusals_changeNothing() = runBlocking {
+        val (a, b) = pair()
+        a.note("a", "waiting")
+        val head = hub.head
+        suspend fun fails(reason: String) { assertTrue(runCatching { a.gh.syncBoth() }.exceptionOrNull() is IOException); assertEquals(reason, a.gh.status.value.message); assertEquals(head, hub.head); assertTrue(a.sync.store.unsent > 0) }
+        hub.private = false; fails("PUBLIC"); hub.private = true
+        hub.expired = true; fails("BAD_TOKEN"); hub.expired = false
+        a.free = 10; fails("NO_SPACE"); a.free = Long.MAX_VALUE
+        a.recording = true; assertTrue(runCatching { a.gh.syncBoth() }.isFailure); assertEquals(head, hub.head); a.recording = false
+        // A newer Hejje writes there: this one stops, and drops nothing.
+        val path = Pack.manifestPath(b.sync.store.device)
+        val good = hub.bytes(path)
+        hub.change(mapOf(path to String(good).replace("\"format\":2", "\"format\":3,\"new\":{\"x\":1}").toByteArray()))
+        val moved = hub.head
+        assertTrue(runCatching { a.gh.syncBoth() }.isFailure); assertEquals("NEWER", a.gh.status.value.message); assertEquals(moved, hub.head)
+        hub.change(mapOf(path to good))
+        settled(a, b)
+        assertEquals("waiting", b.note("a"))
+    }
+
+    @Test fun anotherDeviceFaster_goesOnTop() = runBlocking {
+        val (a, b) = pair()
+        a.note("a", "from one"); b.drive("x", 50)
+        hub.beforeMove = { runBlocking { b.gh.syncBoth() } }
+        a.gh.syncBoth()
+        settled(a, b)
+        assertTrue(a.has("x")); assertEquals("from one", b.note("a"))
+    }
+
+    @Test fun aCopiedPhone_becomesAnotherDevice() = runBlocking {
+        val a = Device("one"); a.drive("a", 300); a.gh.syncBoth()
+        // The whole phone is copied, sync's own data too.
+        val b = Device("two")
+        a.sync.store.db.close()
+        File(a.context.noBackupFilesDir, "sync").copyRecursively(File(b.context.noBackupFilesDir, "sync").apply { b.sync.store.db.close(); deleteRecursively() })
+        a.restart(); b.restart()
+        a.trips.byUuid("a")!!.let { t -> b.trips.insertTrip("a", a.trips.segments(t.id), "", null, null, emptyList()) }
+        assertEquals(a.sync.store.device, b.sync.store.device)
+        a.drive("from-a", 200); a.gh.syncBoth()
+        b.drive("from-b", 100); b.gh.syncBoth()
+        assertNotEquals(a.sync.store.device, b.sync.store.device)
+        settled(a, b)
+        assertEquals(setOf("a", "from-a", "from-b"), a.trips.all().map { it.uuid }.toSet())
+    }
+
+    @Test fun anEmptiedRepository_isFilledAgain() = runBlocking {
+        val (a, b) = pair()
+        val before = a.all()
+        hub.change(hub.files().keys.filter { it.startsWith(Pack.ROOT) }.associateWith { null })
+        a.gh.syncBoth()
+        val c = Device("three"); c.gh.syncBoth()
+        assertEquals(before, c.all())
+        settled(a, b, c)
+    }
+
+    @Test fun aDamagedFile_isToldAndTakesNothingAway() = runBlocking {
+        val (a, b) = pair()
+        a.drive("c", 50, raw = true); a.gh.syncBoth()
+        val data = hub.files().keys.filter { it.startsWith(a.folder + "/data") }.max()
+        val good = hub.bytes(data)
+        hub.change(mapOf(data to good.copyOf(good.size / 2)))
+        b.gh.syncBoth()
+        assertTrue(b.gh.status.value.damaged > 0); assertFalse(b.has("c")); assertTrue(b.has("a"))
+        hub.change(mapOf(data to good))
+        settled(a, b)
+        assertTrue(b.has("c"))
+    }
+
+    /** What an older Hejje left on GitHub, and still writes there, comes in; and it is never written to. */
+    @Test fun fromTheFormatBefore_everythingComesAlong_andItIsLeftAlone() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        fun before(d: Device) = GithubBackup(d.context, OkHttpClient.Builder().addInterceptor(hub).build(), d.backup, PlainVault, "https://api.github.test", paceMs = 0)
+        a.drive("a", 900, raw = true); a.drive("b", 600); a.trips.setTag(a.id("a"), "Work", true)
+        a.db.zones().upsert(ZoneEntity(0, "Home", 1.9, 2.6, 200.0))
+        before(a).sync(); before(b).syncBoth()
+        b.trips.setNote(b.id("b"), "note"); before(b).syncBoth(); before(a).syncBoth()
+        val old = hub.files().filterKeys { it.startsWith("hejje/") }
+        // Both updated, in turn. The same trip and place, so nothing is there twice.
+        a.gh.syncBoth(); b.gh.syncBoth()
+        settled(a, b)
+        assertEquals(2, b.trips.all().size); assertEquals(1, a.db.zones().all().size)
+        assertEquals(old, hub.files().filterKeys { it.startsWith("hejje/") })
+        // A third phone is not updated yet, and writes as before.
+        val c = Device("late"); before(c).syncBoth(); c.drive("late", 30); c.trips.setNote(c.id("a"), "from the old one"); before(c).syncBoth()
+        settled(a, b)
+        assertTrue(b.has("late")); assertEquals("from the old one", a.note("a")); assertEquals(listOf("Work"), a.trips.tagNames(a.id("a")))
+        // A new phone without anything gets all of it.
+        val d = Device("new"); d.gh.syncBoth()
+        settled(a, b, d)
+        assertEquals(3, d.trips.all().size)
+    }
+
+    @Test fun roadsAreShared_butAreNoEdit() = runBlocking {
+        val (a, b) = pair()
+        suspend fun fit(d: Device, share: Float) = d.trips.segments(d.id("a")).single().let { s ->
+            d.trips.replaceSegments(d.id("a"), listOf(Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, share, s.data.route)))))
+        }
+        fit(a, 0.9f); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(4, b.trips.segments(b.id("a")).single().data.roads?.ver)
+        // Cut while the other one only matched it: the cut counts, and nobody is told of a clash.
+        b.trips.byUuid("a")!!.let { b.trips.trim(it.id, it.startTime + 20_000, it.endTime) }
+        fit(a, 0.8f)
+        settled(a, b)
+        assertTrue(a.gh.status.value.kept.isEmpty() && b.gh.status.value.kept.isEmpty())
+        assertEquals("all that was recorded stays", 1, a.trips.raw(a.id("a")).size)
+    }
+
+    @Test fun splitAndJoin_arriveWhole() = runBlocking {
+        val (a, b) = pair()
+        val t = a.trips.byUuid("a")!!
+        a.trips.split(t.id, t.startTime + 60_000); settled(a, b)
+        assertEquals(3, b.trips.all().size)
+        val parts = b.trips.all().filter { it.uuid != "b" }.sortedBy { it.startTime }
+        b.trips.merge(parts[0].id, parts[1].id)
+        b.gh.syncBoth(); a.gh.syncBoth(); a.gh.confirmDeletes()
+        settled(a, b)
+        assertEquals(2, a.trips.all().size)
+    }
+
+    /** Said, not passed over; the others go on, edits to it too, and what is there is not written over. */
+    @Test fun aTripThatCannotBeRead_isSaid_andHoldsNothingUp() = runBlocking {
+        val (a, b) = pair()
+        a.drive("c", 200, raw = true); a.drive("d", 100, raw = true)
+        fun spoil(table: String, column: String, id: Long) = a.db.openHelper.writableDatabase.execSQL("UPDATE $table SET $column = x'00' WHERE tripId = $id")
+        val (seg, raw) = listOf("segments", "trip_raw").map { t -> t to a.db.openHelper.readableDatabase.query("SELECT * FROM $t LIMIT 1").use { c -> (0 until c.columnCount).first { c.moveToFirst() && c.getType(it) == android.database.Cursor.FIELD_TYPE_BLOB }.let(c::getColumnName) } }
+        spoil(seg.first, seg.second, a.id("c")); spoil(raw.first, raw.second, a.id("d"))
+        a.note("c", "still noted"); a.gh.syncBoth()
+        assertEquals(2, a.sync.state.value.unreadable)
+        b.gh.syncBoth()
+        assertEquals(0, b.gh.status.value.toPull); assertFalse(b.has("c")); assertTrue(b.has("d"))
+        b.note("d", "from two"); b.note("a", "and this"); b.gh.syncBoth(); a.gh.syncBoth()
+        assertEquals("from two", a.note("d")); assertEquals("and this", a.note("a"))
+        a.restart(); a.gh.syncBoth()
+        assertEquals("said for as long as it is so", 2, a.sync.state.value.unreadable)
+    }
+
+    /** Three phones with wrong clocks, edits, deletions, and no network now and then, in any order. */
+    @Test fun anyOrder_endsTheSameEverywhere() {
+        val only = System.getProperty("hejje.seed")?.toInt()
+        for (seed in only?.let { listOf(it) } ?: (1..SEEDS)) try { runBlocking { anyOrder(seed) } } catch (e: Throwable) { throw AssertionError("seed $seed", e) }
+    }
+
+    private suspend fun anyOrder(seed: Int) {
+        val r = Random(seed)
+        close(); devices.clear()
+        hub.clear()
+        val d = listOf(Device("p1", 0), Device("p2", -50_000_000_000), Device("p3", 7_000_000_000))
+        var n = 0
+        val made = HashSet<String>()
+        val recorded = HashSet<String>()
+        val deleted = HashSet<String>()
+        repeat(40) {
+            val x = d[r.nextInt(3)]
+            real += r.nextLong(1, 100_000)
+            val trip = x.trips.all().randomOrNull(r)
+            when (r.nextInt(12)) {
+                0, 1 -> { val id = "s$seed-${n++}"; x.drive(id, 20L * n, raw = r.nextBoolean(), heading = n * 37.0, seed = n); made += id; recorded += x.trips.raw(x.id(id)).map(Content::raw) }
+                2, 3 -> trip?.let { x.trips.setNote(it.id, "note ${r.nextInt(100)}") }
+                4 -> trip?.let { x.trips.setTag(it.id, listOf("Work", "Errand", "Trek").random(r), r.nextBoolean()) }
+                5 -> trip?.let { x.trips.setVehicle(it.id, r.nextLong(0, 2), r.nextBoolean()) }
+                6 -> if (r.nextInt(3) == 0) trip?.let { x.trips.delete(it.id); deleted += it.uuid }
+                7 -> x.db.zones().all().randomOrNull(r)?.let { x.db.zones().upsert(it.copy(name = "place ${r.nextInt(100)}")) } ?: x.db.zones().upsert(ZoneEntity(0, "new", 1.0 + r.nextInt(5), 2.0, 100.0))
+                8 -> if (r.nextBoolean()) x.restart() else x.sync.notice()
+                else -> { if (r.nextInt(3) == 0) hub.dropAfter = r.nextInt(1, 25); val e = runCatching { if (r.nextInt(4) == 0) x.gh.sync() else x.gh.syncBoth() }.exceptionOrNull(); hub.dropAfter = -1; if (e != null && e !is IOException) throw e }
+            }
+        }
+        // Everyone is asked what to do with what was deleted, and online again.
+        repeat(4) { d.forEach { x -> x.gh.syncBoth(); if (x.gh.pending.value.out > 0) { x.gh.deleteThere(); x.gh.syncBoth() }; if (r.nextBoolean()) x.gh.confirmDeletes() else x.gh.keepDeleted() } }
+        repeat(2) { d.forEach { it.gh.syncBoth(); it.gh.confirmDeletes() } }
+        settled(*d.toTypedArray())
+        // Every trip is there or was deleted, and nothing recorded is gone from the repository.
+        val s = d[0].sync.store
+        for (id in made) if (!d[0].has(id)) {
+            assertTrue("$id is gone and nobody deleted it", id in deleted)
+            // Deleted before it was ever noted, no one else heard of it.
+            assertTrue(s.field(Engine.TRIP, id, "deleted").let { it?.value == "1" || it == null && s.fields(Engine.TRIP, id).isEmpty() })
+        }
+        val there = d.flatMap { x -> x.sync.store.db.list("SELECT id FROM blobs") { it.text(0)!! } }.toSet()
+        for (id in d.flatMap { x -> x.trips.all().flatMap { x.trips.raw(it.id) } }.map(Content::raw)) { assertTrue(id in there); assertTrue(id in recorded) }
+    }
+
+    private companion object {
+        const val T0 = 1_790_000_000_000L
+        val SEEDS = System.getProperty("hejje.seeds")?.toInt() ?: 12
+        val TripPart = "NOTE" to false
+    }
+}

@@ -161,6 +161,8 @@ tasks.withType<Test>().configureEach {
     dependsOn(syncRobolectricJars)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
+    // -Dhejje.seed=7, -Dhejje.seeds=200, -Dhejje.scale=670: see PhoneSyncTest and ScaleTest.
+    System.getProperties().forEach { (k, v) -> if (k.toString().startsWith("hejje.")) systemProperty(k.toString(), v) }
     // A failing test prints its whole stack trace in the build log.
     testLogging {
         events("failed")

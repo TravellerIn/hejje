@@ -277,6 +277,15 @@ class TripRepository(
         id
     }
 
+    /** What another device wrote on a trip, when its drive is the same: note, places and tags. */
+    suspend fun applyLight(uuid: String, note: String, startPlace: String?, endPlace: String?, tags: List<String>, editedAt: Long) = db.withTransaction {
+        val id = dao.byUuid(uuid)?.id ?: return@withTransaction
+        val now = tagNames(id)
+        now.filter { n -> tags.none { it.equals(n, ignoreCase = true) } }.forEach { setTag(id, it, false) }
+        tags.filter { t -> now.none { it.equals(t, ignoreCase = true) } }.forEach { setTag(id, it, true) }
+        dao.trip(id)?.let { dao.update(it.copy(note = note, startPlace = startPlace, endPlace = endPlace, editedAt = editedAt)) }
+    }
+
     suspend fun delete(id: Long): Undo? {
         val before = bundle(id) ?: return null
         dao.delete(id)

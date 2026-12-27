@@ -23,6 +23,7 @@ import com.canis.hejje.domain.ViewJoin
 import com.canis.hejje.domain.ViewsFile
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.SyncMeta
+import com.canis.hejje.sync.SyncStop
 import com.canis.hejje.data.db.TripWithTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,10 +51,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -98,12 +95,6 @@ class KeystoreVault : TokenVault {
         const val ALIAS = "hejje-github"
     }
 }
-
-/**
- * A GitHub reply that is not a success; [code] is the HTTP status. [rateLimited]: GitHub asks to
- * slow down (try again later, nothing is wrong with the token or the repository).
- */
-class GithubError(val code: Int, message: String, val rateLimited: Boolean = false) : IOException(message)
 
 /** Another device sent something at the same moment: read again, joined, and tried again. */
 private class Raced : IOException("Another device was faster")
@@ -172,34 +163,6 @@ data class Commit(val message: String, val at: Long, val here: Boolean, val devi
 @kotlinx.serialization.Serializable
 private data class Stamps(val seen: Map<String, String> = emptyMap(), val at: Map<String, Long> = emptyMap())
 
-/** The few GitHub REST calls the backup needs. */
-class GithubApi(private val http: OkHttpClient, private val token: String, private val base: String = "https://api.github.com") {
-    fun call(method: String, path: String, body: JsonElement? = null): JsonElement? {
-        val request = Request.Builder().url(base + path)
-            .header("Authorization", "Bearer $token")
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .method(method, body?.toString()?.toRequestBody(JSON))
-            .build()
-        http.newCall(request).execute().use { r ->
-            val text = r.body?.string().orEmpty()
-            if (!r.isSuccessful) {
-                val msg = runCatching { Json.parseToJsonElement(text).jsonObject["message"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-                // GitHub's primary and secondary rate limits: 429, or 403 with these signs.
-                val limited = r.code == 429 || r.code == 403 && (
-                    r.header("x-ratelimit-remaining") == "0" || r.header("retry-after") != null || msg?.contains("rate limit", ignoreCase = true) == true
-                    )
-                throw GithubError(r.code, msg ?: "HTTP ${r.code}", limited)
-            }
-            return if (text.isBlank()) null else Json.parseToJsonElement(text)
-        }
-    }
-
-    private companion object {
-        val JSON = "application/json".toMediaType()
-    }
-}
-
 /**
  * Backs up the trips to a private GitHub repository the person owns, where their devices meet: one
  * file per trip under hejje/trips/, one with the settings, tags and places (hejje/meta.json.gz) and one with
@@ -218,6 +181,11 @@ class GithubBackup(
     private val maxPerRun: Int = MAX_PER_RUN,
     private val paceMs: Long = PACE_MS,
     private val notifier: com.canis.hejje.notify.Notifier? = null,
+    /**
+     * Where each device writes in its own folder (`hejje-v2/`, see `docs/architecture/sync.md`). With it, `hejje/` is
+     * only read. Null: the format before, which stays here for its rules and its tests.
+     */
+    val sync: PhoneSync? = null,
 ) {
     data class Config(
         val repo: String = "",
@@ -245,7 +213,7 @@ class GithubBackup(
         data class Failed(val reason: Reason) : Check
     }
 
-    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL, NO_COPY, LIST, NEWER }
+    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL, NO_COPY, LIST, NEWER, NO_SPACE, PAUSED }
 
     private val prefs = context.getSharedPreferences("github-backup", Context.MODE_PRIVATE)
     // GitHub's answers must be fresh: the app's web cache would serve an old commit for a minute.
@@ -260,9 +228,9 @@ class GithubBackup(
     /** Deletions from another phone that wait to be confirmed here. */
     val pending: StateFlow<PendingDeletes> = _pending
     /** Trips changed or deleted here that GitHub does not have yet. */
-    val toPush: Flow<Int> get() = backup.waiting
+    val toPush: Flow<Int> get() = sync?.state?.map { it.waiting } ?: backup.waiting
     private val baseFile = java.io.File(context.filesDir, "github-sync-base.json")
-    private val stampFile = java.io.File(context.filesDir, "github-edits.json")
+    private val stampFile = java.io.File(context.filesDir, STAMPS)
     private val stampLock = Mutex()
 
     private fun readPending(): PendingDeletes =
@@ -359,7 +327,7 @@ class GithubBackup(
     }
 
     private fun forget() {
-        prefs.edit { listOf(AT, OK, MSG, COUNT, PENDING, PUSHED, PULLED, TO_PULL, DAMAGED, KEPT, HISTORY, DELETE_OK).forEach { remove(it) } }
+        prefs.edit { listOf(AT, OK, MSG, COUNT, PENDING, PUSHED, PULLED, TO_PULL, DAMAGED, KEPT, HISTORY, DELETE_OK, APART).forEach { remove(it) } }
         baseFile.delete()
         _status.value = readStatus()
         _pending.value = readPending()
@@ -464,7 +432,8 @@ class GithubBackup(
                 try {
                     makeSafe()
                     var tries = 0
-                    while (true) {
+                    if (sync != null) runApart(sync, push, pull, t)
+                    else while (true) {
                         try { runNow(push, pull, t); break } catch (e: Raced) { if (++tries == TRIES) throw e }
                     }
                 } finally {
@@ -486,7 +455,8 @@ class GithubBackup(
                 record(false, Reason.PUBLIC.name, _status.value.trips)
                 throw e
             } catch (e: UnsafeError) {
-                record(false, e.reason.name, _status.value.trips)
+                // Not a fault: it goes on by itself.
+                if (e.reason != Reason.PAUSED) record(false, e.reason.name, _status.value.trips)
                 throw e
             } catch (e: GithubError) {
                 record(false, reasonOf(e).name, _status.value.trips)
@@ -498,20 +468,71 @@ class GithubBackup(
         }
     }
 
+    /** A run in the format where each device has its own folder. */
+    private suspend fun runApart(sync: PhoneSync, push: Boolean, pullAsked: Boolean, t: Tally) {
+        val api = api() ?: throw GithubError(401, "No token")
+        // A device that was never in step with this repository gets what is there, whatever was asked. One that only
+        // ever sent, by choice, goes on so.
+        val first = !prefs.getBoolean(APART, false) && readBase().files.isEmpty()
+        val pull = pullAsked || first
+        val r = plain {
+            sync.run(api, _config.value.repo, push, pull, prefs.getBoolean(DELETE_OK, false), known = { readBase().files }, renamed = { name ->
+                prefs.edit { putString(REPO, name) }
+                _config.value = readConfig()
+            })
+        }
+        prefs.edit { putBoolean(APART, true) }
+        t.trips = backup.uuids().size
+        t.changed = r.sent
+        t.pushed = r.sent
+        t.pulled = r.takenTrips
+        t.toPull = r.leftToTake
+        t.damaged = r.damaged
+        t.left = if (push) r.left else 0
+        t.kept += sync.kept(r)
+        val before = _pending.value
+        val pending = sync.asked()
+        writePending(pending)
+        if (pending.count > 0 && pending.copy(out = 0) != before.copy(out = 0)) notifier?.syncDeletes(pending.count)
+        if (pending.out > 0 && before.out == 0) notifier?.syncDeletesHere(pending.out)
+        if (push) prefs.edit { remove(DELETE_OK) }
+        if (first && t.pulled > 0 && !prefs.contains(PULL)) setPull(PullFrequency.DAILY)
+        runCatching { history(api, _config.value.repo) }
+        if (r.verified) com.canis.hejje.data.db.SafeDb.tidy(context, System.currentTimeMillis(), STARTED)
+    }
+
+    /** What stopped it, in the words this page already has. */
+    private suspend fun <T> plain(work: suspend () -> T): T = try {
+        work()
+    } catch (e: SyncStop) {
+        throw when (e.why) {
+            SyncStop.Why.PUBLIC -> PublicRepoError()
+            SyncStop.Why.NEWER -> UnsafeError(Reason.NEWER)
+            SyncStop.Why.LIST -> UnsafeError(Reason.LIST)
+            SyncStop.Why.NO_SPACE -> UnsafeError(Reason.NO_SPACE)
+            SyncStop.Why.PAUSED -> UnsafeError(Reason.PAUSED)
+            SyncStop.Why.NOT_THERE -> IOException(e)
+        }
+    } catch (e: android.database.sqlite.SQLiteFullException) {
+        throw UnsafeError(Reason.NO_SPACE)
+    }
+
     /** Before the first sync of the version that joins edits: everything in one file on the phone, read back to check it. */
     private suspend fun makeSafe() {
-        if (prefs.getBoolean(SAFE, false)) return
+        val done = if (sync == null) SAFE else SAFE_APART
+        val name = if (sync == null) SAFETY else SAFETY_APART
+        if (prefs.getBoolean(done, false)) return
         if (backup.uuids().isNotEmpty()) {
             val dir = runCatching { context.getExternalFilesDir(null) }.getOrNull() ?: context.filesDir
-            val ok = try { backup.safetyCopy(java.io.File(dir, SAFETY)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
+            val ok = try { backup.safetyCopy(java.io.File(dir, name)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false }
             if (!ok) throw UnsafeError(Reason.NO_COPY)
         }
-        prefs.edit { putBoolean(SAFE, true) }
+        prefs.edit { putBoolean(done, true) }
     }
 
     /** The safety copy goes with everything else (Delete all data). */
     fun deleteCopy() {
-        listOfNotNull(runCatching { context.getExternalFilesDir(null) }.getOrNull(), context.filesDir).forEach { java.io.File(it, SAFETY).delete() }
+        listOfNotNull(runCatching { context.getExternalFilesDir(null) }.getOrNull(), context.filesDir).forEach { java.io.File(it, SAFETY).delete(); java.io.File(it, SAFETY_APART).delete() }
     }
 
     /** The repository at one commit; [files] follows what this run sends. */
@@ -954,9 +975,11 @@ class GithubBackup(
     }
 
     /** The newest commits, for the page. Not worth failing for. */
-    private fun history(hub: Hub) {
+    private fun history(hub: Hub) = history(hub.api, hub.repo)
+
+    private fun history(api: GithubApi, repo: String) {
         val list = try {
-            hub.api.call("GET", "/repos/${hub.repo}/commits?per_page=$HISTORY_ROWS")!!.jsonArray.map { it.jsonObject["commit"]!!.jsonObject }.map { c ->
+            api.call("GET", "/repos/$repo/commits?per_page=$HISTORY_ROWS")!!.jsonArray.map { it.jsonObject["commit"]!!.jsonObject }.map { c ->
                 val text = c["message"]!!.jsonPrimitive.content
                 val device = text.substringAfter(DEVICE, "").lineSequence().first().trim()
                 Commit(text.lineSequence().first(), java.time.Instant.parse(c["committer"]!!.jsonObject["date"]!!.jsonPrimitive.content).toEpochMilli(), device == device(), device)
@@ -971,6 +994,21 @@ class GithubBackup(
     /** What waits on GitHub, for the page: only looks, changes nothing. */
     suspend fun look() = withContext(Dispatchers.IO) {
         if (!_config.value.on || lock.isLocked) return@withContext
+        if (sync != null) {
+            try {
+                lock.withLock {
+                    val api = api() ?: return@withContext
+                    sync.notice()
+                    val n = plain { sync.look(api, _config.value.repo) }
+                    prefs.edit { putInt(TO_PULL, n) }
+                    history(api, _config.value.repo)
+                }
+                _status.value = readStatus()
+            } catch (_: IOException) {
+                // Offline: the page shows what was last seen.
+            }
+            return@withContext
+        }
         try {
             val hub = open(api() ?: return@withContext, needPrivate = true)
             val base = readBase()
@@ -989,6 +1027,7 @@ class GithubBackup(
     suspend fun confirmDeletes() = lock.withLock {
         withContext(Dispatchers.IO) {
             val p = _pending.value
+            if (sync != null) { sync.confirm(p); writePending(sync.asked()); return@withContext }
             p.trips.keys.forEach { backup.deleteTripByUuid(it); backup.forgetChange(it) }
             backup.deleteMeta(p.zones.keys, p.roads.keys, p.sightings.keys)
             backup.deleteViews(p.views.keys)
@@ -1004,6 +1043,7 @@ class GithubBackup(
     suspend fun keepDeleted() = lock.withLock {
         withContext(Dispatchers.IO) {
             val p = _pending.value
+            if (sync != null) { sync.keep(p); writePending(sync.asked()); return@withContext }
             val b = readBase()
             val tripsDir = DIR + BackupManager.TRIPS_DIR
             // Out of the base, they count as new here and are sent again.
@@ -1023,7 +1063,7 @@ class GithubBackup(
     /** No: they stay on GitHub, and come back here with the next pull. */
     suspend fun bringBack() = lock.withLock {
         withContext(Dispatchers.IO) {
-            backup.changes().filter { it.deleted }.forEach { backup.crossOff(it) }
+            if (sync != null) sync.bringBack() else backup.changes().filter { it.deleted }.forEach { backup.crossOff(it) }
             writePending(_pending.value.copy(out = 0))
         }
         scheduleNext(both = true, minutes = 0)
@@ -1034,6 +1074,17 @@ class GithubBackup(
         e.code == 401 -> Reason.BAD_TOKEN
         e.code == 404 || e.code == 403 -> Reason.NOT_FOUND
         else -> Reason.NETWORK
+    }
+
+    /**
+     * Restores into a copy of the database, checks it, and has it take the place of the one here when Hejje next
+     * starts ([com.canis.hejje.data.db.SafeDb]). How many trips came back; 0: nothing was missing.
+     */
+    suspend fun restoreApart(): Int = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val api = api() ?: throw GithubError(401, "No token")
+            plain { sync!!.restore(api, _config.value.repo) }
+        }
     }
 
     /** Brings back the trips (and places, tags, settings) from the backup; trips already here are skipped. */
@@ -1099,7 +1150,10 @@ class GithubBackup(
         _status.value = readStatus()
     }
 
-    private fun network(c: Config) = Constraints.Builder().setRequiredNetworkType(if (c.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED).build()
+    /** A first backup is large: it waits for Wi-Fi also when small ones need not. */
+    private fun network(c: Config) = Constraints.Builder()
+        .setRequiredNetworkType(if (c.wifiOnly || sync != null && !prefs.getBoolean(APART, false)) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true).build()
 
     /**
      * The regular runs: sending daily, weekly or monthly as chosen (daily after each trip too, a
@@ -1189,13 +1243,21 @@ class GithubBackup(
                     val t = it.trip
                     listOf(t.uuid, t.startTime, t.endTime, t.distanceM, t.note, t.startPlace, t.endPlace, t.vehicleId, t.passenger, it.tags.map { g -> g.name })
                 }
-            }.distinctUntilChanged().drop(1).collect { onChange() }
+            }.distinctUntilChanged().drop(1).collect {
+                if (sync != null && _config.value.on) noted {}
+                onChange()
+            }
         }
+    }
+
+    /** With each device apart, all edits are noted at once, so that they have the right order later. A run that is going on does it itself. */
+    private suspend fun noted(before: suspend () -> Unit) = runCatching {
+        withContext(Dispatchers.IO) { if (sync == null) before() else if (lock.tryLock()) try { sync.notice() } finally { lock.unlock() } }
     }
 
     private suspend fun changedMeta() {
         // When it was changed is noted at once: also while offline, and with only a weekly backup.
-        if (_config.value.on) runCatching { withContext(Dispatchers.IO) { stamped() } }
+        if (_config.value.on) noted { stamped() }
         onChange()
     }
 
@@ -1209,6 +1271,13 @@ class GithubBackup(
         const val MODE_PULL = "pull"
         const val MODE_BOTH = "both"
         const val NEXT_PART_MIN = 60L
+        /** When things were edited, as the format before this one keeps it. */
+        const val STAMPS = "github-edits.json"
+        private const val APART = "apart"
+        private val STARTED = System.currentTimeMillis()
+
+        fun editTimes(file: java.io.File): Map<String, Long> = Json.decodeFromString(Stamps.serializer(), file.readText()).at
+
         /** Files per commit, files per run, and the pause between files of a big backup. */
         const val CHUNK = 40
         const val MAX_PER_RUN = 200
@@ -1220,6 +1289,9 @@ class GithubBackup(
         const val MANY = 10
         /** The backup made before the first sync of the version that joins edits. */
         const val SAFETY = "hejje-before-sync-1.45.hejje"
+        /** And before the first one in which each device has its own folder. */
+        const val SAFETY_APART = "hejje-before-sync-2.hejje"
+        private const val SAFE_APART = "safeApart"
         /** Everything Hejje writes sits in this folder of the repository. */
         const val DIR = "hejje/"
         private const val REPO = "repo"
@@ -1296,6 +1368,9 @@ class GithubBackupWorker(context: Context, params: WorkerParameters) : Coroutine
                 }
                 else -> Result.retry()
             }
+        } catch (e: UnsafeError) {
+            // A drive is being recorded: this waits until it is over.
+            if (e.reason == GithubBackup.Reason.PAUSED) { github.scheduleNext(both = true, minutes = 15); Result.success() } else Result.retry()
         } catch (e: IOException) {
             Result.retry()
         }

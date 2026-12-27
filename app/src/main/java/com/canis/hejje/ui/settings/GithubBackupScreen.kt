@@ -46,7 +46,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.data.BackupFrequency
+import com.canis.hejje.data.NotWhole
 import com.canis.hejje.data.PullFrequency
+import com.canis.hejje.data.UnsafeError
 import com.canis.hejje.data.GithubBackup
 import com.canis.hejje.data.Kept
 import com.canis.hejje.domain.TripJoin
@@ -85,6 +87,8 @@ fun GithubBackupScreen(onBack: () -> Unit) {
     var result by remember { mutableStateOf<String?>(null) }
     var pickFrequency by remember { mutableStateOf(false) }
     var pickPull by remember { mutableStateOf(false) }
+    val synced by remember { github.sync?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.canis.hejje.data.PhoneSync.State()) }.collectAsStateWithLifecycle()
+    var ready by remember { mutableStateOf(0) }
     val reasons = mapOf(
         GithubBackup.Reason.BAD_TOKEN to stringResource(R.string.github_bad_token),
         GithubBackup.Reason.NOT_FOUND to stringResource(R.string.github_not_found),
@@ -102,6 +106,8 @@ fun GithubBackupScreen(onBack: () -> Unit) {
     val upToDate = stringResource(R.string.github_up_to_date)
     val restoredText = stringResource(R.string.github_restored)
     val merged = stringResource(R.string.github_merged)
+    val nothingNew = stringResource(R.string.github_restore_nothing)
+    val notWhole = stringResource(R.string.github_restore_failed)
     LaunchedEffect(config.on) { if (config.on) github.look() }
 
     fun run(failed: Int, work: suspend () -> GithubBackup.Synced) {
@@ -117,8 +123,8 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     if (s.pushed > 0) res.getQuantityString(R.plurals.github_pushed, s.pushed, s.pushed) else null,
                     if (s.merged > 0) "$merged." else null,
                 ).joinToString(" ").ifEmpty { if (sent == 0 && s.left == 0) "$upToDate." else null }
-            } catch (_: IOException) {
-                val code = failReason(github.status.value.message)
+            } catch (e: IOException) {
+                val code = failReason(if ((e as? UnsafeError)?.reason == GithubBackup.Reason.PAUSED) GithubBackup.Reason.PAUSED.name else github.status.value.message)
                 res.getString(failed, res.getString(code.first)) + ". " + res.getString(code.second)
             }
             busy = false
@@ -217,10 +223,11 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     failure != null -> listOfNotNull(
                         if (toPush > 0) pluralStringResource(R.plurals.github_safe_here, toPush, toPush) else null, stringResource(failure.second),
                     ).joinToString(" ")
-                    left != null -> ((left + GithubBackup.MAX_PER_RUN - 1) / GithubBackup.MAX_PER_RUN).let { pluralStringResource(R.plurals.github_part_left, it, it) }
+                    left != null && github.sync == null -> ((left + GithubBackup.MAX_PER_RUN - 1) / GithubBackup.MAX_PER_RUN).let { pluralStringResource(R.plurals.github_part_left, it, it) }
                     else -> listOfNotNull(
                         if (status.pushed > 0) stringResource(R.string.github_last_push, at(status.pushed)) else null,
                         if (status.pulled > 0) stringResource(R.string.github_last_pull, at(status.pulled)) else null,
+                        if (synced.verified > 0) stringResource(R.string.github_verified, at(synced.verified)) else null,
                     ).joinToString(" · ")
                 }
                 if (below.isNotEmpty()) Text(below, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -230,7 +237,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     )
                 }
                 val told = listOfNotNull(
-                    result, if (status.damaged > 0) pluralStringResource(R.plurals.github_damaged, status.damaged, status.damaged) else null,
+                    result, if (synced.twins > 0) pluralStringResource(R.plurals.github_twins, synced.twins, synced.twins) else null, if (synced.unreadable > 0) pluralStringResource(R.plurals.github_unreadable, synced.unreadable, synced.unreadable) else null, if (status.damaged > 0) pluralStringResource(R.plurals.github_damaged, status.damaged, status.damaged) else null,
                 )
                 if (told.isNotEmpty() || status.kept.isNotEmpty()) {
                     HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
@@ -289,16 +296,26 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     busy = true
                     scope.launch {
                         result = try {
-                            val r = github.restore()
-                            String.format(restoredText, r.added, r.duplicates)
+                            if (github.sync != null) {
+                                ready = github.restoreApart()
+                                if (ready == 0) nothingNew else null
+                            } else github.restore().let { r -> String.format(restoredText, r.added, r.duplicates) }
                         } catch (e: GithubError) {
                             reasons[if (e.code == 401) GithubBackup.Reason.BAD_TOKEN else GithubBackup.Reason.NOT_FOUND]
+                        } catch (e: UnsafeError) {
+                            failReason(e.reason.name).let { res.getString(it.first).replaceFirstChar(Char::uppercase) + ". " + res.getString(it.second) }
+                        } catch (_: NotWhole) {
+                            notWhole
                         } catch (_: IOException) {
                             reasons[GithubBackup.Reason.NETWORK]
                         }
                         busy = false
                     }
                 }) { Text(stringResource(R.string.github_restore)) }
+                if (ready > 0) {
+                    Text(pluralStringResource(R.plurals.github_restore_ready, ready, ready), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+                    Button({ com.canis.hejje.ui.restart(context) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.github_restore_open)) }
+                }
                 TextButton(
                     onClick = { github.turnOff(); repo = ""; result = null; open = true }, modifier = Modifier.padding(top = 8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
@@ -329,6 +346,8 @@ private fun failReason(code: String): Pair<Int, Int> = when (runCatching { Githu
     GithubBackup.Reason.NO_COPY -> R.string.github_fail_copy to R.string.github_help_copy
     GithubBackup.Reason.LIST -> R.string.github_fail_list to R.string.github_help_list
     GithubBackup.Reason.NEWER -> R.string.github_fail_newer to R.string.github_help_newer
+    GithubBackup.Reason.NO_SPACE -> R.string.github_fail_space to R.string.github_help_space
+    GithubBackup.Reason.PAUSED -> R.string.github_fail_paused to R.string.github_help_paused
     else -> R.string.github_fail_network to R.string.github_help_network
 }
 

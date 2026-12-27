@@ -69,7 +69,12 @@ class AppContainer(val app: Application) {
     val analyse by lazy {
         com.canis.hejje.data.AnalyseDb(app, db, trips, { settings.current }, { it.label(app) })
     }
-    val github by lazy { com.canis.hejje.data.GithubBackup(app, http, backup, notifier = notifier) }
+    val github by lazy {
+        com.canis.hejje.data.GithubBackup(
+            app, http, backup, notifier = notifier,
+            sync = com.canis.hejje.data.PhoneSync(app, db, trips, settings, backup, goOn = { !controller.isRecording && !controller.finishing.value }),
+        )
+    }
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
     val log = DriveLog(db.log(), scope)

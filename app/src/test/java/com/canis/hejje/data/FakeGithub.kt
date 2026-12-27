@@ -38,7 +38,13 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
     val commits = HashMap<String, Pair<String, String>>()   // sha → (tree, message)
     var head: String? = null
     var calls = 0
+    /** Hands out everything as one archive, as GitHub does; otherwise file by file. */
+    var archives = false
     private var n = 0
+
+    /** A new, empty repository. */
+    fun clear() { blobs.clear(); trees.clear(); commits.clear(); parents.clear(); asked.clear(); head = null; dropAfter = -1 }
+
     private fun id() = "%040x".format(++n)
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -67,6 +73,8 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
             req.method == "GET" && path.startsWith("/git/commits/") -> ok(buildJsonObject {
                 put("tree", buildJsonObject { put("sha", commits.getValue(path.removePrefix("/git/commits/")).first) })
             })
+            req.method == "GET" && path.startsWith("/tarball/") && archives -> Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("")
+                .body(tar(commits.getValue(path.removePrefix("/tarball/")).first).toResponseBody("application/x-gzip".toMediaType())).build()
             req.method == "GET" && path == "/commits" -> ok(JsonArray(generateSequence(head) { parents[it] }.take(3).toList().map { c ->
                 buildJsonObject { put("commit", buildJsonObject { put("message", commits.getValue(c).second); put("committer", buildJsonObject { put("date", "2026-12-23T10:42:00Z") }) }) }
             }))
@@ -104,6 +112,25 @@ internal class FakeGithub(var private: Boolean = true) : Interceptor {
             }
             else -> error(404)
         }
+    }
+
+    private fun tar(tree: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(out).use { z ->
+            fun entry(name: String, type: Char, bytes: ByteArray) {
+                val h = ByteArray(512)
+                fun put(at: Int, text: String) = text.toByteArray().copyInto(h, at)
+                val cut = if (name.length > 100) name.lastIndexOf('/', 154) else -1
+                put(0, name.substring(cut + 1)); if (cut > 0) put(345, name.substring(0, cut))
+                put(100, "0000644\u0000"); put(124, "%011o\u0000".format(bytes.size)); put(156, type.toString()); put(257, "ustar\u000000")
+                put(148, "        "); put(148, "%06o\u0000 ".format(h.sumOf { it.toInt() and 255 }))
+                z.write(h); z.write(bytes); z.write(ByteArray((512 - bytes.size % 512) % 512))
+            }
+            entry("pax_global_header", 'g', "52 comment=0123456789012345678901234567890123456789\n".toByteArray())
+            trees.getValue(tree).forEach { (p, sha) -> entry("me-backup-0123/$p", '0', blobs.getValue(sha)) }
+            z.write(ByteArray(1024))
+        }
+        return out.toByteArray()
     }
 
     /** One folder of a tree ("sha" or "sha:folder"); the whole list comes back cut short. */
