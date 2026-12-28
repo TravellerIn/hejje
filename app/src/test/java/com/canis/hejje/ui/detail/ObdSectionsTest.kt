@@ -79,7 +79,9 @@ class ObdSectionsTest {
         java.io.File("build/screens/detail-no-gps.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithText("GPS was missing for 25 min. Distance and times there are not known.").assertExists()
         rule.onNodeWithContentDescription("Moving 9 min, No GPS 25 min").assertExists()
-        rule.onNodeWithText("Not measured", substring = true).assertExists()
+        rule.onNodeWithText("Not measured: the GPS", substring = true).assertExists()
+        rule.onNodeWithText("Not measured").assertExists()
+        rule.onNodeWithText("/ 100", substring = true).assertDoesNotExist()
         rule.onNodeWithText("No hard acceleration", substring = true).assertDoesNotExist()
     }
 }

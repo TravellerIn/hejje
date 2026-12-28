@@ -225,9 +225,11 @@ internal fun StyleSection(
     )
     StatRow {
         // Fluidity rests on how smoothly speed changes; a bicycle's pedalling makes that meaningless.
-        when (kind) {
-            VehicleKind.CAR -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.stat_smoothness_value, s.smoothness), Modifier.weight(1f))
-            VehicleKind.BICYCLE -> {}
+        // Nor is there a score when hard events could not be seen: it would be a full one, made from nothing.
+        when {
+            kind == VehicleKind.BICYCLE -> {}
+            seen == false -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.not_measured), Modifier.weight(1f))
+            kind == VehicleKind.CAR -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.stat_smoothness_value, s.smoothness), Modifier.weight(1f))
             else -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.fluidity_approx, s.smoothness), Modifier.weight(1f))
         }
         if (kind.twoWheeler) {

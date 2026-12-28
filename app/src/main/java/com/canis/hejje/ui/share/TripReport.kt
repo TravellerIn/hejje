@@ -252,7 +252,7 @@ object TripReport {
         } else {
         out += figures(
             listOf(
-                str(R.string.stat_smoothness) to when (kind) {
+                str(R.string.stat_smoothness) to if (c.cover?.hardSeen == false) str(R.string.not_measured) else when (kind) {
                     VehicleKind.CAR -> str(R.string.stat_smoothness_value, s.smoothness)
                     VehicleKind.BICYCLE -> str(R.string.not_measured)
                     else -> str(R.string.fluidity_approx, s.smoothness)

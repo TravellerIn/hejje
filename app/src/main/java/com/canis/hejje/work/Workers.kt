@@ -51,7 +51,9 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val trip = c.trips.trip(inputData.getLong(KEY_TRIP, -1)) ?: return Result.success()
         // Still asking which vehicle it was: that question already shows the trip.
         if (trip.vehicleId == com.canis.hejje.domain.Vehicle.UNSET_ID && !trip.passenger) return Result.success()
-        c.notifier.summary(trip, fluidity = c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger))
+        // No score when hard events could not be seen on this drive.
+        val seen = runCatching { c.trips.segments(trip.id).let { it.isEmpty() || com.canis.hejje.domain.Coverage.of(it, c.trips.raw(trip.id)).hardSeen != false } }.getOrDefault(true)
+        c.notifier.summary(trip, fluidity = seen && c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger))
         return Result.success()
     }
 

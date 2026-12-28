@@ -656,7 +656,7 @@ fun TripDetailScreen(
                                 stats = listOf(
                                     ShareCard.Stat(labelDuration, f.duration(t.totalMs)), ShareCard.Stat(labelShareAvg, f.speed(t.avgMovingSpeed)),
                                     ShareCard.Stat(labelTop, f.speed(t.maxSpeed)),
-                                    if (vehicleOfTrip.hasFluidity(t.passenger)) ShareCard.Stat(labelFluidity, "${t.smoothness}/100")
+                                    if (vehicleOfTrip.hasFluidity(t.passenger) && vm.cover.value?.hardSeen != false) ShareCard.Stat(labelFluidity, "${t.smoothness}/100")
                                     else ShareCard.Stat(labelMoving, f.duration(t.movingMs)),
                                 ),
                             )
