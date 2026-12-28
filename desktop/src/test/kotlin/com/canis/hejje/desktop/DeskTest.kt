@@ -148,6 +148,22 @@ class DeskTest {
         a.sync(true); assertEquals("0", a.store.field(Engine.TRIP, id, TripFields.DELETED)!!.value)
     }
 
+    /** Disconnected first, then connected to a new, empty repository. */
+    @Test fun anotherRepository_getsEverything_alsoAfterDisconnecting() = runBlocking {
+        val a = phone(0); a.garage(); for (n in 0..4) a.record(s.drive(n, 0)); a.sync()
+        val d = connected("moves"); assertTrue(d.sync())
+        d.library.setNote(d.library.trips(Filter())[0].id, "mine"); assertTrue(d.sync())
+        val all = d.library.all(); val old = hub.files()
+        d.disconnect(); d.close()
+        val fresh = FakeGithub(name = "me/fresh").apply { longList = true }
+        val e = desk(File(dir, "moves"), fresh, MemoryVault()).also { open += it }
+        assertTrue(e.state.value.error, e.connect("me/fresh", "t"))
+        assertEquals("nothing is there yet", 0L, e.state.value.verified)
+        assertTrue(e.sync()); assertEquals(all, e.library.all()); assertEquals(old, hub.files())
+        val f = desk(File(dir, "new"), fresh, MemoryVault()).also { open += it }
+        assertTrue(f.connect("me/fresh", "t")); assertTrue(f.sync()); assertEquals(all, f.library.all())
+    }
+
     @Test fun theToken_isInNoFile() = runBlocking {
         val d = desk(File(dir, "t"), hub, MemoryVault()).also { open += it }
         assertTrue(d.connect("me/backup", "github_pat_SECRET")); d.sync()

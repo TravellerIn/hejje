@@ -15,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.OkHttpClient
@@ -85,8 +86,13 @@ class Desk(
             val key = token.trim().ifEmpty { vault.get() ?: throw Told("Paste the token.") }
             GithubRemote(GithubApi(http, key, base), name).open()
             if (token.isNotBlank()) vault.set(key)
-            if (!name.equals(_prefs.value.repo, ignoreCase = true) && _prefs.value.repo.isNotEmpty()) library.store.startOver(keepBlobs = false)
-            set { it.copy(repo = name) }
+            // Not while a sync goes on: it would note here what the other one has. The one last synced with counts, also
+            // when it was disconnected in between.
+            lock.withLock {
+                val was = _prefs.value.repo.ifEmpty { library.store.get(Store.REPO).orEmpty() }
+                if (was.isNotEmpty() && !name.equals(was, ignoreCase = true)) { library.store.startOver(keepBlobs = false); library.store.set(Store.REPO, name) }
+                set { it.copy(repo = name) }
+            }
             _state.value = _state.value.copy(error = null, offline = false)
             changed()
             true

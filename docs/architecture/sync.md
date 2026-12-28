@@ -61,6 +61,7 @@ Its state is a set of fields. A change is `(kind, id, field, value, clock)`.
 | view | its uuid | the same |
 | vehicle | its number | the same |
 | device | the device's id | name, model, settings |
+| extra | the trip's uuid, a stroke and the kind | `v`: what was looked up about the trip (state, version, span, dates, blob, source); its body is a blob like a drive's. A Hejje that does not know it keeps it and passes it on |
 
 Ids of places come from their coordinates so that two phones that already share a place through format 1 give it
 the same id. Values stay text, so a field from a newer Hejje is kept and passed on untouched.
@@ -153,11 +154,14 @@ The desktop does the same with its library, at once, since nothing else has it o
 
 ## Upgrades of `hejje.db` (`SafeDb`)
 
-Version 12 is what the app has now, so this runs only on phones coming from an older one, and for upgrades to come. Before Room
+Version 13 (1.52.0) only adds `trip_extras` and marks every trip as waiting for each kind; no row there before is touched. Before Room
 opens an older file: is there room for three more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
 key sums of every table, and write those down. Room then upgrades in one transaction. Rows and sums are compared, by the next start if this one
 is cut off before; on any difference the copy goes back, the upgraded one is kept beside it, and
 the next start shows a page that says so and starts nothing else. The same page shows when no copy could be made or read. The copy stays until a later start and a verified backup.
+
+Android deletes a database file in which it meets a damaged page. `SafeDb` keeps it from that: what lies on other pages can still be read
+and exported. One that cannot be opened at all stays too, and the next start says so.
 
 ## The desktop
 

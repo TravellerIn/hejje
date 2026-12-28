@@ -81,7 +81,7 @@ class DbHealthTest {
         val r = health().check()
         assertNotNull(r.damage); assertTrue(r.attention > 0)
         assertEquals("Android would have deleted all of it", size, file.length())
-        assertTrue("the others are still read: ${r.trips - r.badTrips.size}", r.trips - r.badTrips.size > 0)
+        assertTrue("the others are still read: ${r.trips!! - r.badTrips.size}", r.trips!! - r.badTrips.size > 0)
         db.close(); db = open()
         assertEquals("and at the next start", r.trips, health().check().trips)
     }

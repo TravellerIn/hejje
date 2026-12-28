@@ -558,6 +558,20 @@ class PhoneSyncTest {
         assertTrue(a.has("late") && a.has("a")); assertFalse(a.has("b"))
     }
 
+    /** Another repository is chosen while the last trips are still on their way to the one before. */
+    @Test fun anotherRepository_chosenWhileItSyncs_getsEverythingToo_andNothingIsSaidOfItBefore() = runBlocking {
+        val a = Device("a"); a.drive("one", 100, raw = true); a.gh.save("me/backup", wifiOnly = true, token = "t"); a.gh.syncBoth()
+        a.drive("two", 50, raw = true)
+        val gh = a.gh
+        hub.beforeMove = { runBlocking { gh.save("me/fresh", wifiOnly = true, token = null) } }
+        runCatching { gh.syncBoth() }
+        assertEquals("me/fresh", gh.config.value.repo)
+        assertEquals("what the other one has is not said of this one", 0L, a.sync.state.value.verified)
+        a.restart(); a.gh.syncBoth(); a.gh.syncBoth()
+        val c = Device("new"); c.gh.save("me/fresh", wifiOnly = true, token = "t"); c.gh.syncBoth(); c.gh.syncBoth()
+        assertEquals(a.all(), c.all()); assertTrue(c.has("one") && c.has("two"))
+    }
+
     /** Three phones with wrong clocks, edits, deletions, and no network now and then, in any order. */
     @Test fun anyOrder_endsTheSameEverywhere() {
         val only = System.getProperty("hejje.seed")?.toInt()

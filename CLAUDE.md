@@ -26,7 +26,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
 - The route's line is there from the first moment; the map comes in behind it. On a round trip the two flags lean apart.
 - The trip page is a sheet over the map (`PullSheet`): up, middle, or down with only the trip's name showing. The map never changes size while it moves.
-- Order on it: name, date and vehicle, six figures, tags, note, timeline, Compared to usual, Wildlife, speed, elevation, style, car, route, engine. Never change the order of a page unless asked to.
+- Order on it: name, date and vehicle, six figures, tags, note, timeline, Compared to usual, Wildlife, speed, elevation, Road details, The land you crossed, style, car, route, engine. Never change the order of a page unless asked to.
 - Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
@@ -42,6 +42,15 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Own sightings are private: in backups, never in anything shared. No alerts about animals nearby, no lists to collect.
 - Only whole squares (`Wildlife.CELL`) are asked for, private places left out, records without a licence dropped.
 
+## What is looked up about a trip
+- Five kinds (`Extras.KINDS`): roads, landscapes, wildlife, weather, land colours. One row each in `trip_extras`, apart from the recording, with source and date. Pages read only from there.
+- Looked up once (`ExtrasMaker`), after the drive (`ExtrasWorker`): never during one, newest first, older trips on Wi-Fi. Backed up and synced.
+- Waiting, found and nothing found are three things. No answer (an `IOException`) is never "nothing found". What is not known is not shown.
+- A saved result goes only when a new one is there in full, also after a trim, split or join.
+- Raise `Extras.VERSION` only when results of before are wrong: every trip is then looked up again.
+- Landscapes only from 100 km on, and only where they change. No rock, soil, river basins, paved or unpaved, speed limits or tolls: no source is good enough.
+- Fault codes come with the app (`codes.txt`). A maker's own code is said to be one, never guessed.
+
 ## Segments
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
 - Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
@@ -51,7 +60,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 
 ## Insights
 - The time is chosen first, the vehicle below it. Everything on the page follows both.
-- All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights.
+- All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights. Zoomed out it ends at the roads driven.
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
 ## Ask Engine (Analyse in the code)
@@ -105,6 +114,8 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - A wide desktop window lays the phone's pages out anew (`App.kt`, `Beside.kt`), with the same figures, graphs, words and maps: `LocalPageBesideMap` puts a `SheetPage` beside its map, `beside` sets the sections of Insights in columns. Both are never set on a phone.
 - `sync/` knows nothing of Android: the desktop app is built from the same files. A new field in a drive goes into `Content` too.
 - `hejje.db` is copied and checked before an upgrade, and exchanged only before anything opens it (`SafeDb`).
+- A damaged database file is never deleted: Android would, and `SafeDb` keeps it from doing so. Database health says what it read and what it cannot know, and changes nothing.
+- Every edit of a trip reads and writes in one transaction (`TripRepository`), and so does saving a drive (`keep`): `RaceTest`.
 - Nothing may be lost: between saving space and keeping data, keep the data. No force push, no cleared history, older backups always open.
 - A deletion is never carried over to another device without asking, nor many at once to GitHub. If anything looks wrong, stop and change nothing.
 - The database lists what changed (`changes`, by triggers); it is crossed off only once GitHub has it.

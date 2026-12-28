@@ -18,13 +18,14 @@ class DbHealth(private val db: HejjeDb, private val trips: TripRepository, priva
         val at: Long, val tookMs: Long,
         /** What SQLite says of the file; null when every page is as it should be. */
         val damage: String?,
-        val trips: Int, val badTrips: List<Bad>,
+        /** Null when not even their list can be read. */
+        val trips: Int?, val badTrips: List<Bad>,
         val withRecording: Int, val withoutRecording: Int, val badRecordings: List<Bad>,
-        /** Rows that belong to a trip or a tag that is not there. */
-        val loose: Int, val upgradedAt: Long?,
+        /** Rows that belong to a trip or a tag that is not there; null when that cannot be read. */
+        val loose: Int?, val upgradedAt: Long?,
     ) {
         /** How many things on this device a person should look at. */
-        val attention: Int get() = listOf(damage != null, badTrips.isNotEmpty(), badRecordings.isNotEmpty(), loose > 0).count { it }
+        val attention: Int get() = listOf(damage != null, trips == null || badTrips.isNotEmpty(), badRecordings.isNotEmpty(), loose != 0).count { it }
     }
 
     /** [progress]: trips read so far, of how many. */
@@ -32,14 +33,14 @@ class DbHealth(private val db: HejjeDb, private val trips: TripRepository, priva
         val began = System.currentTimeMillis()
         fun ask(sql: String): List<String> = db.openHelper.readableDatabase.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0).orEmpty()) } }
         val damage = try { ask("PRAGMA quick_check(3)").filter { it != "ok" }.joinToString("; ").ifEmpty { null } } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
-        val loose = runCatching { ask("PRAGMA foreign_key_check").size }.getOrDefault(0)
-        val all = try { trips.all() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-        val count = runCatching { ask("SELECT count(*) FROM trips").single().toInt() }.getOrDefault(all.size)
+        val loose = runCatching { ask("PRAGMA foreign_key_check").size }.getOrNull()
+        val all = try { trips.all() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        val count = all?.let { runCatching { ask("SELECT count(*) FROM trips").single().toInt() }.getOrDefault(it.size) }
         val bad = ArrayList<Bad>()
         val badRaw = ArrayList<Bad>()
         var raw = 0
         var none = 0
-        all.forEachIndexed { i, t ->
+        all?.forEachIndexed { i, t ->
             ensureActive()
             progress(i, all.size)
             fun <T> read(what: () -> T): T? = try { what() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }

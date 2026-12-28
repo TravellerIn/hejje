@@ -1562,7 +1562,8 @@
     <string name="db_recordings">Recordings</string>
     <string name="db_recordings_ok">%1$d trips with everything the sensors recorded, all readable</string>
     <string name="db_recordings_without">%1$d without: imported, or older than Hejje’s keeping of them</string>
-    <string name="db_recordings_bad">Cannot be read for: %1$s. The trips themselves are listed above.</string>
+    <string name="db_recordings_bad">Cannot be read for: %1$s</string>
+    <string name="db_unknown">Could not be read</string>
     <string name="db_links">Tags and links</string>
     <string name="db_links_ok">All belong to something that exists</string>
     <string name="db_links_bad">%1$d belong to nothing any more</string>

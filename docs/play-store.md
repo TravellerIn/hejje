@@ -29,6 +29,7 @@ GitHub release), and the privacy policy is published.
 >
 > SEE EVERY TRIP CLEARLY
 > • Speed, elevation and braking charts linked to the map; average, cruising and top speed
+> • City, highway and small roads, and the landscapes a long drive crossed
 > • Insights by week, month or year; segments to compare every drive on a road
 > • Export a trip as a PDF report
 >

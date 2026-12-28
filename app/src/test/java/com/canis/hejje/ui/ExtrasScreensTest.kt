@@ -1,5 +1,6 @@
 package com.canis.hejje.ui
 
+import androidx.activity.compose.setContent
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
@@ -28,6 +29,7 @@ import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdTrack
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -158,4 +160,35 @@ class ExtrasScreensTest {
     @Test fun settings_showProgressAndTheDatabasesHealth() = settings("")
     @Test @Config(qualifiers = "+night") fun settings_dark() = settings("-dark")
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun settings_onASmallPhone() = settings("-small")
+
+    /** Everything that can be wrong at once: said plainly, with how many. */
+    private fun badHealth(look: String) {
+        val now = System.currentTimeMillis()
+        val bad = List(5) { com.canis.hejje.data.DbHealth.Bad(it.toLong(), now - it * 90_000_000L, it < 2) }
+        val r = com.canis.hejje.data.DbHealth.Report(now, 6_200, "page 7", 412, bad, 400, 3, bad.take(1), 2, null)
+        val c = com.canis.hejje.ui.settings.Copies(true, now - 12 * 86_400_000L, 6, true, now - 3 * 86_400_000L, true)
+        rule.activity.runOnUiThread { rule.activity.setContent { com.canis.hejje.ui.theme.HejjeTheme { androidx.compose.material3.Surface { com.canis.hejje.ui.settings.DbHealthPage(r, c, com.canis.hejje.domain.Formatter(false), false, null, {}, {}) } } } }
+        await("6 things need attention"); rule.onNodeWithText("407 of 412", substring = true).assertExists()
+        shot("health-bad$look")
+        scrollTo("Not checked"); shot("health-bad-end$look")
+    }
+    @Test fun badHealth_saysWhatAndHowMany() = badHealth("")
+    @Test @Config(qualifiers = "w320dp-h568dp-hdpi", fontScale = 1.5f) fun badHealth_onASmallPhone() = badHealth("-small")
+
+    @Test fun aListThatCannotBeRead_isNotCalledEmpty() {
+        val r = com.canis.hejje.data.DbHealth.Report(System.currentTimeMillis(), 900, "malformed", null, emptyList(), 0, 0, emptyList(), null, null)
+        rule.activity.runOnUiThread { rule.activity.setContent { com.canis.hejje.ui.theme.HejjeTheme { com.canis.hejje.ui.settings.DbHealthPage(r, com.canis.hejje.ui.settings.Copies(false, 0, 0, false, 0, false), com.canis.hejje.domain.Formatter(false), false, null, {}, {}) } } }
+        await("3 things need attention")
+        assertTrue(rule.onAllNodesWithText("Could not be read", substring = true).fetchSemanticsNodes().size == 2)
+        assertTrue(rule.onAllNodesWithText("No trips yet").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun theRoadsMap_cannotBeDraggedAwayFromTheRoads() {
+        val box = org.maplibre.android.geometry.LatLngBounds.from(13.0, 77.8, 12.0, 77.3)
+        val a = com.canis.hejje.ui.stretch.cappedArea(box)
+        assertTrue(a.contains(box)); assertTrue(a.latitudeSpan < 1.21 && a.longitudeSpan < 0.61)
+        // One short road, and roads at the edge of the world.
+        assertTrue(com.canis.hejje.ui.stretch.cappedArea(org.maplibre.android.geometry.LatLngBounds.from(12.0001, 77.0001, 12.0, 77.0)).latitudeSpan in .009.. .02)
+        com.canis.hejje.ui.stretch.cappedArea(org.maplibre.android.geometry.LatLngBounds.from(84.9, 179.9, -84.9, -179.9)).let { assertTrue(it.latitudeNorth <= 85 && it.longitudeEast <= 180 && it.longitudeWest >= -180) }
+    }
 }

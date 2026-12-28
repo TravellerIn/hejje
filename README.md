@@ -52,7 +52,8 @@
 - **Search:** places (start, end and on the way), notes, tags, dates ("12 oct", "last week") and distances ("over 50 km"), typos allowed, best match first. Press Search on the keyboard to find a place on the map and list the trips that went near it.
 
 ### Insights and segments
-- **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Tap a road to see its drives.
+- Under it, the kinds of road you drove, the wild land you passed and the landscapes you crossed in that time.
+- **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Zoomed out it ends at your roads. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
 - **Ask Engine** (the button at the top of Insights) answers your own questions, asked in SQL, as a chat: you send a query, the engine asks the database and brings back the answer. Leaving the page ends the chat; nothing of it is stored.
@@ -72,11 +73,15 @@
 - The intake air temperature over the drive is a chart in line with the others, for cars that report it without an air flow sensor (drives recorded from 1.45.0 on).
 - **The engine** rests at the end of OBD trip pages and of Insights: scroll past everything to meet it. It shows its moods along the drive (tap one to see where) and says a few calm, true lines from the readings. It never appears for drives without the adapter.
 - A sensor that stops answering during a drive has no value after about 15 seconds (up to a minute on a slow adapter), instead of repeating its last one (from 1.47.0 on; earlier trips keep what was recorded).
+- Stored fault codes are explained in plain words, without internet. A code that only the car's maker knows is said to be one.
+- Fuel figures are for petrol, diesel and CNG. For LPG, hybrid or electric vehicles choose "LPG, electric or other": speed, temperature and the other readings stay, and no fuel is guessed.
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
 - **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A drive through day and night gets a slider that steps through each day and night of it. The trip page is a sheet over it: pull it up to read, down to fill the screen with the map.
 - **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range, the best time to leave and the other routes you take.
+- **Road details:** how much of a drive was city, highway, main road and small road. **The land you crossed**, on drives of 100 km or more, names the landscapes in the order you passed them.
+- **Looked up once, kept for good:** roads, landscapes, wildlife, weather and land colours are fetched after a drive, kept with the trip and in your backups, and shown without internet from then on. Older trips are filled in by themselves, on Wi-Fi.
 - **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. On the map the animals stand loosely in their forest, never where they were recorded. You can add what you saw yourself; that stays on your phone and in your backups.
 - **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
 - **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
@@ -102,6 +107,7 @@
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand)
   - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Each device writes only in a folder of its own, only what is new is sent, and a backup counts as done once GitHub was asked and has it. Edits made on two devices are joined; when both changed the same thing, the latest is kept, also when a phone's clock is wrong, and the older one stays in the repository. A drive that two phones recorded is kept from both and counted once. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
+- **Database health** (Settings › Backup) reads every trip and says plainly what is whole, what is not, and what it cannot know. It changes nothing.
 
 Full details: [Privacy policy](PRIVACY.md).
 
@@ -153,4 +159,4 @@ It needs `secret-tool` (package `libsecret`) for the token. Its maps are drawn b
 
 Hejje is free software under the [GNU GPL v3 or later](LICENSE), with [a permission for Google Play services](LICENSE-EXCEPTION.md). It will always be free: no ads, no paid features.
 
-Wildlife records by [iNaturalist](https://www.inaturalist.org) contributors and the publishers in [GBIF](https://www.gbif.org), under CC0, CC BY and CC BY-NC. The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)). Maps from [OpenFreeMap](https://openfreemap.org), data © OpenStreetMap contributors. Map labels use glyphs made from [Roboto](https://github.com/googlefonts/roboto-2) (Apache 2.0, licence in `app/src/main/assets/glyphs`).
+Wildlife records by [iNaturalist](https://www.inaturalist.org) contributors and the publishers in [GBIF](https://www.gbif.org), under CC0, CC BY and CC BY-NC. The wordmark ಹೆಜ್ಜೆ uses the Mallige font (GPL v2, see [`third_party/mallige`](third_party/mallige)). Maps from [OpenFreeMap](https://openfreemap.org), data © OpenStreetMap contributors. Landscapes from [Natural Earth](https://www.naturalearthdata.com) (public domain). Land and greenness from NASA MODIS through [GIBS](https://www.earthdata.nasa.gov). Weather by [Open-Meteo](https://open-meteo.com) (CC BY 4.0). Map labels use glyphs made from [Roboto](https://github.com/googlefonts/roboto-2) (Apache 2.0, licence in `app/src/main/assets/glyphs`).

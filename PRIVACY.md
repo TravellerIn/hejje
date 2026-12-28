@@ -1,6 +1,6 @@
 # Hejje Guruthu – Privacy policy
 
-_Last updated: 24 December 2026_
+_Last updated: 28 December 2026_
 
 Hejje Guruthu ("the app") records your drives on your phone. This policy explains what the app
 does with your information. In short: **your trips stay on your phone**. There are no accounts,
@@ -29,6 +29,9 @@ no cloud storage, no analytics, no advertising and no tracking.
   places and positions, such as a junction you picked.
 - **Where you last parked.**
 - **Settings** and a short **activity log** of recording events, to help diagnose problems.
+
+- **Details looked up for each trip**: the kinds of road, the landscapes, the wildlife others recorded nearby,
+  the weather and the colours of the land. They are kept with the trip, so they need not be asked for again.
 
 This information is kept in the app's private storage on your phone. The developer never receives
 it. It is not shared with anyone unless you choose to share or export it yourself.
@@ -62,19 +65,19 @@ The app uses the internet for these things only:
    [Open-Meteo](https://open-meteo.com) for that trip's weather: it sends the date and the car's
    rough position each hour, rounded to about 10 km. The finished video stays on your phone
    until you share or save it. Private places are cut out of the video's route, as in share cards.
-4. **Weather on trip maps**: when you open a trip, or a part of one, its map shows the weather it had. The app
+4. **Weather on trip maps**: a trip's map shows the weather it had. After a trip, or when you open one, the app
    asks [Open-Meteo](https://open-meteo.com) once per trip, sending the date and the vehicle's rough
    position each hour, rounded to about 10 km, and keeps the answer on your phone. Private places
    are left out of the request. It can be switched off in Settings ("Weather on trip maps"); the light of
    day and night on the map is worked out on the phone and needs no request.
-5. **Real land on trip maps**: a trip's map shows the forests, grassland and farmland around it, as green as
+5. **Real land on trip maps**, also after a trip: its map shows the forests, grassland and farmland around it, as green as
    they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
    for map tiles about 150 km across or larger, for the 16 days of the trip (and earlier ones when those are
    not published yet), and keeps them on your phone. Like any web request, this tells NASA your IP address.
    Your position and route are not sent, and nothing is asked for a trip that lies wholly in private places.
    It can be switched off in Settings ("Real land on trip maps"); the map then shows the usual colours of the
    season, worked out on the phone.
-6. **Wildlife on trips**: where a trip went through forest, scrub, grassland or wetland, the app asks
+6. **Wildlife on trips**, also after a trip: where it went through forest, scrub, grassland or wetland, the app asks
    [iNaturalist](https://www.inaturalist.org) and [GBIF](https://www.gbif.org) which animals were recorded
    there, for squares about 22 km across and three months of the year, and keeps the answer on your phone.
    Like any web request, this tells them your IP address. Your position, your route and the date are not sent,
@@ -92,6 +95,10 @@ The app uses the internet for these things only:
    encrypted on your phone and is sent only to GitHub. Turning it off forgets the token; what is
    already in the repository stays there until you delete it on GitHub. Before every backup the app asks
    GitHub whether the repository is private, and sends nothing when it is not.
+
+Items 4 to 6, and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
+for trips recorded before version 1.52.0 (those on Wi-Fi only), never during a drive. What was found stays with the trip on your
+phone and goes into your backups. The landscapes come with the app: nothing is asked for them.
 
 The **desktop app** talks to that repository and, for its maps, to the services under 1, 4, 5 and 6 above, in the same way
 and with private places left out in the same way. Each can be switched off in its Settings, and "Fetch maps" switches them all
@@ -119,7 +126,8 @@ once loaded). "Forget this location" on the parked page removes that map until t
 
 **Follow roads.** To fit trip lines to the roads, the app downloads OpenFreeMap map tiles of the
 area each trip covers (after the trip, on any network, and once for older trips). Only tile numbers
-are requested, like any map; your GPS points are never sent. The tiles are kept on the phone (up to
+are requested, like any map; your GPS points are never sent. Tiles that hold a place you marked private are not
+asked for. The tiles are kept on the phone (up to
 300 MB) and the fitting is done on the phone. Settings › Maps › Follow roads turns it off.
 
 ## Ask Engine

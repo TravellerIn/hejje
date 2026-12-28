@@ -99,17 +99,19 @@ internal fun DbHealthPage(r: DbHealth.Report?, c: Copies, f: Formatter, driving:
             item {
                 SectionTitle(stringResource(R.string.db_here))
                 Line(r.damage == null, R.string.db_file, stringResource(if (r.damage == null) R.string.db_file_ok else R.string.db_file_bad))
-                val fine = r.trips - r.badTrips.size
+                val trips = r.trips ?: 0
+                val fine = trips - r.badTrips.size
                 Line(
-                    if (r.trips == 0) null else r.badTrips.isEmpty(), R.string.db_trips,
+                    if (r.trips == 0) null else r.trips != null && r.badTrips.isEmpty(), R.string.db_trips,
                     when {
+                        r.trips == null -> stringResource(R.string.db_unknown)
                         r.trips == 0 -> stringResource(R.string.db_trips_none)
-                        r.badTrips.isEmpty() -> stringResource(R.string.db_trips_ok, fine, r.trips)
-                        else -> stringResource(R.string.db_trips_bad, fine, r.trips, names(r.badTrips, f)) +
+                        r.badTrips.isEmpty() -> stringResource(R.string.db_trips_ok, fine, trips)
+                        else -> stringResource(R.string.db_trips_bad, fine, trips, names(r.badTrips, f)) +
                             r.badTrips.count { it.onGithub }.let { if (it > 0) " " + stringResource(R.string.db_trips_github, it) else "" }
                     },
                 )
-                if (r.trips > 0) Line(
+                if (trips > 0) Line(
                     if (r.badRecordings.isNotEmpty()) false else if (r.withRecording > 0) true else null, R.string.db_recordings,
                     listOfNotNull(
                         stringResource(R.string.db_recordings_bad, names(r.badRecordings, f)).takeIf { r.badRecordings.isNotEmpty() },
@@ -117,7 +119,7 @@ internal fun DbHealthPage(r: DbHealth.Report?, c: Copies, f: Formatter, driving:
                         stringResource(R.string.db_recordings_without, r.withoutRecording).takeIf { r.withoutRecording > 0 },
                     ).joinToString(". "),
                 )
-                Line(r.loose == 0, R.string.db_links, if (r.loose == 0) stringResource(R.string.db_links_ok) else stringResource(R.string.db_links_bad, r.loose))
+                Line(r.loose == 0, R.string.db_links, when (r.loose) { null -> stringResource(R.string.db_unknown); 0 -> stringResource(R.string.db_links_ok); else -> stringResource(R.string.db_links_bad, r.loose) })
                 Line(if (r.upgradedAt != null) true else null, R.string.db_upgrade, r.upgradedAt?.let { stringResource(R.string.db_upgrade_ok, f.relative(it, now)) } ?: stringResource(R.string.db_upgrade_none))
             }
             item {
