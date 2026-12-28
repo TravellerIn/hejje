@@ -7,6 +7,13 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Starting a drive
 - Drives start on the vehicle's Bluetooth or by hand. Nothing else: no activity detection, no geofences.
 
+- A drive keeps its own time (`DriveClock`): a clock changed on the way changes nothing in it.
+- What cannot be written or saved is told at once, and tried again. Positions too poor to draw are kept.
+
+## What was not measured
+- `Coverage` says what a trip does not know: time without GPS, a stretch nobody recorded, hard braking that could not be seen, a fault lamp that was not read. It is told apart from standing still, from none and from "Off".
+- An average says over what time it was made ("Avg moving").
+
 ## Look
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
@@ -116,6 +123,8 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - `hejje.db` is copied and checked before an upgrade, and exchanged only before anything opens it (`SafeDb`).
 - A damaged database file is never deleted: Android would, and `SafeDb` keeps it from doing so. Database health says what it read and what it cannot know, and changes nothing.
 - Every edit of a trip reads and writes in one transaction (`TripRepository`), and so does saving a drive (`keep`): `RaceTest`.
+- A backup into a folder is read back before anything older goes. Only this phone's own copies go, and never one with more trips.
+- A trip that cannot be read is said to be missing from a backup. It is put back from a file or GitHub (`TripRepository.repair`), its damaged bytes kept aside.
 - Nothing may be lost: between saving space and keeping data, keep the data. No force push, no cleared history, older backups always open.
 - A deletion is never carried over to another device without asking, nor many at once to GitHub. If anything looks wrong, stop and change nothing.
 - The database lists what changed (`changes`, by triggers); it is crossed off only once GitHub has it.

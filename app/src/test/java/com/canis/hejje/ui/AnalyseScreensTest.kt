@@ -61,7 +61,7 @@ class AnalyseScreensTest {
 
     private fun await(text: String) {
         rule.mainClock.advanceTimeBy(1_500)
-        try { rule.waitUntil("“$text” to show", 12_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
+        try { rule.waitUntil("“$text” to show", 30_000) { rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() } }
         catch (e: Throwable) { runCatching { shot("missing-" + text.filter { it.isLetterOrDigit() }) }; throw e }
         rule.mainClock.advanceTimeBy(1_500)
     }

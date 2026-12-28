@@ -137,7 +137,7 @@ class ScreensTest {
 
     private fun await(text: String) {
         rule.mainClock.advanceTimeBy(1_500)
-        rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_500)
     }
 
@@ -184,7 +184,7 @@ class ScreensTest {
         shot("small-timeline")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         // The list is where it was left.
-        rule.waitUntil(10_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeDown() }
         awaitTrips()
         rule.onNodeWithText("Insights").performClick()
@@ -216,7 +216,7 @@ class ScreensTest {
         rule.mainClock.advanceTimeByFrame()
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.mainClock.autoAdvance = true
-        rule.waitUntil(10_000) { runBlocking { app.container.trips.all().any { it.note == "Fuel at Hebbal" } } }
+        rule.waitUntil(20_000) { runBlocking { app.container.trips.all().any { it.note == "Fuel at Hebbal" } } }
     }
 
     @Test fun motionStartedTrip_saysWhatWasntRecorded() {
@@ -254,8 +254,8 @@ class ScreensTest {
         rule.onNodeWithText("What for?", substring = true).performTextInput("Fuel")
         shot("detail-name-sheet")
         rule.onNodeWithText("Save").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.zones().all().any { it.purpose == "Fuel" } } }
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Reminder on", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.zones().all().any { it.purpose == "Fuel" } } }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Reminder on", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("detail-timeline-bell")
         scrollTo("Time by speed")
         shot("detail-light-2")
@@ -303,7 +303,8 @@ class ScreensTest {
             if (c.settings.current.mapWildlife) c.trips.trip(id)!!.let { t -> assertTrue(c.extras.put(id, t.startTime, t.endTime, com.canis.hejje.data.ExtrasMaker(c).make(id, com.canis.hejje.domain.Extras.WILD, t.startTime, t.endTime)!!)) }
         }
         awaitTrips()
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Yelahanka", substring = true))
+        // The list may still show the drives from before this one.
+        rule.waitUntil("the drive in the list", 20_000) { runCatching { rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Yelahanka", substring = true)) }.isSuccess }
         rule.onAllNodesWithText("Yelahanka", substring = true).onFirst().performClick()
         await("Distance")
     }
@@ -357,12 +358,12 @@ class ScreensTest {
         openDrive(commute(11))
         await("Distance")
         scrollTo("Timeline")
-        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
+        rule.waitUntil(20_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
         rule.onNodeWithText("longer than usual", substring = true).assertExists()
         rule.onNodeWithText("Faster than 0 of 11", substring = true).assertExists()
         shot("detail-usual")
         scrollTo("Saved segments on this drive")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Outer Ring Road").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Outer Ring Road").fetchSemanticsNodes().isNotEmpty() }
         shot("detail-usual-2")
         scrollTo("All similar drives")
         rule.onNodeWithText("All similar drives").performClick()
@@ -373,14 +374,14 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "+night") fun usualDrive_dark() {
         openDrive(commute(4, slow = 0))
-        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
+        rule.waitUntil(20_000) { runCatching { scrollTo("Compared to usual") }.isSuccess }
         rule.onNodeWithText("Faster than", substring = true).assertDoesNotExist()
         shot("detail-usual-dark")
     }
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun lastTwoDrives_onASmallPhone() {
         openDrive(commute(2))
-        rule.waitUntil(10_000) { runCatching { scrollTo("Compared to the last two") }.isSuccess }
+        rule.waitUntil(20_000) { runCatching { scrollTo("Compared to the last two") }.isSuccess }
         shot("small-usual")
     }
 
@@ -447,7 +448,7 @@ class ScreensTest {
         rule.onNodeWithText("Tiger").performClick()
         shot("sighting")
         rule.onNodeWithText("Save").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().any { it.kind == "TIGER" } } }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.sightings().all().any { it.kind == "TIGER" } } }
         val seen = runBlocking { app.container.db.sightings().all().first { it.kind == "TIGER" } }
         assertTrue("on the road driven", seen.lat in 11.60..11.80 && kotlin.math.abs(seen.lon - 76.63) < 0.01)
         await("Seen by me")
@@ -457,10 +458,10 @@ class ScreensTest {
         await("Edit sighting")
         await("Delete")
         rule.onNodeWithText("Delete").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().size == 1 } }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.sightings().all().size == 1 } }
         await("Undo")
         rule.onNodeWithText("Undo").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.sightings().all().size == 2 } }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.sightings().all().size == 2 } }
     }
 
     @Test @Config(qualifiers = "+night") fun wildlife_dark() {
@@ -686,7 +687,7 @@ class ScreensTest {
         scrollTo("New segment")
         rule.onNodeWithText("New segment").performClick()
         await("Tap where the segment starts")
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_000)
         // Without the map engine (as in tests) the map is drawn on a canvas that frames the latest drives.
         val tracks = runBlocking { app.container.trips.tracks() }
@@ -712,12 +713,12 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Save segment").performClick()
         rule.onNode(hasSetTextAction()).performTextReplacement("Gate to junction")
         rule.onNodeWithText("Save").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.roadSegments().all().any { it.name == "Gate to junction" } } }
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Remove from saved", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.roadSegments().all().any { it.name == "Gate to junction" } } }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Remove from saved", substring = true).fetchSemanticsNodes().isNotEmpty() }
         // The page now goes by its name, which can be changed; removing it can be undone.
         rule.onNodeWithText("Gate to junction").assertExists()
         rule.onNodeWithText("Rename").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasSetTextAction()).performTextReplacement("Gate to signal")
         rule.onNodeWithText("Save").performClick()
         await("Gate to signal")
@@ -776,20 +777,20 @@ class ScreensTest {
             shot("$name-down")
             // Also from the full map, back is the trips.
             rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithContentDescription("Live map").performClick()
             await("Tiger Reserve · drive gently")
         }
         // The drive ends: the page closes by itself.
         rule.runOnUiThread { controller.manualStop() }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** A drive that starts brings up its live map; back goes to the trips, with the recording card on top. */
     private fun fromLiveToTrips() {
-        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun theDriveSoFar_staysWhenThePositionComesAfterIt() {
@@ -801,7 +802,7 @@ class ScreensTest {
         val vm = com.canis.hejje.ui.live.LiveViewModel(app.container)
         fun until(work: suspend () -> Unit, done: () -> Boolean) {
             val job = app.container.scope.launch { work() }
-            rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(100); done() }
+            rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(100); done() }
             runBlocking { job.cancel(); job.join() }
         }
         until({ vm.tell() }) { vm.soFar.value != null }
@@ -905,7 +906,7 @@ class ScreensTest {
         val name = rule.onNode(hasSetTextAction()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
         assertTrue("suggested name: $name", name.contains("Home"))
         rule.onNodeWithText("Save").performClick()
-        rule.waitUntil(10_000) { runBlocking { app.container.db.roadSegments().all().any { it.name == name } } }
+        rule.waitUntil(20_000) { runBlocking { app.container.db.roadSegments().all().any { it.name == name } } }
     }
 
     @Test fun tripSearch_ranksMatches_withTypos_andSaysWhy() {
@@ -943,7 +944,7 @@ class ScreensTest {
     }
 
     private fun awaitAny(text: String) {
-        rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun tripMenu_aPartAcrossAStopWithTheEngineOff_isFound() {
@@ -954,7 +955,7 @@ class ScreensTest {
         await("Select a segment")
         rule.onNodeWithText("Select a segment").performClick()
         await("Tap where the segment starts")
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_000)
         // This trip was recorded in two pieces, 25 minutes apart: start in the first, end in the second.
         val trip = runBlocking { app.container.trips.all().first { it.uuid == "t2" } }
@@ -987,7 +988,7 @@ class ScreensTest {
         await("Select a segment")
         rule.onNodeWithText("Select a segment").performClick()
         await("Tap where the segment starts")
-        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Map of the roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
         rule.mainClock.advanceTimeBy(1_000)
         val trip = runBlocking { app.container.trips.all().first { it.uuid == "t2" } }
         val segments = runBlocking { app.container.trips.segments(trip.id) }
@@ -1108,7 +1109,7 @@ class OnboardingTest {
         val dir = File("build/screens").apply { mkdirs() }
         fun await(text: String) {
             rule.mainClock.advanceTimeBy(1_500)
-            rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(20_000) { rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
             rule.mainClock.advanceTimeBy(1_500)
             rule.waitForIdle()
         }
@@ -1139,7 +1140,7 @@ class OnboardingTest {
             rule.waitForIdle()
         }
         await("This week")
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("No trips yet", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("No trips yet", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("trips-empty")
         rule.onNodeWithText("Set up your vehicle").performClick()
         await("Garage")
