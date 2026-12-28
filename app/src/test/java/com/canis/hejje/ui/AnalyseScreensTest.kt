@@ -150,6 +150,8 @@ class AnalyseScreensTest {
         icon("Export"); await("Copy query"); shot("export$look"); tap("Copy query")
         into("Pin"); await("Pin this query"); rule.onAllNodes(hasSetTextAction()).onLast().performTextInput("Moving"); shot("pin$look"); tap("Save")
         await("Moving")
+        // "Moving" also stands in the field it was written in: saved is what the database has.
+        rule.waitUntil("the query to be saved", 10_000) { runBlocking { app.container.db.savedViews().all().isNotEmpty() } }
         assertEquals("Moving", runBlocking { app.container.db.savedViews().all().single().name })
         icon("Pinned"); await("Examples"); shot("pinned$look")
         into("Weekday traffic"); icon("Send"); await("5 rows"); shot("traffic$look")

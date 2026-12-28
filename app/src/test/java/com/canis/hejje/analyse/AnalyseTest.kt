@@ -25,6 +25,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -227,6 +228,22 @@ class AnalyseTest {
         val many = copy.query("with recursive n(x) as (select 1 union all select x + 1 from n where x < 20) select x, null, x / 2.0, 'é' from n", maxRows = 5)
         assertEquals(5, many.rows.size); assertTrue(many.more); assertEquals(listOf(1L, null, .5, "é"), many.rows[0])
         assertFalse(copy.query("select 1 union select 2", maxRows = 2).more)
+    }
+
+    /** Stopped while the phone is so busy that nothing in the background gets its turn. */
+    @Test fun aStoppedQuery_ends_alsoOnABusyPhone() = runBlocking {
+        val free = java.util.concurrent.CountDownLatch(1)
+        val busy = (1..256).map { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch { free.await() } }
+        try {
+            val asked = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { copy.query("with recursive n(x) as (select 1 union all select x + 1 from n where x < 150000000) select count(*) from n", 60_000) } }
+            Thread.sleep(1_500)
+            asked.cancel()
+            val from = System.currentTimeMillis()
+            while (!asked.isCompleted && System.currentTimeMillis() - from < 8_000) Thread.sleep(20)
+            assertTrue("it still runs", asked.isCompleted)
+        } finally { free.countDown() }
+        busy.forEach { it.join() }
+        assertEquals(1L, copy.query("select 1").rows[0][0])
     }
 
     @Test fun aFile_getsEveryRow_alsoThoseThePageHasNoRoomFor() = runBlocking {

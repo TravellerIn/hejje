@@ -27,6 +27,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.math.cos
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -129,7 +130,9 @@ class AnalyseDb(
     /** With [each], the rows go there and are not kept. */
     private suspend fun run(d: SQLiteDatabase, sql: String, limitMs: Long, maxRows: Int, named: (List<String>) -> Unit = {}, each: ((List<Any?>) -> Unit)? = null): QueryResult = coroutineScope {
         val stop = CancellationSignal()
-        val clock = launch(Dispatchers.Default) { try { delay(limitMs) } finally { stop.cancel() } }
+        // It runs from here on, not once a thread is free for it: stopped before that, nothing would end the query,
+        // and every other one would wait for it.
+        val clock = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { try { delay(limitMs) } finally { stop.cancel() } }
         try {
             val from = System.nanoTime()
             d.rawQuery(sql, null, stop).use { c ->
