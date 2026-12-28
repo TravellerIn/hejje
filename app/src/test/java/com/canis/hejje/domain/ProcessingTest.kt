@@ -175,4 +175,26 @@ class ProcessingTest {
         assertEquals(listOf(0, 5, 10), Simplifier.thin(11, 3).toList())
         assertEquals(listOf(0, 1), Simplifier.thin(2, 40).toList())
     }
+
+    /** A loop inside a tunnel: the wheels counted it, the straight line does not. */
+    @Test fun wheelsAcrossAGap_countMoreThanTheStraightLine() {
+        val sim = DriveSim().drive(60, 20f).tunnel(90).drive(60, 20f)
+        val counted = sim.points.zipWithNext().map { (a, b) -> b.copy(fDist = if (b.t - a.t > 8_000) 2_600f else Geo.distance(a.lat, a.lon, b.lat, b.lon).toFloat()) }
+        fun metres(p: List<RawPoint>) = StatsCalculator.compute(listOf(TripProcessor.process(p, p.first().t, p.last().t)!!)).distanceM
+        near(metres(sim.points) + 2_600 - 1_820, metres(listOf(sim.points.first()) + counted), 60.0)
+        // Counted from zero again after a restart: never less than the line.
+        near(metres(sim.points), metres(listOf(sim.points.first()) + counted.map { if (it.fDist > 100) it.copy(fDist = 3f) else it }), 40.0)
+    }
+
+    @Test fun aFirstPositionTheNextOnesDisagreeWith_isLeftOut() {
+        val pts = DriveSim().drive(300, 20f).points
+        val wrong = pts.first().copy(t = pts.first().t - 1_000, lat = pts.first().lat + 0.2)
+        assertEquals(pts, TripProcessor.clean(listOf(wrong) + pts))
+        // One that is right stays, also when a few after it are not.
+        val jumps = pts.mapIndexed { i, p -> if (i in 1..4) p.copy(lat = p.lat + 0.2) else p }
+        assertEquals(pts.size - 4, TripProcessor.clean(jumps).size)
+        // Nor do scattered ones count as agreeing.
+        val scattered = pts.take(9).mapIndexed { i, p -> if (i > 0) p.copy(lat = p.lat + 0.2 * i) else p }
+        assertEquals(1, TripProcessor.clean(scattered).size)
+    }
 }

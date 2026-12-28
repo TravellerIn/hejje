@@ -53,6 +53,8 @@ data class LiveState(
     /** The garage vehicle of this drive, and whether you are a passenger. */
     val vehicleId: Long = Vehicle.FIRST_ID,
     val passenger: Boolean = false,
+    /** What is recorded cannot be written (storage full): it is held in memory only. */
+    val unwritten: Boolean = false,
 )
 
 /** A drive just ended by standing still while its vehicle's Bluetooth stayed connected: moving on restarts it. */
@@ -84,6 +86,8 @@ class RecordingController(
     graceMs: Long = RecordingStateMachine.DEFAULT_GRACE_MS,
     private val locationPrompt: LocationPrompt = LocationPrompt(app, com.canis.hejje.notify.Notifier(app)),
     private val log: DriveLog? = null,
+    /** Set at the start of a drive and let go at its end, when [clock] is its time. */
+    private val driveClock: DriveClock? = null,
 ) {
     private val prefs = app.getSharedPreferences("recording", Context.MODE_PRIVATE)
     private val main = Handler(Looper.getMainLooper())
@@ -97,6 +101,11 @@ class RecordingController(
     private var lastPoint: RawPoint? = null
     private var lastFlush = 0L
     private var autoStartPending = false
+    /** Said once per drive that it cannot be written. */
+    @Volatile private var toldUnwritten = false
+    /** The vehicle's device that connected since the app started and is still there ([address] null: no garage). */
+    private var arrived: Arrived? = null
+    private class Arrived(val address: String?)
 
     /** The vehicle and driver of the drive being recorded (kept across restarts). */
     private var currentVehicle: Long
@@ -157,6 +166,9 @@ class RecordingController(
 
     private fun now() = clock()
 
+    /** The time the drive is recorded by; between drives the phone's clock. */
+    fun time(): Long = clock()
+
     private fun load() = RecordingStateMachine.State(
         recording = prefs.getBoolean("recording", false),
         startedAt = prefs.getLong("startedAt", 0),
@@ -188,6 +200,7 @@ class RecordingController(
         val s = settings.current
         val vehicle = if (address == null) s.vehicle(s.lastVehicleId) else Garage.forDevice(s.vehicles, address, s.lastVehicleId) ?: return@onMain
         log?.add(LogKind.CAR_CONNECTED, source)
+        arrived = Arrived(address)
         val adopting = machine.state.recording && machine.state.device == null && address != null
         if (!machine.state.recording) {
             pendingVehicle = vehicle.id
@@ -203,6 +216,7 @@ class RecordingController(
         val s = settings.current
         val vehicle = if (address == null) s.vehicle(currentVehicle) else Garage.forDevice(s.vehicles, address, s.lastVehicleId) ?: return@onMain
         log?.add(LogKind.CAR_DISCONNECTED, source)
+        if (address == null || arrived?.address == null || address.equals(arrived?.address, true)) arrived = null
         apply(machine.onCarDisconnected(at, address, vehicle.endOnDisconnect))
         if (!machine.state.carConnected && _watch.value != null) endWatch()
     }
@@ -313,6 +327,8 @@ class RecordingController(
 
     private fun apply(effects: List<Effect>) {
         val startedAt = _live.value?.startedAt ?: prefs.getLong("startedAt", 0)
+        // Noted before the state says it is over: killed in between, whose drive it was and when it ended is still known.
+        for (e in effects) if (e is Effect.Stop) session?.let { finalizer.note(it, startedAt, max(e.endAt, startedAt + 1), currentVehicle, currentPassenger, joins, discardNext) }
         persist()
         for (e in effects) when (e) {
             is Effect.Start -> start(e)
@@ -326,6 +342,8 @@ class RecordingController(
     }
 
     private fun start(e: Effect.Start) {
+        driveClock?.begin(e.at)
+        toldUnwritten = false
         session = UUID.randomUUID().toString()
         lastPoint = null
         trace.reset()
@@ -384,11 +402,14 @@ class RecordingController(
         false
     }
 
-    /** Called when recording could not begin; nothing has been recorded. */
+    /** Called when recording could not begin, or not go on after a restart. */
     fun startFailed(reason: String) = onMain {
         val id = session
         val auto = !machine.state.manual
         val device = machine.state.device
+        // What was recorded before a restart keeps its vehicle and driver, and ends at its last fix.
+        val last = _live.value?.lastFixAt ?: 0L
+        if (id != null && last > 0) finalizer.note(id, startedAt, max(last, startedAt + 1), currentVehicle, currentPassenger, joins, discard = false)
         // A start Android refused by itself is not forgotten: the next chance (the device's next
         // event, the regular check) tries again, and a notice lets you start it with one tap.
         machine.state = if (auto && !quietStartFailure) RecordingStateMachine.State()
@@ -399,6 +420,7 @@ class RecordingController(
         still = null
         trace.reset()
         persist()
+        driveClock?.end()
         locationPrompt.onDriveEnd(enabled = false)
         log?.add(LogKind.START_REFUSED, reason)
         if (!quietStartFailure) reportProblem(reason)
@@ -409,7 +431,10 @@ class RecordingController(
             notifier.startRefused()
             log?.add(LogKind.START_RETRY_ASKED)
         }
-        if (id != null) scope.launch { attempt { recovery?.join(); flushLock.withLock { buffer.flush() }; finalizer.finalizeOrphan(id) } }
+        if (id != null) {
+            saving += id
+            scope.launch { try { attempt { recovery?.join(); flushLock.withLock { buffer.flush() }; finalizer.finalizeOrphan(id) } } finally { saving -= id } }
+        }
     }
 
     fun reportProblem(reason: String) {
@@ -426,6 +451,7 @@ class RecordingController(
         // Killed while saving, the next start still knows whose drive it was and when it ended.
         finalizer.note(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join, discard)
         session = null
+        driveClock?.end()
         _live.value = null
         still = null
         cancelStillWarning()
@@ -439,8 +465,10 @@ class RecordingController(
                 flushLock.withLock { buffer.flush() }
                 runCatching { beforeFinalize?.invoke(id) }
                 if (discard) finalizer.discard(id) else finalizer.finalize(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join)
+                notifier.cancelNotSaved()
             } catch (ex: Exception) {
                 reportProblem(app.getString(R.string.problem_save_failed, ex.message ?: ex.javaClass.simpleName))
+                notifier.notSaved()
             } finally {
                 saving -= id
                 onMain {
@@ -493,8 +521,28 @@ class RecordingController(
         if (buffer.pendingCount >= BATCH_SIZE || p.t - lastFlush >= BATCH_MS) {
             lastFlush = p.t
             // A failed write keeps its fixes for the next flush (see RawBuffer.flush); not a crash.
-            scope.launch { runCatching { flushLock.withLock { buffer.flush() } } }
+            scope.launch { write(id) }
         }
+    }
+
+    private suspend fun write(id: String) {
+        val ok = runCatching { flushLock.withLock { buffer.flush() } }.isSuccess
+        onMain {
+            if (session != id) return@onMain
+            _live.value = _live.value?.copy(unwritten = !ok)
+            if (!ok && !toldUnwritten) { toldUnwritten = true; notifier.notWritten() }
+            else if (ok && toldUnwritten) notifier.cancelNotSaved()
+        }
+    }
+
+    /** Drives that could not be saved (storage full) are tried again; asked for every 15 minutes. */
+    suspend fun saveAgain() {
+        recovery?.join()
+        // First what is only in memory: a drive that could not be written at all is known to nobody else.
+        var all = runCatching { flushLock.withLock { buffer.flush() } }.isSuccess
+        val left = runCatching { rawDao.sessions() }.getOrNull().orEmpty().filter { it != session && it !in saving && !finalizer.tooWeak(it) }
+        if (all) for (id in left) if (saving.add(id)) try { finalizer.finalizeOrphan(id) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { all = false } finally { saving -= id }
+        if (all) notifier.cancelNotSaved()
     }
 
     /** The live fused picture between fixes (about ten times a second), from the sensor worker. */
@@ -624,6 +672,7 @@ class RecordingController(
     fun recover() {
         // What was saved before this process started. The car may connect (or the user tap Start)
         // while recovery runs; such a new recording must be left alone.
+        if (!machine.state.recording && session != null) session = null // killed as it ended: it is saved with the others
         val activeId = session
         recovery = scope.launch {
             // Nothing that fails here (storage full, one recording that cannot be read) may keep the drive in progress
@@ -649,6 +698,7 @@ class RecordingController(
     /** What fails is said, and the rest goes on. */
     private suspend fun <T> attempt(work: suspend () -> T): T? = try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
         reportProblem(app.getString(R.string.problem_save_failed, e.message ?: e.javaClass.simpleName))
+        notifier.notSaved()
         null
     }
 
@@ -668,14 +718,18 @@ class RecordingController(
             // The drive is over, but whether the car is still connected is not: keep it, so its disconnect still counts.
             machine.state = RecordingStateMachine.State(carConnected = s.carConnected, device = s.device.takeIf { s.carConnected })
             main.removeCallbacks(timer)
-            persist()
             stop(s.startedAt, lastSeen)
-            checkCarStillConnected(lastTime)
+            persist()
+            // The device that connected meanwhile was taken for the old drive's: it begins a new one.
+            val new = arrived
+            if (new != null) startAgain(new.address)
+            else checkCarStillConnected(lastTime) { startAgain(machine.state.device) }
             return
         }
         log?.add(LogKind.RECOVERED)
         restoreStill(currentVehicle, s.startedAt, points)
         if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0, vehicleId = currentVehicle, passenger = currentPassenger)
+        driveClock?.resume(lastSeen)
         if (!launchService()) return
         if (s.disconnectAt != 0L) {
             apply(machine.onTimer(now()))
@@ -685,16 +739,23 @@ class RecordingController(
     }
 
     /** We may have missed the disconnect while the app was not running: check the vehicle's device directly. */
-    private fun checkCarStillConnected(lastTime: Long?) {
+    private fun checkCarStillConnected(lastTime: Long?, connectedStill: () -> Unit = {}) {
         val s = settings.current
         val address = machine.state.device ?: s.vehicle(currentVehicle).devices.firstOrNull()?.address
         if (address != null && machine.state.carConnected) {
             CarBluetooth.isConnected(app, address) { connected ->
                 if (!connected && machine.state.carConnected && machine.state.disconnectAt == 0L) {
                     carDisconnected(lastTime ?: now(), address = address.takeIf { machine.state.device != null })
-                }
+                } else if (connected) connectedStill()
             }
         }
+    }
+
+    /** The drive before is over and the vehicle is here: the one it is on now begins. */
+    private fun startAgain(device: String?) {
+        if (machine.state.recording) return
+        machine.state = RecordingStateMachine.State()
+        carConnected(DriveLog.SOURCE_CHECK, device)
     }
 
     /** Distance of the fixes so far: the fused metres where known, else the straight line while moving. */

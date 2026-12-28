@@ -239,4 +239,24 @@ class ObdRepliesTest {
         assertEquals(6_050f, RpmLimit.of(5_500), 0.5f)
         assertEquals(10_000f, RpmLimit.of(0), 0f)
     }
+
+    @Test fun rpmThatDidNotCome_isNotAnEngineAtRest() {
+        // Every other reading has no RPM, and one window none at all.
+        val samples = (0 until 120).map { i -> ObdSample(i * 500L, 0, speed = 50f, rpm = if (i % 2 == 0 && i !in 20 until 30) 2_000f else Float.NaN, maf = 8f) }
+        val track = ObdTrack.build(samples, 0, 5_000, 12, FuelType.PETROL, 1200, null)!!
+        assertEquals(2_000f, ObdStats.compute(listOf(segment(track)))!!.rpmAvg!!, .5f)
+        assertTrue(track.rpmMoving[2].isNaN())
+        // As it was stored before: 0 in the window without any.
+        track.rpmMoving[2] = 0f
+        assertEquals(2_000f, ObdStats.compute(listOf(segment(track)))!!.rpmAvg!!, .5f)
+        val rows = com.canis.hejje.domain.AnalyseRows.readings(listOf(segment(track)), RpmLimit.UNSET)
+        assertEquals(null, rows[2].rpmMoving)
+    }
+
+    @Test fun aHalfWithoutFuelReadings_hasNoFuelFigure() {
+        val samples = (0 until 120).map { i -> ObdSample(i * 500L, 0, speed = 50f, rpm = 2_000f, maf = if (i < 60) 8f else Float.NaN) }
+        val track = ObdTrack.build(samples, 0, 5_000, 12, FuelType.PETROL, 1200, null)!!
+        assertTrue(track.slice(0, 6).hasFuel)
+        assertFalse(track.slice(6, 12).hasFuel)
+    }
 }

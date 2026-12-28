@@ -5,7 +5,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.theme.HejjeTheme
@@ -47,5 +52,34 @@ class ObdSectionsTest {
     @Test fun noRpmReadings_noRpmBands() {
         show(stats(null, FloatArray(40) { Float.NaN }))
         rule.onNodeWithText("Time by RPM").assertDoesNotExist()
+    }
+
+    @Test fun readForAPartOnly_isSaid_andHealthNobodyReadIsNotOff() {
+        rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { ObdSections(stats(.8f, FloatArray(40) { 2f }).copy(share = .4f), Formatter(), healthRead = false) } } }
+        rule.onNodeWithText("The adapter was read for 40 % of this drive.", substring = true).assertExists()
+        rule.onNodeWithText("Speed source", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Off").assertDoesNotExist()
+        rule.onAllNodesWithText("Not read").fetchSemanticsNodes().let { org.junit.Assert.assertEquals(2, it.size) }
+        rule.onNodeWithText("Fuel while idling · est.", substring = true).assertExists()
+    }
+
+    @Test fun healthNobodyKnowsAbout_isNotShown() {
+        show(stats(.8f, FloatArray(40) { 2f }))
+        rule.onNodeWithText("Check engine", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Off").assertDoesNotExist()
+    }
+
+    @Test fun timeWithoutGps_andUnseenBraking_areSaid() {
+        val sim = com.canis.hejje.domain.DriveSim().drive(600, 14f)
+        val s = com.canis.hejje.domain.TripProcessor.process(sim.points, sim.points.first().t, sim.t + 25 * 60_000L)!!
+        val t = com.canis.hejje.domain.StatsCalculator.compute(listOf(s))
+        val c = com.canis.hejje.domain.Coverage.of(listOf(s), emptyList())
+        rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { TimeSection(t, Formatter(), c); StyleSection(t, Formatter(), emptyList(), seen = false) } } }
+        java.io.File("build/screens").mkdirs()
+        java.io.File("build/screens/detail-no-gps.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        rule.onNodeWithText("GPS was missing for 25 min. Distance and times there are not known.").assertExists()
+        rule.onNodeWithContentDescription("Moving 9 min, No GPS 25 min").assertExists()
+        rule.onNodeWithText("Not measured", substring = true).assertExists()
+        rule.onNodeWithText("No hard acceleration", substring = true).assertDoesNotExist()
     }
 }

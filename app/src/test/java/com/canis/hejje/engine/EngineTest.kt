@@ -137,4 +137,17 @@ class EngineTest {
         m.update(26f, MoodReadings(0f, 0f, 0f, 88f, 0f))
         assertEquals(Mood.OFF, m.mood)
     }
+
+    @Test fun readForAPartOnly_theWordsSaySo() {
+        fun words(share: Float): String {
+            val s = drive()
+            val stats = ObdStats.compute(listOf(s))!!.copy(share = share, warmUpMs = null)
+            val e = EngineTrip.of(listOf(s), stats, 6000)!!
+            val calm = EngineTrip(e.detailed, e.sawLabour, e.runs, e.laneMs, e.start, e.end, 0, 0, 40f, null, e.coldRpmMax, e.coolantMax, e.idleMs, e.mil, e.codes, e.seen)
+            return EngineVoice.trip(context, calm, f).joinToString(" ")
+        }
+        assertTrue(words(1f), "Never laboured" in words(1f) && "never reached 70" in words(1f))
+        assertTrue(words(.05f), "Did not labour while the adapter was read." in words(.05f) && "when the readings ended" in words(.05f))
+        assertFalse("Never" in words(.05f) || "never" in words(.05f))
+    }
 }

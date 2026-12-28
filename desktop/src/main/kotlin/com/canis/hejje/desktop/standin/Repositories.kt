@@ -41,6 +41,7 @@ class TripRepository(private val container: AppContainer) {
     fun vehicleOf(id: Long?): Vehicle = container.settings.current.vehicle(id)
     suspend fun latest(): TripEntity? = trips.first().firstOrNull()?.trip
     suspend fun segments(id: Long): List<Segment> = withContext(Dispatchers.IO) { library.idOf(id)?.let(library::segments).orEmpty() }
+    suspend fun raw(id: Long): List<com.canis.hejje.domain.TripRaw> = withContext(Dispatchers.IO) { library.idOf(id)?.let(library::raw).orEmpty() }
 
     /** Every drive, each read only when it is asked for: years of them do not fit in memory at once. */
     suspend fun tracks(): List<TripTrack> {

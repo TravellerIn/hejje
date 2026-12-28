@@ -108,7 +108,8 @@ class ObdTrack(
         coolant.copyOfRange(from, to), volts.copyOfRange(from, to), speed.copyOfRange(from, to),
         if (from == 0) coolantStart else coolant.drop(from).firstOrNull { !it.isNaN() } ?: Float.NaN,
         if (from == 0) voltStart else volts.drop(from).firstOrNull { !it.isNaN() } ?: Float.NaN,
-        fuelUnit, hasFuel, mil, codes,
+        // A part the adapter read no fuel in has no fuel figure, not one of 0.
+        fuelUnit, hasFuel && fuelMs?.takeIf { it.size == size }?.let { ms -> (from until to).any { ms[it] > 0 } } != false, mil, codes,
         if (hasMoods) lane.copyOfRange(from, to) else ByteArray(0),
         if (hasMoods) lugMs.copyOfRange(from, to) else IntArray(0),
         hasLoad,
@@ -148,6 +149,7 @@ class ObdTrack(
             val rpmMs = IntArray(windows)
             val rpmMax = FloatArray(windows) { Float.NaN }
             val rpmMovSum = DoubleArray(windows)
+            val rpmMovMs = IntArray(windows)
             val movingMs = IntArray(windows)
             val idleMs = IntArray(windows)
             val fuelUsed = FloatArray(windows)
@@ -192,6 +194,8 @@ class ObdTrack(
                 }
                 if (!a.rpm.isNaN()) rpmMax[w] = if (rpmMax[w].isNaN()) a.rpm else max(rpmMax[w], a.rpm)
                 if (moving) movingMs[w] += dt
+                // A moment whose RPM did not come is not one with the engine off.
+                if (moving && !a.rpm.isNaN()) rpmMovMs[w] += dt
                 if (on && !a.speed.isNaN() && !moving) idleMs[w] += dt
                 if (!a.speed.isNaN()) { speedSum[w] += a.speed.toDouble() * dt; speedMs[w] += dt }
                 val perHour = ObdFuel.perHour(a, fuel, engineCc)
@@ -211,7 +215,7 @@ class ObdTrack(
                 covered,
                 FloatArray(windows) { if (rpmMs[it] > 0) (rpmSum[it] / rpmMs[it]).toFloat() else if (rpmMax[it].isNaN()) Float.NaN else 0f },
                 rpmMax,
-                FloatArray(windows) { if (movingMs[it] > 0) (rpmMovSum[it] / movingMs[it]).toFloat() else Float.NaN },
+                FloatArray(windows) { if (rpmMovMs[it] > 0) (rpmMovSum[it] / rpmMovMs[it]).toFloat() else Float.NaN },
                 movingMs, idleMs, fuelUsed, idleFuel, coolant, volts,
                 FloatArray(windows) { if (speedMs[it] > 0) (speedSum[it] / speedMs[it]).toFloat() else Float.NaN },
                 pts.firstOrNull { !it.coolant.isNaN() }?.coolant ?: Float.NaN,
@@ -373,7 +377,8 @@ data class ObdStats(
                     // Tracks stored before speed was kept: counted as before.
                     if (t.speed.size != t.size || !t.speed[i].isNaN()) anySpeed = true
                     if (believed(t, i)) {
-                        if (!t.rpmMoving[i].isNaN()) { rpmMovSum += t.rpmMoving[i].toDouble() * t.movingMs[i]; movMs += t.movingMs[i] }
+                        // Without any RPM an older version stored a mean of 0.
+                        if (!t.rpmMoving[i].isNaN() && !t.rpmMax[i].isNaN()) { rpmMovSum += t.rpmMoving[i].toDouble() * t.movingMs[i]; movMs += t.movingMs[i] }
                         if (!t.rpmMax[i].isNaN()) rpmMax = if (rpmMax.isNaN()) t.rpmMax[i] else max(rpmMax, t.rpmMax[i])
                     }
                     if (!t.coolant[i].isNaN()) coolantMax = if (coolantMax.isNaN()) t.coolant[i] else max(coolantMax, t.coolant[i])

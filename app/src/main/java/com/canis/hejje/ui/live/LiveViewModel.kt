@@ -51,6 +51,7 @@ internal class SoFar(
 internal class LiveViewModel(private val container: AppContainer) : ViewModel() {
     val live: StateFlow<LiveState?> = container.controller.live
     val settings = container.settings.data
+    fun time() = container.controller.time()
     val places = container.db.zones().observe().combine(settings) { zones, s ->
         zones.filter { it.id !in s.liveHiddenPlaces }.map { LivePlace(it.name, it.lat, it.lon) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -120,7 +121,7 @@ internal class LiveViewModel(private val container: AppContainer) : ViewModel() 
     }
 
     private fun fixOf(p: RawPoint, heading: Float?, line: LiveRoadLine.Line): LiveFix {
-        val now = System.currentTimeMillis()
+        val now = time()
         val gps = p.speed.takeUnless { it.isNaN() } ?: 0f
         val speed = live.value?.let { liveSpeed(it, now) } ?: gps
         val age = (now - p.t).coerceAtLeast(0) / 1000.0

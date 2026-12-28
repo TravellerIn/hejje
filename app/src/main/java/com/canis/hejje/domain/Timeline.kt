@@ -26,6 +26,9 @@ sealed interface TimelineEntry {
 
         /** The phone disconnected from the car (engine off) and later connected again. */
         PARKED,
+
+        /** The next part begins elsewhere: the vehicle was driven, and nothing recorded it. */
+        UNRECORDED,
         END,
     }
 }
@@ -46,10 +49,11 @@ object Timeline {
         val last = lastSeg.data.route
         val out = ArrayList<TimelineEntry>()
         out += TimelineEntry.Point(TimelineEntry.Kind.START, segs.first().start, first.lat[0], first.lon[0])
+        val unrecorded = Coverage.unrecorded(segs)
         var legStart = segs.first().start
         for (stop in stops.filter { it.parked }.sortedBy { it.start }) {
             leg(segs, legStart, stop.start)?.let { out += it }
-            out += TimelineEntry.Point(TimelineEntry.Kind.PARKED, stop.start, stop.lat, stop.lon, stop.durationMs)
+            out += TimelineEntry.Point(if (stop.start in unrecorded) TimelineEntry.Kind.UNRECORDED else TimelineEntry.Kind.PARKED, stop.start, stop.lat, stop.lon, stop.durationMs)
             legStart = stop.start + stop.durationMs
         }
         leg(segs, legStart, lastSeg.end)?.let { out += it }

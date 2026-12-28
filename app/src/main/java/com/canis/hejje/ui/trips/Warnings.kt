@@ -30,9 +30,9 @@ import com.canis.hejje.ui.components.HejjeIcons
 private const val LOW_FOR_MS = 60_000L
 
 /** What the driver should know now, the most serious first; readings that are fine are never shown while recording. */
-internal enum class DriveWarning { CHECK_ENGINE, HOT, BATTERY, ADAPTER_LOST, ADAPTER_MISSING }
+internal enum class DriveWarning { UNWRITTEN, CHECK_ENGINE, HOT, BATTERY, ADAPTER_LOST, ADAPTER_MISSING }
 
-internal fun driveWarning(obd: ObdLive?): DriveWarning? = when (obd?.status) {
+internal fun driveWarning(obd: ObdLive?, unwritten: Boolean = false): DriveWarning? = if (unwritten) DriveWarning.UNWRITTEN else when (obd?.status) {
     ObdStatus.LOST -> if (obd.connected) DriveWarning.ADAPTER_LOST else DriveWarning.ADAPTER_MISSING
     ObdStatus.LIVE -> obd.sample?.let { s ->
         when {
@@ -47,8 +47,9 @@ internal fun driveWarning(obd: ObdLive?): DriveWarning? = when (obd?.status) {
 
 /** The warning on a line of its own; nothing at all while all is well. */
 @Composable
-internal fun WarningLine(obd: ObdLive?, modifier: Modifier = Modifier) {
-    val text = when (driveWarning(obd) ?: return) {
+internal fun WarningLine(obd: ObdLive?, unwritten: Boolean, modifier: Modifier = Modifier) {
+    val text = when (driveWarning(obd, unwritten) ?: return) {
+        DriveWarning.UNWRITTEN -> stringResource(R.string.drive_alert_unwritten)
         DriveWarning.CHECK_ENGINE -> stringResource(R.string.drive_alert_check)
         DriveWarning.HOT -> stringResource(R.string.drive_alert_hot, ObdFormat.temp(obd!!.sample!!.coolant))
         DriveWarning.BATTERY -> stringResource(R.string.drive_alert_battery, ObdFormat.volts(obd!!.sample!!.volts))

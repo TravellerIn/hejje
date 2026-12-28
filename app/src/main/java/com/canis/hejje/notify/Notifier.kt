@@ -58,6 +58,9 @@ class Notifier(private val context: Context) {
         nm.createNotificationChannel(
             NotificationChannel(CH_START, context.getString(R.string.channel_start), NotificationManager.IMPORTANCE_HIGH),
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_SAVE, context.getString(R.string.channel_save), NotificationManager.IMPORTANCE_HIGH),
+        )
         nm.deleteNotificationChannel("navigation") // Android Auto's directions, until 1.41
         nm.createNotificationChannel(
             NotificationChannel(CH_FOOD_FEEDBACK, context.getString(R.string.channel_food_feedback), NotificationManager.IMPORTANCE_DEFAULT),
@@ -242,6 +245,28 @@ class Notifier(private val context: Context) {
     }
 
     fun cancelStartRefused() = manager.cancel(ID_START)
+
+    /** What is being recorded cannot be written: it would be gone with the app. */
+    fun notWritten() = saving(R.string.notif_unwritten_title, R.string.notif_unwritten_text)
+
+    /** The drive that ended could not be saved; it is tried again by itself. */
+    fun notSaved() = saving(R.string.notif_unsaved_title, R.string.notif_unsaved_text)
+
+    fun cancelNotSaved() = manager.cancel(ID_SAVE)
+
+    private fun saving(title: Int, text: Int) = notify(
+        ID_SAVE,
+        NotificationCompat.Builder(context, CH_SAVE)
+            .setSmallIcon(R.drawable.ic_stat_hejje)
+            .setColor(ContextCompat.getColor(context, R.color.accent))
+            .setContentTitle(context.getString(title))
+            .setContentText(context.getString(text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(text)))
+            .setContentIntent(open(requestCode = 15))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build(),
+    )
 
     /** A replay video being made: progress, or paused while the app is in the background. */
     fun replayProgress(percent: Int, paused: Boolean, tripId: Long) {
@@ -482,9 +507,11 @@ class Notifier(private val context: Context) {
         const val ID_FOLDER = 12
         const val ID_SYNC_OUT = 13
         const val ID_MERGED = 14
+        const val ID_SAVE = 15
         private const val ID_VEHICLE = 2_000_000
         const val CH_VEHICLE = "vehicle"
         const val CH_START = "start"
+        const val CH_SAVE = "save"
         const val CH_BACKUP = "backup"
         const val CH_REPLAY = "replay"
         const val EXTRA_OPEN_REPLAY = "open_replay"

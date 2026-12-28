@@ -57,6 +57,7 @@ import androidx.compose.runtime.produceState
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.StartGap
 import com.canis.hejje.domain.Wildlife
@@ -152,7 +153,7 @@ import kotlin.math.abs
 /** All a trip's page shows, worked out once off the main thread, as the Android app does it. */
 private class Opened(
     val page: TripPage, val stats: TripStats, val chart: ChartSeries, val timeline: List<TimelineEntry>, val obd: ObdStats?, val routes: List<MapRoute>, val markers: List<MapMarker>,
-    val events: List<HardEvent>, val engine: EngineTrip?, val intake: FloatArray, val source: String, val gap: StartGap?, val gapM: Double?, val gapLine: List<MapRoute>,
+    val events: List<HardEvent>, val engine: EngineTrip?, val intake: FloatArray, val source: String, val gap: StartGap?, val gapM: Double?, val gapLine: List<MapRoute>, val cover: Coverage,
 ) {
     companion object {
         suspend fun of(container: AppContainer, id: String, settings: SettingsData, hidden: List<Zone>): Opened? {
@@ -176,13 +177,15 @@ private class Opened(
             val gapLat = gap?.lat; val gapLon = gap?.lon
             val gapLine = if (gapLat != null && gapLon != null && from != null && !PrivacyZones.inside(gapLat, gapLon, hidden) && !PrivacyZones.inside(from.lat[0], from.lon[0], hidden))
                 listOf(MapRoute(doubleArrayOf(gapLat, from.lat[0]), doubleArrayOf(gapLon, from.lon[0]), floatArrayOf(0f, 0f))) else emptyList()
+            val raw = runCatching { lib.raw(id) }.getOrDefault(emptyList())
+            val cover = Coverage.of(p.segments, raw)
             val markers = listOfNotNull(routes.firstOrNull()?.let { MapMarker(it.lat.first(), it.lon.first(), 0) }) +
-                stats.stops.filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }.map { MapMarker(it.lat, it.lon, 2) } +
+                cover.parked(stats.stops).filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }.map { MapMarker(it.lat, it.lon, 2) } +
                 listOfNotNull(routes.lastOrNull()?.let { MapMarker(it.lat.last(), it.lon.last(), 1) }, gapLine.firstOrNull()?.let { MapMarker(it.lat[0], it.lon[0], 4) })
             return Opened(
                 p, stats, chart, Timeline.of(p.segments, stats.stops), obd.takeUnless { p.row.passenger }, routes, markers,
                 if (p.row.passenger || p.vehicle.unset) emptyList() else HardEvents.of(p.segments, p.vehicle), EngineTrip.of(p.segments, obd, car.maxRpm),
-                if (obd == null) FloatArray(0) else runCatching { IntakeTrend.of(lib.raw(id), chart.times, chart.spanMs) }.getOrDefault(FloatArray(0)), lib.deviceName(p.row.source), gap, gapM, gapLine,
+                if (obd == null) FloatArray(0) else runCatching { IntakeTrend.of(raw, chart.times, chart.spanMs) }.getOrDefault(FloatArray(0)), lib.deviceName(p.row.source), gap, gapM, gapLine, cover,
             )
         }
     }
@@ -249,8 +252,9 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         val roads = saved ?: return@produceState
         delay(600)
         val whole = runCatching { container.similar.of(number) }.getOrNull()
-        value = UsualState(whole?.usual)
-        if (whole != null && roads.isNotEmpty()) value = UsualState(whole.usual, runCatching { container.similar.segments(number, roads) }.getOrDefault(emptyList()))
+        val usual = whole?.usual.takeUnless { o.cover.patchy }
+        value = UsualState(usual)
+        if (whole != null && roads.isNotEmpty()) value = UsualState(usual, runCatching { container.similar.segments(number, roads) }.getOrDefault(emptyList()))
     }
     val wild by remember(drive, settings.mapWildlife, settings.mapLand, zones) {
         if (settings.mapWildlife) container.extras.observe(number, listOf(Extras.WILD)).map { WildState.of(it.held(Extras.WILD, trip.startTime, trip.endTime, ExtraForm::wild), trip.startTime, trip.endTime) }.flowOn(Dispatchers.Default)
@@ -377,7 +381,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             OutlinedTextField(note, { note = it }, Modifier.onFocusChanged { typing = it.isFocused; if (!it.isFocused) save() }.fillMaxWidth().padding(top = 12.dp), placeholder = { Text(stringResource(R.string.detail_note_hint)) }, minLines = 1, maxLines = 6)
         }
         item(key = "timeline") {
-            TimeSection(o.stats, f) {
+            TimeSection(o.stats, f, o.cover) {
                 if (o.timeline.size > 2) {
                     Spacer(Modifier.height(8.dp))
                     TripTimeline(o.timeline, emptyMap(), trip.startPlace, trip.endPlace, f) { points, at, time -> showPartAt(time); focus = points; spot = at }
@@ -399,10 +403,10 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                     picked = e; spot = e?.let { it.lat to it.lon }; focus = e?.let { listOf(it.lat to it.lon) }
                     if (e != null && chart.size > 0) selected = chart.times.indices.minBy { abs(chart.times[it] - e.at) }
                 },
-                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset,
+                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset, seen = o.cover.hardSeen,
             )
         }
-        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd)) { IntakeSection(o.intake, selected, pick) } }
+        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd), o.cover.healthRead) { IntakeSection(o.intake, selected, pick) } }
         item(key = "route") { RouteSection(o.stats.shape, f) }
         if (o.engine != null && o.obd != null && settings.showEngine) item(key = "engine") {
             val context = LocalContext.current

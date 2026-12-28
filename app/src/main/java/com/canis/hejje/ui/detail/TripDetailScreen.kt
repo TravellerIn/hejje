@@ -238,7 +238,7 @@ fun TripDetailScreen(
                     when (e) {
                         is TimelineEntry.Point -> {
                             val kind = res.getString(
-                                when (e.kind) { TimelineEntry.Kind.START -> R.string.tl_start; TimelineEntry.Kind.PARKED -> R.string.stop_parked; TimelineEntry.Kind.END -> R.string.tl_finish },
+                                when (e.kind) { TimelineEntry.Kind.START -> R.string.tl_start; TimelineEntry.Kind.PARKED -> R.string.stop_parked; TimelineEntry.Kind.UNRECORDED -> R.string.stat_unrecorded; TimelineEntry.Kind.END -> R.string.tl_finish },
                             )
                             val name = named(
                                 e.lat, e.lon,
@@ -247,7 +247,7 @@ fun TripDetailScreen(
                                     ?: (if (e.kind == TimelineEntry.Kind.END) t.endPlace else null)
                                     ?: names[PlaceRepository.keyOf(e.lat, e.lon)],
                             )
-                            TripReport.Row(f.time(e.time), name ?: kind, if (e.kind == TimelineEntry.Kind.PARKED) kind + " · " + f.duration(e.durationMs) else kind)
+                            TripReport.Row(f.time(e.time), name ?: kind, if (e.kind == TimelineEntry.Kind.PARKED || e.kind == TimelineEntry.Kind.UNRECORDED) kind + " · " + f.duration(e.durationMs) else kind)
                         }
                         is TimelineEntry.Leg -> TripReport.Row(
                             "", "",
@@ -264,6 +264,7 @@ fun TripDetailScreen(
                 passenger = t.passenger, unset = state.settings.vehicle(t.vehicleId).unset,
                 baro = t.baro, tags = item?.tags?.map { it.name }.orEmpty(), note = t.note,
                 gapNote = state.startGap?.let { startGapText(res, it, state.startGapM, f) }.orEmpty(),
+                cover = vm.cover.value,
             )
             val ok = withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.openOutputStream(uri)!!.use { TripReport.write(context, content, f, it) } }.isSuccess
@@ -278,6 +279,7 @@ fun TripDetailScreen(
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The map can fill the screen; it shows the drive's own light, the whole of it or one day or night at a time.
     val usual by vm.usual.collectAsStateWithLifecycle()
+    val cover by vm.cover.collectAsStateWithLifecycle()
     val wild by vm.wild.collectAsStateWithLifecycle()
     val ground by vm.ground.collectAsStateWithLifecycle()
     val mine by vm.mine.collectAsStateWithLifecycle()
@@ -545,7 +547,7 @@ fun TripDetailScreen(
                     val chart = state.chart
                     val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null; if (part != 0) chart.times.getOrNull(it)?.let(::showPartAt) }
                     item(key = "timeline") {
-                        TimeSection(stats, f) {
+                        TimeSection(stats, f, cover) {
                             if (state.timeline.size > 2) {
                                 val names by vm.timelineNames.names.collectAsStateWithLifecycle()
                                 val lookups = timelineLookups(state.timeline, trip.startPlace, trip.endPlace)
@@ -596,13 +598,13 @@ fun TripDetailScreen(
                                 }
                             },
                             cursorAt = chart.times.getOrNull(selected),
-                            passenger = trip.passenger, unset = vehicle.unset,
+                            passenger = trip.passenger, unset = vehicle.unset, seen = cover?.hardSeen,
                         )
                     }
                     if (obdStats != null) item(key = "obd") {
                         val intake by vm.intake.collectAsStateWithLifecycle()
                         val codes by vm.codes.collectAsStateWithLifecycle()
-                        ObdSections(obdStats, f, codes) { IntakeSection(intake, selected, pick) }
+                        ObdSections(obdStats, f, codes, cover?.healthRead) { IntakeSection(intake, selected, pick) }
                     }
                     item(key = "route") { RouteSection(stats.shape, f) }
                     // The engine rests here, past everything else; only when the adapter saw the drive.

@@ -91,8 +91,9 @@ fun ParkedScreen(onBack: () -> Unit) {
         }
         Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 18.dp, bottom = 16.dp)) {
             Text(place ?: label, style = MaterialTheme.typography.titleMedium)
+            val fixAt = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, s.parkedAt) }
             Text(
-                stringResource(R.string.parked_since, f.relative(s.parkedAt, System.currentTimeMillis())),
+                if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, f.relative(s.parkedAt, System.currentTimeMillis())),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(f.coordinates(lat, lon), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

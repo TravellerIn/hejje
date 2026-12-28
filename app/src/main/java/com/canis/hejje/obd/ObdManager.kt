@@ -211,7 +211,7 @@ class ObdManager(
                 // Readings left out as adapter errors: the first of each connection is logged as it was.
                 var leftOut = 0
                 val poller = ObdPoller(
-                    elm, profile, System::currentTimeMillis, SystemClock::elapsedRealtimeNanos,
+                    elm, profile, controller::time, SystemClock::elapsedRealtimeNanos,
                     rpmLimit = { car().rpmLimit },
                     onLeftOut = { what -> if (leftOut++ == 0) log?.add(LogKind.OBD_LEFT_OUT, what.take(60)) },
                 )
@@ -222,7 +222,7 @@ class ObdManager(
                 mil = false
                 runCatching { poller.health() }.getOrNull()?.let { h ->
                     mil = h.mil
-                    controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, System.currentTimeMillis(), h) } }
+                    controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, controller.time(), h) } }
                 }
                 poller.run { sample -> deliver(sample) }
             } catch (e: CancellationException) {

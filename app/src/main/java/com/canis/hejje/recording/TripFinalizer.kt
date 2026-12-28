@@ -28,6 +28,9 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
+/** Marks a recording whose positions were too poor for a trip. */
+private const val WEAK = "weak:"
+
 /** The sixth of what is noted about a recording that ended. */
 private operator fun List<String>.component6() = this[5]
 
@@ -50,6 +53,9 @@ class TripFinalizer(
 
     fun note(session: String, start: Long, end: Long, vehicleId: Long, passenger: Boolean, join: Boolean, discard: Boolean) =
         ended.edit(commit = true) { putString(session, listOf(start, end, vehicleId, passenger, join, discard).joinToString(",")) }
+
+    /** Its positions were too poor for a trip; they are kept as they are. */
+    fun tooWeak(session: String) = ended.contains(WEAK + session)
 
     /** A recording that never got going (a vehicle's Bluetooth connected, nobody drove): nothing is kept. */
     suspend fun discard(session: String) = withContext(Dispatchers.Default) {
@@ -82,10 +88,11 @@ class TripFinalizer(
         )
         if (processed == null) {
             log?.add(LogKind.NO_GPS)
-            rawDao.delete(session)
-            obd?.delete(session)
+            // Positions too poor to draw are still what was recorded: they stay, and are not tried again.
+            if (raw.isNotEmpty()) ended.edit(commit = true) { putString(WEAK + session, listOf(start, end, vehicle.id, passenger, join).joinToString(",")) }
+            else { rawDao.delete(session); obd?.delete(session) }
             if (end - start > 60_000) {
-                settings.update { it.copy(lastProblem = context.getString(R.string.problem_no_gps), lastProblemAt = System.currentTimeMillis()) }
+                settings.update { it.copy(lastProblem = context.getString(if (raw.isEmpty()) R.string.problem_no_gps else R.string.problem_weak_gps), lastProblemAt = System.currentTimeMillis()) }
             }
             return@withContext null
         }
@@ -107,6 +114,7 @@ class TripFinalizer(
         // A passenger did not park anything; nor did an unknown vehicle (until you say which it was).
         if (route.size > 0 && !passenger && !vehicle.unset) {
             settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = end, lastVehicleId = vehicle.id) }
+            ParkedFix.note(context, end, segment.start + route.t.last() * 1000L)
             runCatching { afterParked?.invoke(end) }
         }
         if (tripId != null) {
@@ -150,7 +158,9 @@ class TripFinalizer(
 
     /** A recording whose end we never saw (crash, power loss): it ends at its last fix. */
     suspend fun finalizeOrphan(session: String) {
-        val first = rawDao.firstTime(session) ?: return
+        if (tooWeak(session)) return
+        val first = rawDao.firstTime(session)
+        if (first == null) { ended.edit { remove(session) }; return }
         val last = rawDao.lastTime(session) ?: return
         ended.getString(session, null)?.split(',')?.let { (start, end, vehicle, passenger, join, discard) ->
             if (discard.toBoolean()) discard(session) else finalize(session, start.toLong(), end.toLong(), vehicle.toLong(), passenger.toBoolean(), join.toBoolean())

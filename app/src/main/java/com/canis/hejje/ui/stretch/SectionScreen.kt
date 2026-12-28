@@ -91,6 +91,8 @@ data class SectionState(
     val timeline: List<TimelineEntry> = emptyList(),
     /** RPM, fuel and engine figures of the part, when the OBD adapter was connected. */
     val obd: ObdStats? = null,
+    /** What of the part was not measured. */
+    val cover: com.canis.hejje.domain.Coverage? = null,
 )
 
 /** A loaded part, with what its map's light is worked out from. */
@@ -121,6 +123,7 @@ internal suspend fun loadSection(container: AppContainer, tripId: Long, from: Lo
                 chart = ChartSeries.of(part), routes = routes, markers = markers, settings = settings,
                 timeline = Timeline.of(part, computed.stops),
                 obd = settings.car(trip?.vehicleId).let { car -> ObdStats.compute(part, car.rpmLimit, car.rpmTop) },
+                cover = com.canis.hejje.domain.Coverage.of(part, runCatching { container.trips.raw(tripId) }.getOrDefault(emptyList())),
             ),
             part, hidden,
         )
@@ -253,7 +256,7 @@ internal fun LazyListScope.sectionItems(
         }
     }
     item(key = "stats") {
-        StatsSections(stats, state.baro, f, passenger = state.trip?.passenger == true, unset = state.trip?.vehicleId == Vehicle.UNSET_ID)
+        StatsSections(stats, state.baro, f, state.cover, passenger = state.trip?.passenger == true, unset = state.trip?.vehicleId == Vehicle.UNSET_ID)
     }
-    state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f, faultCodes(obd)) } }
+    state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f, faultCodes(obd), state.cover?.healthRead) } }
 }

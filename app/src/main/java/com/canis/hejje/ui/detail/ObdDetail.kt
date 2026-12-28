@@ -32,12 +32,18 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The trip's car figures from the OBD adapter: engine, time by RPM, and the car's health. */
+/** From this share of the drive on, per cent, the adapter's figures are the whole drive's. */
+internal const val ALL_READ = 95
+
+/**
+ * The trip's car figures from the OBD adapter: engine, time by RPM, and the car's health. [healthRead]: whether the
+ * car was asked for that; null, nobody knows any more, and only what it told is shown.
+ */
 @Composable
-internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, intake: @Composable () -> Unit = {}) {
+internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, healthRead: Boolean? = null, intake: @Composable () -> Unit = {}) {
     val est = stringResource(R.string.obd_est)
     Column {
-        SectionTitle(stringResource(R.string.obd_engine_section))
+        if (s.fuel != null) InfoTitle(stringResource(R.string.obd_engine_section), stringResource(R.string.obd_fuel_note)) else SectionTitle(stringResource(R.string.obd_engine_section))
         // Only what the car reported on this trip: no tiles of dashes for readings it never gives.
         val tiles = buildList {
             if (s.fuel != null) {
@@ -45,7 +51,7 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, i
                 add(stringResource(R.string.obd_economy) + " · " + est to (s.economy?.let { ObdFormat.economy(it, s.fuelUnit, f.miles) } ?: "–"))
             }
             s.idleMs?.let { add(stringResource(R.string.obd_idling) to f.duration(it)) }
-            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) to ObdFormat.fuel(it, s.fuelUnit)) }
+            s.idleFuel?.takeIf { s.idleMs != null }?.let { add(stringResource(R.string.obd_idle_fuel) + " · " + est to ObdFormat.fuel(it, s.fuelUnit)) }
             if (s.rpmMax != null) {
                 add(stringResource(R.string.obd_rpm_avg_top) to (if (s.rpmAvg == null) "–" else "%,d / %,d".format(s.rpmAvg.roundToInt(), s.rpmMax.roundToInt())))
             }
@@ -61,6 +67,11 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, i
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        val pct = (s.share * 100).roundToInt()
+        // The figures above are of the time the adapter answered, not of the whole drive.
+        if (pct < ALL_READ) {
+            Text(stringResource(R.string.obd_part_read, pct), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         s.rpmBandsMs?.takeIf { it.sum() > 0 }?.let { bands ->
             SectionTitle(stringResource(R.string.insights_rpm_bands))
             BandBars(bands.toList(), f, label = { ObdFormat.rpmBand(it, s.rpmEdges) })
@@ -74,19 +85,19 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, i
             )
         }
         intake()
-        SectionTitle(stringResource(R.string.obd_health_section))
-        StatRow {
-            StatTile(stringResource(R.string.obd_fault_lamp), stringResource(if (s.mil) R.string.obd_lamp_on else R.string.obd_lamp_off), Modifier.weight(1f))
+        val asked = healthRead ?: if (s.mil || s.codes.isNotEmpty()) true else null
+        if (asked != null) SectionTitle(stringResource(R.string.obd_health_section))
+        if (asked != null) StatRow {
+            StatTile(stringResource(R.string.obd_fault_lamp), stringResource(if (!asked) R.string.obd_not_read else if (s.mil) R.string.obd_lamp_on else R.string.obd_lamp_off), Modifier.weight(1f))
             StatTile(
                 stringResource(R.string.obd_codes),
-                if (s.codes.isEmpty()) stringResource(R.string.obd_codes_none) else s.codes.size.toString(),
+                if (!asked) stringResource(R.string.obd_not_read) else if (s.codes.isEmpty()) stringResource(R.string.obd_codes_none) else s.codes.size.toString(),
                 Modifier.weight(1f),
             )
         }
         s.codes.forEach { CodeRow(it, codes) }
-        val obdPct = (s.share * 100).roundToInt()
-        Text(
-            stringResource(R.string.obd_source_share, obdPct, 100 - obdPct),
+        if (pct >= ALL_READ) Text(
+            stringResource(R.string.obd_source_share, pct),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp),
         )

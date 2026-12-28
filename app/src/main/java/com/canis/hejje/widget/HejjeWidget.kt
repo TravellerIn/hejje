@@ -85,7 +85,9 @@ class HejjeWidget : GlanceAppWidget() {
                 val ago = f.relative(settings.parkedAt, now, zone)
                 val mine = com.canis.hejje.domain.Places.placeAt(lat, lon, places)?.name
                 val near = com.canis.hejje.ui.trips.parkedPlace(trips.maxByOrNull { it.trip.endTime }?.trip, settings)
+                val fixAt = com.canis.hejje.recording.ParkedFix.of(context, settings.parkedAt)
                 when {
+                    fixAt != null -> (mine ?: near).let { if (it == null) context.getString(R.string.parked_last_fix, f.time(fixAt, zone)) else context.getString(R.string.parked_last_fix_near, f.time(fixAt, zone), it) }
                     mine != null -> context.getString(R.string.parked_at, mine, ago)
                     near != null -> context.getString(R.string.parked_near, near, ago)
                     else -> context.getString(R.string.parked_only, ago)
@@ -93,11 +95,12 @@ class HejjeWidget : GlanceAppWidget() {
             } else null
             val live = container.controller.live.value?.let { l ->
                 val obd = container.obd.live.value
+                val at = container.controller.time()
                 WidgetLive(
                     f.distanceValue(l.distanceM), f.distanceUnit,
-                    f.duration(now - l.startedAt) + " · " + f.time(l.startedAt, zone),
+                    f.duration(at - l.startedAt) + " · " + f.time(l.startedAt, zone),
                     context.getString(if (l.hasFix) R.string.drive_recording else R.string.notif_waiting_gps),
-                    com.canis.hejje.ui.trips.Signal.text(context, l, obd.takeIf { settings.obdEnabled }, now),
+                    com.canis.hejje.ui.trips.Signal.text(context, l, obd.takeIf { settings.obdEnabled }, at),
                 )
             }
             val short = if (week.isEmpty()) "" else context.getString(

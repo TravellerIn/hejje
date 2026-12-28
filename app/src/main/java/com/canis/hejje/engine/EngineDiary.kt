@@ -44,7 +44,11 @@ class EngineTrip(
     val idleMs: Long?,
     val mil: Boolean,
     val codes: List<String>,
+    /** Share of the drive the adapter was read, 0..1. */
+    val seen: Float = 1f,
 ) {
+    /** The adapter was read for long enough to say what never happened. */
+    val whole: Boolean get() = seen >= .8f
     val total: Long get() = laneMs.sum()
     fun ms(l: Lane) = laneMs[l.ordinal]
 
@@ -100,7 +104,7 @@ class EngineTrip(
             return EngineTrip(
                 detailed, detailed && tracks.all { it.second.hasLoad }, mergeShort(runs), laneMs, sorted.first().start, sorted.last().end, lugCount, lugMs,
                 cold, stats.warmUpMs, if (cold != null) coldRpm.takeUnless { it.isNaN() } else null,
-                stats.coolantMax, stats.idleMs, stats.mil, stats.codes,
+                stats.coolantMax, stats.idleMs, stats.mil, stats.codes, stats.share,
             )
         }
 

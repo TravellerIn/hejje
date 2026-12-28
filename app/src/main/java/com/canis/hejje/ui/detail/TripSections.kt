@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.detail
 
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.VehicleKind
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,17 +59,36 @@ internal fun hardLabel(count: Int, hardestG: Float, approx: Boolean = false): St
     if (count == 0 || hardestG.isNaN()) count.toString()
     else stringResource(if (approx) R.string.stat_hard_value_approx else R.string.stat_hard_value, count, "%.2f".format(hardestG))
 
+/** Where a trip's time went, with what was not measured apart from it. */
+internal class TimeParts(val moving: Long, val idle: Long, val parked: Long, val noGps: Long, val unrecorded: Long) {
+    companion object {
+        fun of(s: TripStats, c: Coverage?) = if (c == null) TimeParts(s.movingMs, s.idleMs, s.stoppedMs, 0, 0) else TimeParts(
+            (s.movingMs - c.noGpsMovingMs).coerceAtLeast(0), (s.idleMs - (c.noGpsMs - c.noGpsMovingMs)).coerceAtLeast(0),
+            (s.stoppedMs - c.unrecordedMs).coerceAtLeast(0), c.noGpsMs, c.unrecordedMs,
+        )
+    }
+}
+
+/** What the figures leave out, in a sentence or two; null when nothing worth a word is missing. */
+internal fun coverText(res: android.content.res.Resources, c: Coverage, f: Formatter): String? = listOfNotNull(
+    if (c.noGpsMs > 0) res.getString(if (c.between) R.string.cover_between else R.string.cover_ends, f.duration(c.noGpsMs)) else null,
+    if (c.unrecordedMs > 0) res.getString(R.string.cover_unrecorded, f.duration(c.unrecordedMs)) else null,
+).joinToString(" ").ifEmpty { null }
+
 /** Where the time went: a bar of moving, idle and parked, then stops and night driving. */
 @Composable
-internal fun TimeSection(s: TripStats, f: Formatter, timeline: @Composable () -> Unit = {}) {
+internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, timeline: @Composable () -> Unit = {}) {
     val palette = LocalPalette.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     InfoTitle(stringResource(R.string.detail_timeline), stringResource(R.string.timeline_note))
+    val times = TimeParts.of(s, cover)
     val parts = listOf(
-        Triple(stringResource(R.string.stat_moving), s.movingMs, palette.accent),
-        Triple(stringResource(R.string.stat_idle), s.idleMs, palette.accent.copy(alpha = 0.4f)),
-        Triple(stringResource(R.string.stat_stopped), s.stoppedMs, muted.copy(alpha = 0.3f)),
-    ).filter { it.second > 0 }
+        Triple(stringResource(R.string.stat_moving), times.moving, palette.accent),
+        Triple(stringResource(R.string.stat_idle), times.idle, palette.accent.copy(alpha = 0.4f)),
+        Triple(stringResource(R.string.stat_stopped), times.parked, muted.copy(alpha = 0.3f)),
+        Triple(stringResource(R.string.stat_no_gps), times.noGps, muted.copy(alpha = 0.8f)),
+        Triple(stringResource(R.string.stat_unrecorded), times.unrecorded, muted.copy(alpha = 0.55f)),
+    ).filter { it.second >= 1_000 }
     val total = parts.sumOf { it.second }.coerceAtLeast(1)
     val said = parts.joinToString(", ") { "${it.first} ${f.duration(it.second)}" }
     Canvas(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics { contentDescription = said }) {
@@ -87,10 +108,13 @@ internal fun TimeSection(s: TripStats, f: Formatter, timeline: @Composable () ->
             }
         }
     }
+    val res = LocalResources.current
+    cover?.let { coverText(res, it, f) }?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = muted) }
+    val stops = cover?.parked(s.stops) ?: s.stops
     StatRow {
         StatTile(
             stringResource(R.string.stat_stops),
-            if (s.stops.isEmpty()) stringResource(R.string.stops_none) else stringResource(R.string.stops_value, s.stops.size, f.duration(s.stopMs)),
+            if (stops.isEmpty()) stringResource(R.string.stops_none) else stringResource(R.string.stops_value, stops.size, f.duration(stops.sumOf { it.durationMs })),
             Modifier.weight(1f),
         )
         StatTile(stringResource(R.string.stat_night), stringResource(R.string.percent, (s.nightShare * 100).roundToInt()), Modifier.weight(1f))
@@ -174,6 +198,8 @@ internal fun StyleSection(
     s: TripStats, f: Formatter, events: List<HardEvent>,
     picked: HardEvent? = null, onPick: (HardEvent?) -> Unit = {}, cursorAt: Long? = null, passenger: Boolean = false,
     unset: Boolean = false,
+    /** Hard braking could have been seen; null: not known, and then nothing is said of there being none. */
+    seen: Boolean? = true,
 ) {
     if (passenger || unset) {
         // Someone else drove: nothing here would describe you. Or the vehicle is not said yet, and
@@ -228,7 +254,7 @@ internal fun StyleSection(
     val accelText = if (kind.motorised) hardLabel(s.hardAccels, s.hardestAccelG, approx) else stringResource(R.string.not_measured)
     val brakeText = hardLabel(s.hardBrakes, s.hardestBrakeG, approx)
     if (events.isEmpty() && s.hardAccels + s.hardBrakes == 0) {
-        Text(stringResource(R.string.hard_none), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        if (seen != null) Text(stringResource(if (seen) R.string.hard_none else R.string.hard_not_seen), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
     } else if (events.isEmpty()) {
         // Counted, but without the moments (a part of a trip): the counts alone.
         StatRow {
@@ -293,12 +319,12 @@ internal fun cruisingText(mps: Float?, f: Formatter): String =
 
 /** A part of a trip: the same sections as a whole trip, in the same order, without the charts. */
 @Composable
-internal fun StatsSections(s: TripStats, baro: Boolean, f: Formatter, passenger: Boolean = false, unset: Boolean = false) {
+internal fun StatsSections(s: TripStats, baro: Boolean, f: Formatter, cover: Coverage?, passenger: Boolean = false, unset: Boolean = false) {
     Column {
-        TimeSection(s, f)
+        TimeSection(s, f, cover)
         SpeedSection(s, f)
         ElevationSection(s, baro, f)
-        StyleSection(s, f, emptyList(), passenger = passenger, unset = unset)
+        StyleSection(s, f, emptyList(), passenger = passenger, unset = unset, seen = cover?.hardSeen)
         RouteSection(s.shape, f)
     }
 }

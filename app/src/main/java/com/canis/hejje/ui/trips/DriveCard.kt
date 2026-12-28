@@ -130,7 +130,10 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
             }
             val ago = f.relative(settings.parkedAt, now)
             val mine = Places.placeAt(lat, lon, LocalPlaces.current)?.name
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val fixAt = remember(settings.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, settings.parkedAt) }
             val text = when {
+                fixAt != null -> (mine ?: parkedPlace).let { if (it == null) stringResource(R.string.parked_last_fix, f.time(fixAt)) else stringResource(R.string.parked_last_fix_near, f.time(fixAt), it) }
                 mine != null -> stringResource(R.string.parked_at, mine, ago)
                 parkedPlace != null -> stringResource(R.string.parked_near, parkedPlace, ago)
                 else -> stringResource(R.string.parked_only, ago)
@@ -152,7 +155,7 @@ internal fun IdleCard(week: Totals, settings: SettingsData, parkedPlace: String?
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Indicator("P", lit = true)
-                Text(text, Modifier.weight(1f).padding(start = 10.dp, end = 6.dp), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = dash.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text, Modifier.weight(1f).padding(start = 10.dp, end = 6.dp), style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = dash.text, maxLines = if (fixAt != null) 2 else 1, overflow = TextOverflow.Ellipsis)
                 Icon(HejjeIcons.ChevronRight, null, Modifier.size(18.dp), tint = dash.muted)
             }
         } else if (settings.autoRecord && Garage.active(settings.vehicles).any { it.autoStart && it.devices.isNotEmpty() }) {
@@ -227,7 +230,7 @@ internal fun DriveCard(
         Spacer(Modifier.height(8.dp))
         LiveHead(live, obd, place.road, place.area, f, Drive.text, Drive.muted, Drive.text.copy(alpha = 0.16f))
         LiveFigures(live, f, Drive.text, Drive.muted)
-        WarningLine(obd, Modifier.padding(top = 16.dp))
+        WarningLine(obd, live.unwritten, Modifier.padding(top = 16.dp))
         OutlinedButton(
             onClick = onStop, modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp),
             border = BorderStroke(1.5.dp, Drive.text), colors = ButtonDefaults.outlinedButtonColors(contentColor = Drive.text),

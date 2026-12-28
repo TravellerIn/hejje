@@ -1,5 +1,6 @@
 package com.canis.hejje.ui.share
 
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.VehicleKind
 import android.content.Context
 import android.graphics.Canvas
@@ -64,6 +65,8 @@ object TripReport {
         val unset: Boolean = false,
         /** Started by motion: the sentence saying the start wasn't recorded; empty otherwise. */
         val gapNote: String = "",
+        /** What was not measured. */
+        val cover: Coverage? = null,
     )
 
     private val ink = 0xFF1D1B1A.toInt()
@@ -186,10 +189,12 @@ object TripReport {
 
         // Timeline.
         out += title(str(R.string.detail_timeline))
-        out += timeBar(context, s, f)
+        out += timeBar(context, s, c.cover, f)
+        c.cover?.let { com.canis.hejje.ui.detail.coverText(context.resources, it, f) }?.let { out += paragraph(it, 10f, muted, gap = 4f) }
+        val stops = c.cover?.parked(s.stops) ?: s.stops
         out += figures(
             listOf(
-                str(R.string.stat_stops) to if (s.stops.isEmpty()) str(R.string.stops_none) else str(R.string.stops_value, s.stops.size, f.duration(s.stopMs)),
+                str(R.string.stat_stops) to if (stops.isEmpty()) str(R.string.stops_none) else str(R.string.stops_value, stops.size, f.duration(stops.sumOf { it.durationMs })),
                 str(R.string.stat_night) to str(R.string.percent, (s.nightShare * 100).roundToInt()),
             ),
             columns = 3,
@@ -266,8 +271,8 @@ object TripReport {
                     COLS_EVENTS, dot = if (e.brake) brake else accent,
                 )
             }
-        } else if (s.hardAccels + s.hardBrakes == 0) {
-            out += paragraph(str(R.string.hard_none), 10f, muted, gap = 4f)
+        } else if (s.hardAccels + s.hardBrakes == 0 && (c.cover == null || c.cover.hardSeen != null)) {
+            out += paragraph(str(if (c.cover?.hardSeen != false) R.string.hard_none else R.string.hard_not_seen), 10f, muted, gap = 4f)
         }
         out += note(
             when {
@@ -297,6 +302,8 @@ object TripReport {
                     if (o.voltStart != null && o.voltEnd != null) add(str(R.string.obd_battery) to "%.1f → %.1f V".format(o.voltStart, o.voltEnd))
                 },
             )
+            val pct = (o.share * 100).roundToInt()
+            if (pct < com.canis.hejje.ui.detail.ALL_READ) out += paragraph(str(R.string.obd_part_read, pct), 10f, muted, gap = 4f)
             o.rpmBandsMs?.takeIf { it.sum() > 0 }?.let { out += bands(str(R.string.insights_rpm_bands), it.toList(), f) { i -> ObdFormat.rpmBand(i, o.rpmEdges) } }
         }
 
@@ -352,11 +359,14 @@ object TripReport {
     /** What the app keeps behind an ⓘ, printed small under the section. */
     private fun note(t: String) = paragraph(t, 8.5f, muted, gap = 6f, withPrevious = true)
 
-    private fun timeBar(context: Context, s: TripStats, f: Formatter): Block {
+    private fun timeBar(context: Context, s: TripStats, cover: Coverage?, f: Formatter): Block {
+        val times = com.canis.hejje.ui.detail.TimeParts.of(s, cover)
         val parts = listOf(
-            Triple(context.getString(R.string.stat_moving), s.movingMs, accent),
-            Triple(context.getString(R.string.stat_idle), s.idleMs, (accent and 0x00FFFFFF) or 0x66000000),
-            Triple(context.getString(R.string.stat_stopped), s.stoppedMs, rule),
+            Triple(context.getString(R.string.stat_moving), times.moving, accent),
+            Triple(context.getString(R.string.stat_idle), times.idle, (accent and 0x00FFFFFF) or 0x66000000),
+            Triple(context.getString(R.string.stat_stopped), times.parked, rule),
+            Triple(context.getString(R.string.stat_no_gps), times.noGps, muted),
+            Triple(context.getString(R.string.stat_unrecorded), times.unrecorded, (muted and 0x00FFFFFF) or 0x99000000.toInt()),
         ).filter { it.second > 0 }
         val total = parts.sumOf { it.second }.coerceAtLeast(1).toFloat()
         return Block(30f, gapBefore = 6f) { cv, top ->

@@ -461,4 +461,188 @@ class RecordingFlowTest {
         assertEquals(0, tripCount())
         assertFalse(c.isRecording)
     }
+
+    /** Killed on a drive, and hours later the same vehicle connects: the drive it is on now is recorded as well. */
+    @Test fun carConnectsWhileAnOldDriveIsClosed_theNewDriveIsRecorded() {
+        var c = controller()
+        c.carConnected()
+        val sim = DriveSim(t = now).drive(120, 15f)
+        c.feed(sim); settle()
+        now += 5 * 3_600_000L
+        c = controller()
+        c.recover()
+        c.carConnected()
+        eventually("the old drive is saved") { tripCount() == 1 }
+        eventually("a new one is being recorded") { c.isRecording && c.startedAt == now }
+        val next = DriveSim(t = now, lat = sim.lat, lon = sim.lon).drive(200, 15f)
+        c.feed(next); settle()
+        c.manualStop()
+        eventually("both are saved") { tripCount() == 2 }
+    }
+
+    @Test fun carConnectedAndGoneWhileAnOldDriveIsClosed_startsNothing() {
+        var c = controller()
+        c.carConnected()
+        c.feed(DriveSim(t = now).drive(120, 15f)); settle()
+        now += 5 * 3_600_000L
+        c = controller()
+        c.recover()
+        c.carConnected(); c.carDisconnected()
+        eventually("the old drive is saved") { passTime(1_000); tripCount() == 1 }
+        settle()
+        assertFalse(c.isRecording)
+    }
+
+    /** Android refuses to go on after a restart: the vehicle and driver of what was recorded stay known. */
+    @Test fun refusedToGoOn_theDriveKeepsItsVehicleAndDriver() {
+        setSettings { it.withVehicle(com.canis.hejje.domain.Vehicle(2, "Bus")).copy(lastVehicleId = 1) }
+        var c = controller()
+        c.manualStart()
+        c.setTripVehicle(2); c.setTripPassenger(true)
+        eventually("noted") { app.container.settings.current.lastVehicleId == 2L }
+        c.feed(DriveSim(t = now).drive(200, 15f)); settle()
+        val end = now
+        setSettings { it.copy(lastVehicleId = 1) }
+        c = controller()
+        c.recover()
+        eventually("goes on") { (c.live.value?.lastFixAt ?: 0) > 0 }
+        now += 5_000
+        c.startFailed("refused")
+        eventually("trip saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(2L, t.vehicleId); assertTrue(t.passenger); assertEquals(end, t.endTime)
+    }
+
+    private class Storage(private val real: com.canis.hejje.data.db.RawDao) : com.canis.hejje.data.db.RawDao by real {
+        @Volatile var full = false
+        override suspend fun insert(points: List<com.canis.hejje.data.db.RawPointEntity>) { if (full) throw android.database.sqlite.SQLiteFullException("full"); real.insert(points) }
+    }
+
+    private fun saveNotice(): String? = notifications.getNotification(com.canis.hejje.notify.Notifier.ID_SAVE)?.extras?.getString(android.app.Notification.EXTRA_TITLE)
+
+    /** With the storage full it is said once, and the drive is saved as soon as there is room, without a restart. */
+    @Test fun storageFull_isSaid_andTheDriveIsSavedLater() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val dao = Storage(db.raw())
+        val c = RecordingController(
+            app, app.container.settings, RawBuffer(dir, dao), dao, TripFinalizer(app, dao, trips, app.container.settings, null, db.zones()),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), clock = { now }, graceMs = grace,
+        )
+        c.manualStart()
+        dao.full = true
+        val sim = DriveSim(t = now).drive(120, 15f)
+        c.feed(sim)
+        eventually("said while driving") { saveNotice() == app.getString(com.canis.hejje.R.string.notif_unwritten_title) && c.live.value!!.unwritten }
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        val from = sim.points.size
+        sim.drive(120, 15f); c.feed(sim, from); settle()
+        assertNull("once in a drive", saveNotice())
+        c.manualStop()
+        eventually("said at the end") { saveNotice() == app.getString(com.canis.hejje.R.string.notif_unsaved_title) }
+        runBlocking { c.saveAgain() }
+        assertEquals("still full", 0, tripCount())
+        assertNotNull(saveNotice())
+        dao.full = false
+        runBlocking { c.saveAgain() }
+        assertEquals(1, tripCount())
+        assertEquals(240, runBlocking { trips.raw(trips.all().single().id) }.sumOf { it.t.size })
+        assertNull("nothing left to say", saveNotice())
+    }
+
+    /** Positions too poor for a trip are still what was recorded. */
+    @Test fun onlyPoorPositions_areKept_andSaidOnce() {
+        var c = controller()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(200, 15f)
+        for (p in sim.points) { now = p.t; c.onLocation(p.copy(acc = 120f)) }
+        settle()
+        c.manualStop()
+        eventually("said") { app.container.settings.current.lastProblem == app.getString(com.canis.hejje.R.string.problem_weak_gps) }
+        eventually("not being saved any more") { !c.finishing.value }
+        assertEquals(200, runBlocking { db.raw().points(db.raw().sessions().single()) }.size)
+        setSettings { it.copy(lastProblem = null) }
+        c = controller()
+        c.recover(); settle()
+        runBlocking { c.saveAgain() }
+        assertEquals(200, runBlocking { db.raw().points(db.raw().sessions().single()) }.size)
+        assertNull("not said again at every start", app.container.settings.current.lastProblem)
+    }
+
+    /** The phone's clock is put right during a drive: its order, length and end follow the time that passed. */
+    @Test fun clockSetDuringADrive_changesNothing() {
+        var passed = 1_000_000L
+        val clock = DriveClock({ now }, { passed })
+        val c = RecordingController(
+            app, app.container.settings, RawBuffer(dir, db.raw()), db.raw(), TripFinalizer(app, db.raw(), trips, app.container.settings, null, db.zones()),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default), clock = clock::now, graceMs = grace, driveClock = clock,
+        )
+        c.manualStart()
+        val began = now
+        val sim = DriveSim(t = now).drive(600, 15f)
+        // As the service does it: each position gets the drive's own time.
+        sim.points.forEachIndexed { i, p ->
+            now += 1_000; passed += 1_000
+            if (i == 200) now -= 5 * 60_000
+            if (i == 400) now += 60 * 60_000
+            c.onLocation(p.copy(t = c.time()))
+        }
+        c.manualStop()
+        eventually("trip saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(began + 600_000, t.endTime)
+        assertEquals(15.0 * 595, t.distanceM, 100.0)
+        assertEquals("between drives it is the phone's clock again", now, c.time())
+        clock.resume(now + 60_000)
+        assertEquals("never before what is stored", now + 60_001, c.time())
+    }
+
+    /** Killed just after the state says the drive is over: it is saved, with its own end. */
+    @Test fun appKilledAsTheDriveEnds_itIsSaved() {
+        var c = controller()
+        c.manualStart()
+        c.feed(DriveSim(t = now).drive(200, 15f)); settle()
+        app.getSharedPreferences("recording", 0).edit().putBoolean("recording", false).commit()
+        c = controller()
+        c.recover()
+        eventually("trip saved") { tripCount() == 1 }
+    }
+
+    /** GPS lost ten minutes before the end: the parked place is an old one, and known to be. */
+    @Test fun gpsLostBeforeTheEnd_theParkedPlaceSaysSo() {
+        val c = controller()
+        c.carConnected()
+        c.feed(DriveSim(t = now).drive(200, 15f))
+        val last = now
+        now += 10 * 60_000
+        c.manualStop()
+        eventually("parked") { app.container.settings.current.parkedAt == now }
+        eventually("said to be old") { ParkedFix.of(app, now) == last }
+        ParkedFix.note(app, now + 1, now - 30_000)
+        assertNull(ParkedFix.of(app, now + 1))
+    }
+
+    @Test fun recovering_leavesTheDriveThatJustBeganAlone() = runBlocking {
+        val sim = DriveSim(t = now).drive(40, 15f)
+        RawBuffer(dir, db.raw()).also { b -> sim.points.take(20).forEach { b.append("old", it) } }
+        val b = RawBuffer(dir, db.raw())
+        sim.points.drop(20).take(10).forEach { b.append("new", it) }
+        b.recover()
+        assertEquals(20, db.raw().points("old").size)
+        assertEquals("still in hand", 10, b.pendingCount)
+        assertEquals("not read by another", 0, db.raw().points("new").size)
+        sim.points.drop(30).forEach { b.append("new", it) }
+        b.flush()
+        assertEquals(20, db.raw().points("new").size)
+    }
+
+    @Test fun heightsOfTwoKinds_areNeverMixed_andOldPositionsAreLeftOut() {
+        val sea = Fixes()
+        assertEquals(920f, sea.height(920f, 834f), 0f)
+        assertTrue(sea.height(null, 834f).isNaN())
+        val ellipsoid = Fixes()
+        assertTrue(ellipsoid.height(null, null).isNaN())
+        assertEquals(834f, ellipsoid.height(null, 834f), 0f)
+        assertEquals(835f, ellipsoid.height(921f, 835f), 0f)
+        assertTrue(Fixes.fresh(9_000)); assertFalse(Fixes.fresh(11_000))
+    }
 }

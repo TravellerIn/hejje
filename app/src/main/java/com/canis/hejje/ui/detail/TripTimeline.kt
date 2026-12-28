@@ -151,9 +151,9 @@ private fun PointRow(
     onName: (() -> Unit)?, reminding: Boolean, onRemind: (() -> Unit)?, ongoing: Boolean, onClick: () -> Unit,
 ) {
     val label = stringResource(
-        when (p.kind) { Kind.START -> R.string.tl_start; Kind.PARKED -> R.string.stop_parked; Kind.END -> if (ongoing) R.string.live_now else R.string.tl_finish },
+        when (p.kind) { Kind.START -> R.string.tl_start; Kind.PARKED -> R.string.stop_parked; Kind.UNRECORDED -> R.string.stat_unrecorded; Kind.END -> if (ongoing) R.string.live_now else R.string.tl_finish },
     )
-    val duration = if (p.kind == Kind.PARKED) f.duration(p.durationMs) else null
+    val duration = if (p.kind == Kind.PARKED || p.kind == Kind.UNRECORDED) f.duration(p.durationMs) else null
     val title = name ?: label
     val subtitle = when {
         name == null -> duration
@@ -242,6 +242,10 @@ private fun Marker(kind: Kind) {
                 )
             }
         }
+        Kind.UNRECORDED -> Box(
+            Modifier.size(22.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Text("?", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.surface) }
         Kind.PARKED -> Box(
             Modifier.size(22.dp).background(palette.accent, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,

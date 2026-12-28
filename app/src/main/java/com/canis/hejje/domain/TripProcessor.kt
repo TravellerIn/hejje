@@ -21,6 +21,8 @@ object TripProcessor {
     const val MAX_ACCURACY_M = 50f
     const val GAP_MS = 8_000L
     private const val MAX_SPEED = 70.0 // m/s, anything faster between fixes is a GPS jump
+    /** This many positions in a row against the first one show it wrong. */
+    private const val FIRST_WRONG = 5
     private const val START_MOVING = 1.4f
     private const val STOP_MOVING = 0.6f
     private const val MAX_ROUTE_GAP_MS = 10_000L
@@ -55,19 +57,32 @@ object TripProcessor {
     /** Sorts, removes duplicates, poor fixes and position jumps. */
     fun clean(raw: List<RawPoint>): List<RawPoint> {
         val out = ArrayList<RawPoint>(raw.size)
+        // The first position is believed only until the next ones, which agree with each other, all say otherwise.
+        val other = ArrayList<RawPoint>()
         for (p in raw.sortedBy { it.t }) {
             if (!Geo.valid(p.lat, p.lon) || (p.lat == 0.0 && p.lon == 0.0)) continue
             if (!p.acc.isNaN() && p.acc > MAX_ACCURACY_M) continue
             val last = out.lastOrNull()
             if (last != null) {
-                val dt = p.t - last.t
-                if (dt <= 0) continue
-                val d = Geo.distance(last.lat, last.lon, p.lat, p.lon)
-                if (d / (dt / 1000.0) > MAX_SPEED && d > 50) continue
+                if (p.t <= last.t) continue
+                if (jump(last, p)) {
+                    if (out.size > 1) continue
+                    if (other.isNotEmpty() && p.t > other.last().t && jump(other.last(), p)) other.clear()
+                    if (other.isEmpty() || p.t > other.last().t) other += p
+                    if (other.size < FIRST_WRONG) continue
+                    out.clear()
+                    out += other
+                    continue
+                }
             }
             out += p
         }
         return out
+    }
+
+    private fun jump(a: RawPoint, b: RawPoint): Boolean {
+        val d = Geo.distance(a.lat, a.lon, b.lat, b.lon)
+        return d / ((b.t - a.t) / 1000.0) > MAX_SPEED && d > 50
     }
 
     fun process(raw: List<RawPoint>, start: Long, end: Long, cfg: ProcessorConfig = ProcessorConfig()): Segment? {
@@ -120,7 +135,9 @@ object TripProcessor {
             // The fused metres when recorded (zero through a confirmed stop); else the straight line.
             // Across a GPS gap (tunnel) the straight line counts if the car clearly moved.
             val fused = !gap && !b.fDist.isNaN()
-            val d = if (fused) b.fDist.toDouble() else Geo.distance(a.lat, a.lon, b.lat, b.lon)
+            val line = if (fused) 0.0 else Geo.distance(a.lat, a.lon, b.lat, b.lon)
+            // The wheels go on counting where GPS does not: a bend in a tunnel is longer than the straight line.
+            val d = if (fused || gap && b.fDist > line && b.fDist <= MAX_SPEED * dt / 1000) b.fDist.toDouble() else line
             val drove = if (fused) d > 0 else if (gap) d > 25 && d / (dt / 1000.0) > 1.0 else moving[i - 1] || moving[i]
             if (!drove) continue
             // Spread the interval over the windows it overlaps.

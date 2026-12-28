@@ -109,12 +109,13 @@ private const val RETRIES = 2
 
 /**
  * Every 15 minutes: a vehicle's device connected without Android telling us (the app was asleep or
- * killed) starts its drive.
+ * killed) starts its drive, and a drive that could not be saved is tried again.
  */
 class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { c.controller.catchUp() }
+        c.controller.saveAgain()
         // The Bluetooth check calls back within a few seconds.
         kotlinx.coroutines.delay(5_000)
         return Result.success()

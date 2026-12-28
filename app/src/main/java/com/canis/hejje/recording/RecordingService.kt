@@ -62,10 +62,11 @@ class RecordingService : Service() {
     private var shownAt = 0L
     private var shownFinishing: Boolean? = null
     private lateinit var motion: MotionSensors
+    private var fixes = Fixes()
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            for (l in result.locations) motion.fix(toPoint(l), l.elapsedRealtimeNanos)
+            for (l in result.locations) toPoint(l)?.let { motion.fix(it, l.elapsedRealtimeNanos) }
         }
     }
 
@@ -165,7 +166,7 @@ class RecordingService : Service() {
     private fun enterForeground(): Boolean {
         if (!hasLocationPermission()) return false
         val live = controller.live.value
-        val notification = notifier.recording(live?.startedAt ?: controller.startedAt, null, finishing = false)
+        val notification = notifier.recording(onPhoneClock(live?.startedAt ?: controller.startedAt), null, finishing = false)
         return try {
             ServiceCompat.startForeground(
                 this, Notifier.ID_RECORDING, notification,
@@ -183,7 +184,7 @@ class RecordingService : Service() {
     private fun showNotification(live: LiveState?, finishing: Boolean) {
         val f = formatter()
         val distance = live?.takeIf { it.hasFix }?.let { f.distance(it.distanceM) }
-        val now = System.currentTimeMillis()
+        val now = controller.time()
         val container = (application as HejjeApp).container
         val signal = live?.let { com.canis.hejje.ui.trips.Signal.text(this, it, container.obd.live.value.takeIf { container.settings.current.obdEnabled }, now) }
         val text = if (signal == null) distance else (distance ?: getString(R.string.notif_waiting_gps)) + "  ·  " + signal
@@ -195,8 +196,11 @@ class RecordingService : Service() {
         shownText = text
         shownFinishing = finishing
         val chip = live?.takeIf { it.hasFix }?.let { f.chipDistance(it.distanceM) }
-        notifier.updateRecording(notifier.recording(live?.startedAt ?: controller.startedAt, text, finishing, chip))
+        notifier.updateRecording(notifier.recording(onPhoneClock(live?.startedAt ?: controller.startedAt), text, finishing, chip))
     }
+
+    /** A moment of the drive for Android, which counts on by the phone's clock. */
+    private fun onPhoneClock(t: Long) = t + System.currentTimeMillis() - controller.time()
 
     private fun showWatching() {
         if (shownText == WATCHING) return
@@ -236,6 +240,7 @@ class RecordingService : Service() {
             return
         }
         updating = true
+        fixes = Fixes()
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hejje:recording")
                 .apply { setReferenceCounted(false); acquire(MAX_DRIVE_MS) }
@@ -291,17 +296,17 @@ class RecordingService : Service() {
         stopSelf()
     }
 
-    private fun toPoint(l: Location): RawPoint {
-        // Use the phone clock (corrected for the fix's age) so times line up with Bluetooth events.
+    private fun toPoint(l: Location): RawPoint? {
+        // The drive's own clock (corrected for the fix's age), so times line up with Bluetooth events.
         val ageMs = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
-        val altitude = when {
-            Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude() -> l.mslAltitudeMeters.toFloat()
-            l.hasAltitude() -> l.altitude.toFloat()
-            else -> Float.NaN
-        }
+        if (!Fixes.fresh(ageMs)) return null
+        val altitude = fixes.height(
+            if (Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude()) l.mslAltitudeMeters.toFloat() else null,
+            if (l.hasAltitude()) l.altitude.toFloat() else null,
+        )
         val speed = if (l.hasSpeed()) l.speed else Float.NaN
         return RawPoint(
-            t = System.currentTimeMillis() - ageMs.coerceIn(0, 10_000),
+            t = controller.time() - ageMs.coerceAtLeast(0),
             lat = l.latitude,
             lon = l.longitude,
             alt = altitude,

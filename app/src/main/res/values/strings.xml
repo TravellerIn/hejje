@@ -127,6 +127,12 @@
     <string name="problem_no_gps">No GPS position arrived during the last drive, so there was nothing to save.</string>
     <string name="problem_settings">The file with your settings was damaged, so the settings and vehicles began anew. Your trips are not affected. Choose your vehicles and your backup again.</string>
     <string name="problem_save_failed">The last drive could not be saved (%1$s).</string>
+    <string name="problem_weak_gps">GPS was too weak during the last drive to draw it. What was recorded is kept.</string>
+    <string name="channel_save">Saving drives</string>
+    <string name="notif_unwritten_title">This drive can\'t be saved right now</string>
+    <string name="notif_unwritten_text">The storage may be full. Free some space before the drive ends; Hejje keeps trying.</string>
+    <string name="notif_unsaved_title">A drive couldn\'t be saved</string>
+    <string name="notif_unsaved_text">The storage may be full. Free some space; Hejje tries again every 15 minutes.</string>
 
     <!-- Trips -->
     <string name="trips_empty">No trips yet. Connect to your car’s Bluetooth and drive, and your first trip will appear here.</string>
@@ -174,6 +180,9 @@
     <string name="parked_at">Parked at %1$s · %2$s</string>
     <string name="parked_near">Parked near %1$s · %2$s</string>
     <string name="parked_only">Parked · %1$s</string>
+    <string name="parked_last_fix">Last GPS position at %1$s</string>
+    <string name="parked_last_fix_near">Last GPS position at %1$s, near %2$s</string>
+    <string name="parked_unknown">Last GPS position at %1$s. Where it was parked is not known.</string>
     <string name="drive_recording">Recording</string>
     <string name="drive_speed">Speed %1$s</string>
     <string name="drive_speed_unsure">Speed about %1$s, estimated</string>
@@ -185,6 +194,7 @@
     <string name="drive_alert_battery">Battery not charging · %1$s</string>
     <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
     <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
+    <string name="drive_alert_unwritten">This drive can\'t be saved: is the storage full?</string>
     <string name="drive_signal_said">%1$s signal %2$d of 4</string>
     <string name="live_map_row_summary">3D buildings, tiger and places</string>
     <string name="live_map_title">Live map</string>
@@ -232,6 +242,11 @@
     <string name="hard_accel_detail">Hard acceleration · %1$s g · %2$s · at %3$s</string>
     <string name="stat_hard_value">%1$d · up to %2$s g</string>
     <string name="stat_stopped">Parked</string>
+    <string name="stat_no_gps">No GPS</string>
+    <string name="stat_unrecorded">Not recorded</string>
+    <string name="cover_between">GPS was missing for %1$s. The line is straight there, and distance and times are not exact.</string>
+    <string name="cover_ends">GPS was missing for %1$s. Distance and times there are not known.</string>
+    <string name="cover_unrecorded">%1$s between two parts was not recorded and is not in these figures.</string>
     <string name="stat_stops">Stops</string>
     <string name="stop_parked">Parked</string>
     <string name="detail_timeline">Timeline</string>
@@ -566,7 +581,7 @@
     <string name="settings_gps_best">Best accuracy</string>
     <string name="settings_gps_saver">Battery saver</string>
     <string name="settings_gps_best_long">Best accuracy: a GPS fix every second while recording</string>
-    <string name="settings_gps_saver_long">Battery saver: a GPS fix every 5 seconds while recording</string>
+    <string name="settings_gps_saver_long">Battery saver: a GPS fix every 5 seconds while recording. Hard braking and lean angle are not measured.</string>
     <string name="settings_sensitivity">Hard-braking sensitivity</string>
     <string name="settings_sensitivity_low">Low: only very hard braking counts</string>
     <string name="settings_sensitivity_normal">Normal</string>
@@ -959,7 +974,10 @@
     <string name="obd_lamp_off">Off</string>
     <string name="obd_codes">Stored codes</string>
     <string name="obd_codes_none">None</string>
-    <string name="obd_source_share">Speed source: OBD %1$d %% · GPS %2$d %%</string>
+    <string name="obd_source_share">The adapter was read for %1$d %% of this drive.</string>
+    <string name="obd_part_read">The adapter was read for %1$d %% of this drive. The figures above, fuel and idling too, are for that part only.</string>
+    <string name="obd_fuel_note">Fuel is worked out from what the car reports, mostly the air the engine takes in. Compare it with the pump.</string>
+    <string name="obd_not_read">Not read</string>
     <string name="obd_max_rpm">Highest RPM</string>
     <string name="obd_max_rpm_summary">%1$s rpm · readings over %2$s are adapter errors and are left out</string>
     <string name="obd_max_rpm_unset">Not set · readings over %1$s rpm are adapter errors and are left out</string>
@@ -989,6 +1007,7 @@
     <string name="percent">%1$d%%</string>
     <string name="detail_speed">Speed</string>
     <string name="hard_none">No hard acceleration or braking.</string>
+    <string name="hard_not_seen">Not measured: the GPS positions of this drive are too few, or have no speed, to tell hard braking.</string>
     <string name="detail_route">Route</string>
     <string name="stat_vs_straight">Vs straight line</string>
     <string name="times_value">%1$s×</string>
@@ -1178,6 +1197,8 @@
     <string name="engine_cold_start">A cold start at %1$s. Warm in %2$s.</string>
     <string name="engine_cold_gentle">A cold start at %1$s. Warm in %2$s, kept under %3$s until then. That matters most.</string>
     <string name="engine_cold_hard">A cold start at %1$s. Reached %3$s before warm, in %2$s. Cold oil is slow; the first minutes wear an engine most.</string>
+    <string name="engine_not_lugged_seen">Did not labour while the adapter was read.</string>
+    <string name="engine_cold_not_warm_seen">A cold start at %1$s. Had not reached 70 °C when the readings ended.</string>
     <string name="engine_cold_never_warm">A cold start at %1$s, and never reached 70 °C.</string>
     <string name="engine_hot">Ran hot: %1$s at most. The cooling is worth a look.</string>
     <string name="engine_warning_codes">The warning light was on (%1$s). Only a scan can tell what it means.</string>

@@ -9,6 +9,7 @@ import com.canis.hejje.data.Undo
 import com.canis.hejje.data.db.TagEntity
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
@@ -90,6 +91,8 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         val fuelScale: FuelScale,
         /** What the engine remembers of the drive; null when the adapter saw none of it. */
         val engine: com.canis.hejje.engine.EngineTrip?,
+        /** What was not measured, as far as the parts themselves tell. */
+        val cover: Coverage?,
     )
 
     /** Place names for the timeline's stops. */
@@ -127,6 +130,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
                     segments.flatMap { it.data.profile.alt.asList() }.toFloatArray(),
                     fuelScale,
                     com.canis.hejje.engine.EngineTrip.of(segments, obd, car.maxRpm),
+                    if (segments.isEmpty()) null else Coverage.of(segments, emptyList()),
                 )
             }
         }
@@ -164,7 +168,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         }.filter { it.size > 0 }
         val markers = ArrayList<MapMarker>()
         routes.firstOrNull()?.let { markers += MapMarker(it.lat.first(), it.lon.first(), 0) }
-        loaded.stats?.stops?.filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }?.forEach { markers += MapMarker(it.lat, it.lon, 2) }
+        loaded.stats?.let { loaded.cover?.parked(it.stops) }?.filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }?.forEach { markers += MapMarker(it.lat, it.lon, 2) }
         routes.lastOrNull()?.let { markers += MapMarker(it.lat.last(), it.lon.last(), 1) }
         // Started by motion: what wasn't recorded, said so. The dashed line is drawn only when neither end is
         // in a hidden place, so it never points at one.
@@ -199,6 +203,14 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
             else if (loaded != null) emit(DriveSky(true))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DriveSky())
 
+    /** What of the drive was not measured; from the positions and readings kept with it once the page has settled. */
+    val cover: StateFlow<Coverage?> = loaded.transformLatest { l ->
+        emit(l?.cover)
+        if (l == null || l.segments.isEmpty()) return@transformLatest
+        kotlinx.coroutines.delay(600)
+        runCatching { Coverage.of(l.segments, trips.raw(tripId)) }.getOrNull()?.let { emit(it) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** How the drive compares with the similar ones before it; looked up once the page has settled. */
     val usual: StateFlow<UsualState> = combine(
         state.map { it.stats != null }.distinctUntilChanged(), container.trips.trips.map { l -> l.map { listOf(it.trip.id, it.trip.startTime, it.trip.endTime, it.trip.distanceM, it.trip.passenger, it.trip.vehicleId) } }.distinctUntilChanged(),
@@ -207,9 +219,12 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         .transformLatest { saved ->
             if (saved == null) return@transformLatest
             kotlinx.coroutines.delay(600)
+            // A drive with a good part of it missing has no time of its own to compare.
+            val patchy = runCatching { withContext(Dispatchers.Default) { trips.segments(tripId).let { it.isNotEmpty() && Coverage.of(it, trips.raw(tripId)).patchy } } }.getOrDefault(false)
             val whole = runCatching { container.similar.of(tripId) }.getOrNull()
-            emit(UsualState(whole?.usual))
-            if (whole != null && saved.isNotEmpty()) emit(UsualState(whole.usual, runCatching { container.similar.segments(tripId, saved) }.getOrDefault(emptyList())))
+            val usual = whole?.usual.takeUnless { patchy }
+            emit(UsualState(usual))
+            if (whole != null && saved.isNotEmpty()) emit(UsualState(usual, runCatching { container.similar.segments(tripId, saved) }.getOrDefault(emptyList())))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UsualState())
 
     /**

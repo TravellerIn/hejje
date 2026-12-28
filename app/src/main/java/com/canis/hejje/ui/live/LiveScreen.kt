@@ -174,7 +174,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
             val area = reserve?.let { stringResource(R.string.live_reserve, it) } ?: place.area
             LiveHead(live, obd, place.road, area, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outlineVariant)
             // With the speed, so it shows also while the map fills the screen.
-            WarningLine(adapter, Modifier.padding(top = 8.dp, bottom = 16.dp))
+            WarningLine(adapter, live.unwritten, Modifier.padding(top = 8.dp, bottom = 16.dp))
         },
         more = R.string.live_more,
         backLeaves = true,
@@ -197,7 +197,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
         }
         val told = soFar?.takeIf { it.drive == live.startedAt }
         if (told == null) {
-            if (System.currentTimeMillis() - live.startedAt < 90_000) item(key = "soon") {
+            if (vm.time() - live.startedAt < 90_000) item(key = "soon") {
                 Text(
                     stringResource(R.string.live_soon), Modifier.padding(top = 28.dp), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -229,10 +229,10 @@ internal class LivePlaceNames {
 /** Ticks every second while shown. */
 @Composable
 internal fun rememberNow(): Long {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var now by remember { mutableLongStateOf(com.canis.hejje.recording.DriveClock.app.now()) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = System.currentTimeMillis()
+            now = com.canis.hejje.recording.DriveClock.app.now()
             delay(1_000)
         }
     }
@@ -458,7 +458,7 @@ private fun LiveMapView(
                 // The speed comes more often than the position.
                 LaunchedEffect(map) {
                     vm.live.collect { l ->
-                        val time = System.currentTimeMillis()
+                        val time = vm.time()
                         l?.let { LiveViewModel.liveSpeed(it, time) }?.let(map::setSpeed)
                         puck.fresh = l != null && time - l.lastFixAt <= LiveViewModel.FRESH_MS
                     }

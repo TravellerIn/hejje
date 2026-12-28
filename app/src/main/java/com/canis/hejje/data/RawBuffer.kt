@@ -120,15 +120,20 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
 
     /** After a restart: move fixes left in journal files into the database. */
     suspend fun recover() {
-        synchronized(this) { close(); pending.clear(); unsaved.clear(); session = null }
+        // A drive may have begun meanwhile: what it holds is its own, and written with its next batch.
+        val own = HashSet<String>()
         // Fixes already stored, by session: a file is skipped fix by fix, not by "older than the
         // newest stored", since a later batch may have been stored while an earlier one failed.
         val stored = HashMap<String, HashSet<Long>>()
         val suffixes = listOf(JOURNAL, FLUSHING, V2_JOURNAL, V2_FLUSHING, OLD_JOURNAL, OLD_FLUSHING)
-        val files = dir.listFiles { f -> suffixes.any { f.name.endsWith(it) } } ?: return
+        val files = synchronized(this) {
+            own += pending.keys + unsaved.keys + listOfNotNull(session)
+            dir.listFiles { f -> suffixes.any { f.name.endsWith(it) } } ?: return
+        }
         for (f in files.sortedBy { it.lastModified() }) {
             val flushing = f.name.endsWith(FLUSHING) || f.name.endsWith(V2_FLUSHING) || f.name.endsWith(OLD_FLUSHING)
             val name = if (flushing) f.name.substringBeforeLast('-') else f.name.removeSuffix(JOURNAL).removeSuffix(V2_JOURNAL).removeSuffix(OLD_JOURNAL)
+            if (name in own) continue
             val have = stored.getOrPut(name) { dao.times(name).toHashSet() }
             // Files from before 1.2.0 have no sensor values in each record; before 1.8.0 no fused values.
             val version = when {

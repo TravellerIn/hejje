@@ -102,7 +102,8 @@ class AppContainer(val app: Application) {
     private val finalizer = TripFinalizer(app, db.raw(), trips, settings, log, db.zones(), db.obd())
     val controller = RecordingController(
         app, settings, buffer, db.raw(), finalizer, scope,
-        locationPrompt = LocationPrompt(app, notifier, log), log = log,
+        clock = com.canis.hejje.recording.DriveClock.app::now, locationPrompt = LocationPrompt(app, notifier, log), log = log,
+        driveClock = com.canis.hejje.recording.DriveClock.app,
     )
     /** The OBD adapter; idle unless turned on in Settings. */
     val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)

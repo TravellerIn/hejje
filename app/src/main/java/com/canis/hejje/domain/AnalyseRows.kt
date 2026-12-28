@@ -45,13 +45,15 @@ object AnalyseRows {
             val at = if (r.size > 0) r.indexAt((from + min(length, p.stepMs.toLong()) / 2.0) / 1000.0).toFloat() else 0f
             val believed = o != null && (o.rpmMax[i].isNaN() || o.rpmMax[i] <= rpmLimit)
             val fuelMs = o?.fuelSeen(i)?.toLong() ?: 0L
+            // Without any RPM an older version stored a mean of 0.
+            val rpmMoving = if (o != null && believed && !o.rpmMax[i].isNaN()) o.rpmMoving[i] else Float.NaN
             ReadingRow(
                 part, i, s.start + from, length,
                 if (r.size > 0) r.latAt(at) else null, if (r.size > 0) r.lonAt(at) else null,
                 p.dist[i].toDouble(), p.moving[i].toLong(), p.vmax[i].toDouble(), p.alt[i].known(),
                 o?.covered?.get(i)?.toLong() ?: 0L, fuelMs,
                 o?.coolant?.get(i)?.known(), if (believed) o.rpm[i].known() else null, if (believed) o.rpmMax[i].known() else null,
-                if (believed) o.rpmMoving[i].known() else null, if (believed && !o.rpmMoving[i].isNaN()) o.movingMs[i].toLong() else 0L,
+                rpmMoving.known(), if (o != null && !rpmMoving.isNaN()) o.movingMs[i].toLong() else 0L,
                 o?.volts?.get(i)?.known(), if (o != null && fuelMs > 0) o.fuel[i].toDouble() else null, if (o != null && fuelMs > 0) o.idleFuel[i].toDouble() else null,
             )
         }

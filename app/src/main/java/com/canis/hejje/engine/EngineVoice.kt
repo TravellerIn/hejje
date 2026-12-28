@@ -18,6 +18,8 @@ class EnginePeriod(
     val idleMs: Long?,
     val coldStarts: Int,
     val warnings: Int,
+    /** The adapter was read for most of every drive. */
+    val whole: Boolean = true,
 ) {
     val total: Long get() = laneMs.sum()
 
@@ -33,6 +35,7 @@ class EnginePeriod(
             return EnginePeriod(
                 trips.size, lanes, trips.all { it.detailed }, trips.all { it.sawLabour }, trips.sumOf { it.lugCount },
                 if (idle.isEmpty()) null else idle.sum(), trips.count { it.coldStart != null }, trips.count { it.mil },
+                trips.all { it.whole },
             )
         }
     }
@@ -78,13 +81,13 @@ object EngineVoice {
             if (e.lugCount > 0) {
                 out += c.resources.getQuantityString(R.plurals.engine_lugged, e.lugCount, e.lugCount, f.duration(e.lugMs.coerceAtLeast(1_000)))
             } else if (moving >= 5 * 60_000L) {
-                out += c.getString(R.string.engine_never_lugged)
+                out += c.getString(if (e.whole) R.string.engine_never_lugged else R.string.engine_not_lugged_seen)
             }
         }
         e.coldStart?.let { cold ->
             val start = ObdFormat.temp(cold)
             out += when {
-                e.warmUpMs == null -> c.getString(R.string.engine_cold_never_warm, start)
+                e.warmUpMs == null -> c.getString(if (e.whole) R.string.engine_cold_never_warm else R.string.engine_cold_not_warm_seen, start)
                 e.coldRpmMax == null -> c.getString(R.string.engine_cold_start, start, f.duration(e.warmUpMs))
                 e.coldRpmMax <= GENTLE_COLD_RPM -> c.getString(R.string.engine_cold_gentle, start, f.duration(e.warmUpMs), rpm(up(e.coldRpmMax)))
                 else -> c.getString(R.string.engine_cold_hard, start, f.duration(e.warmUpMs), rpm(down(e.coldRpmMax)))
@@ -116,7 +119,7 @@ object EngineVoice {
         if (p.sawLabour) {
             val b = before?.takeIf { it.sawLabour }
             out += when {
-                p.lugCount == 0 -> c.getString(R.string.engine_period_never_lugged)
+                p.lugCount == 0 -> c.getString(if (p.whole) R.string.engine_period_never_lugged else R.string.engine_not_lugged_seen)
                 b == null -> c.resources.getQuantityString(R.plurals.engine_period_lugged, p.lugCount, p.lugCount)
                 p.lugCount < b.lugCount -> c.resources.getQuantityString(R.plurals.engine_period_lugged_down, p.lugCount, p.lugCount, b.lugCount)
                 p.lugCount > b.lugCount -> c.resources.getQuantityString(R.plurals.engine_period_lugged_up, p.lugCount, p.lugCount, b.lugCount)
