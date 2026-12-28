@@ -14,7 +14,10 @@ internal class Fixes {
     companion object {
         private const val OLD_MS = 10_000L
 
-        /** A position measured longer ago than this is where the phone was, not where it is. */
-        fun fresh(ageMs: Long) = ageMs <= OLD_MS
+        /**
+         * A position measured well before the recording began ([runningMs] ago) is where the phone was, not where it is. One
+         * measured since then is kept however late it comes: a phone that was held up hands over what it had.
+         */
+        fun fresh(ageMs: Long, runningMs: Long) = ageMs <= maxOf(OLD_MS, runningMs)
     }
 }

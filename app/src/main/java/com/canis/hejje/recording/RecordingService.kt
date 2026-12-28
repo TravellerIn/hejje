@@ -63,6 +63,8 @@ class RecordingService : Service() {
     private var shownFinishing: Boolean? = null
     private lateinit var motion: MotionSensors
     private var fixes = Fixes()
+    /** When positions were first asked for, by the clock that nobody can set. */
+    private var begunAt = 0L
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -241,6 +243,7 @@ class RecordingService : Service() {
         }
         updating = true
         fixes = Fixes()
+        begunAt = SystemClock.elapsedRealtime()
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hejje:recording")
                 .apply { setReferenceCounted(false); acquire(MAX_DRIVE_MS) }
@@ -299,7 +302,7 @@ class RecordingService : Service() {
     private fun toPoint(l: Location): RawPoint? {
         // The drive's own clock (corrected for the fix's age), so times line up with Bluetooth events.
         val ageMs = (SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
-        if (!Fixes.fresh(ageMs)) return null
+        if (!Fixes.fresh(ageMs, SystemClock.elapsedRealtime() - begunAt)) return null
         val altitude = fixes.height(
             if (Build.VERSION.SDK_INT >= 34 && l.hasMslAltitude()) l.mslAltitudeMeters.toFloat() else null,
             if (l.hasAltitude()) l.altitude.toFloat() else null,

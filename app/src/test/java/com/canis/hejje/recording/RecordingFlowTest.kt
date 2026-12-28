@@ -643,6 +643,7 @@ class RecordingFlowTest {
         assertTrue(ellipsoid.height(null, null).isNaN())
         assertEquals(834f, ellipsoid.height(null, 834f), 0f)
         assertEquals(835f, ellipsoid.height(921f, 835f), 0f)
-        assertTrue(Fixes.fresh(9_000)); assertFalse(Fixes.fresh(11_000))
+        assertTrue(Fixes.fresh(9_000, 0)); assertFalse("from before the drive", Fixes.fresh(11_000, 2_000))
+        assertTrue("late, but measured during the drive", Fixes.fresh(40_000, 60_000))
     }
 }
