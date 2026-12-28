@@ -402,6 +402,73 @@ class PhoneSyncTest {
         a.restart(); assertTrue(a.sync.store.device.isNotEmpty())
     }
 
+    @Test fun aBackupInParts_isNotCalledComplete_beforeItIs() = runBlocking {
+        val a = Device("one", limits = Limits(commits = 1, changes = 3, spare = 0))
+        for (i in 1..4) a.drive("t$i", i * 100L, raw = true)
+        a.gh.syncBoth()
+        assertTrue(a.sync.store.unsent > 0); assertEquals("not everything is there", 0, a.sync.state.value.verified)
+        repeat(60) { if (a.sync.store.unsent > 0) a.gh.syncBoth() }
+        a.gh.syncBoth()
+        assertEquals(0, a.sync.store.unsent); assertTrue(a.sync.state.value.verified > 0)
+    }
+
+    /** The page looks what waits, or the network drops: the person is still told whose edit stayed. */
+    @Test fun aClash_isTold_alsoWhenTheRunThatFoundItWasCutOff() = runBlocking {
+        val (a, b) = pair()
+        a.note("a", "older"); b.note("a", "newer"); b.gh.syncBoth()
+        a.gh.look()
+        a.gh.syncBoth()
+        assertEquals("found by a look", TripPart, a.gh.status.value.kept.singleOrNull()?.let { it.part.toString() to it.mine })
+        a.gh.seenKept(); a.gh.syncBoth(); assertTrue("told once", a.gh.status.value.kept.isEmpty())
+        settled(a, b)
+
+        a.note("b", "older"); b.note("b", "newer"); b.gh.syncBoth()
+        var n = 1
+        while (true) { hub.dropAfter = n++; val done = runCatching { a.gh.syncBoth() }.isSuccess; hub.dropAfter = -1; a.restart(); if (done) break }
+        assertEquals("found by a run cut off", TripPart, a.gh.status.value.kept.singleOrNull()?.let { it.part.toString() to it.mine })
+    }
+
+    /** Someone tidies up on GitHub and removes the folder of an old phone: what only it had sent goes there again. */
+    @Test fun anotherDevicesFolderRemoved_whatIsHereGoesThereAgain() = runBlocking {
+        val (a, b) = pair()
+        val before = b.all()
+        hub.change(hub.files().keys.filter { it.startsWith(a.folder) }.associateWith { null })
+        real += 8L * 24 * 3600 * 1000 // looked for once a week
+        b.gh.syncBoth(); b.gh.syncBoth()
+        val c = Device("three"); c.gh.syncBoth()
+        assertEquals(before, c.all()); assertEquals(0, c.gh.status.value.damaged)
+        settled(b, c)
+    }
+
+    /** The file it was in is gone, and the same drive was sent again in another one. */
+    @Test fun aDriveSentAgain_isFoundWhereItIsNow() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        a.drive("a", 900, raw = true); a.gh.syncBoth(); b.gh.look()
+        hub.change(hub.files().keys.filter { it.startsWith(a.folder + "/data") }.associateWith { null })
+        real += 8L * 24 * 3600 * 1000
+        runCatching { a.gh.syncBoth() }; a.gh.syncBoth()
+        b.gh.syncBoth(); b.gh.syncBoth()
+        assertTrue(b.has("a")); assertEquals(0, b.gh.status.value.damaged)
+        settled(a, b)
+    }
+
+    /** From a newer Hejje, or a mistake in one: that trip waits, the others come in. */
+    @Test fun aDriveThisVersionCannotRead_holdsNothingUp() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        a.drive("a", 900); a.gh.syncBoth(); a.drive("b", 600); a.gh.syncBoth()
+        val data = hub.files().keys.filter { it.startsWith(a.folder + "/data") }.min()
+        val good = hub.bytes(data)
+        val f = File.createTempFile("data", null).apply { writeBytes(good) }
+        val ids = buildList { Pack.blobs(f) { id, _ -> add(id) } }
+        Pack.Writer(f).use { w -> ids.forEach { w.line("$it\t{\"new\":1}") } }
+        hub.change(mapOf(data to f.readBytes())); f.delete()
+        b.gh.syncBoth()
+        assertTrue(b.has("b")); assertFalse(b.has("a")); assertTrue(b.gh.status.value.damaged > 0)
+        b.note("b", "goes on"); b.gh.syncBoth(); a.gh.syncBoth(); assertEquals("goes on", a.note("b"))
+        hub.change(mapOf(data to good)); b.gh.syncBoth()
+        assertTrue(b.has("a"))
+    }
+
     /** Three phones with wrong clocks, edits, deletions, and no network now and then, in any order. */
     @Test fun anyOrder_endsTheSameEverywhere() {
         val only = System.getProperty("hejje.seed")?.toInt()

@@ -96,17 +96,20 @@ class Engine(
         var commits = 0
         while (true) {
             pause()
-            pack()
+            pack(tree)
             if (!send) break
             if (store.staged().isEmpty()) { if (commits == 0) r.verified = true; break }
             if (commits++ == limits.commits) break
             tree = publish(tree.head, r)
         }
         if (send) deepCheck(tree)
+        // In parts: the rest is not there yet.
+        r.verified = r.verified && store.unsent == 0
         if (r.verified) store.set(Store.VERIFIED, now().toString())
         if (take) takeOver(tree, r)
         r.leftToTake = waitingTrips()
         r.left = store.unsent
+        r.clashes += store.tellClashes()
         incoming.listFiles()?.forEach { it.delete() }
         return r
     }
@@ -156,6 +159,10 @@ class Engine(
         val last = store.get(Store.CHECKED)?.toLongOrNull() ?: 0
         if (now() - last in 0 until limits.checkEveryMs) return
         if (check(tree).isNotEmpty()) { store.startOver(keepBlobs = false); throw SyncStop(SyncStop.Why.NOT_THERE) }
+        // Drives another device sent, which this one therefore did not: its folder may have been removed since.
+        val onTheWay = store.staged().flatMap { it.files }.map { it.path }.toSet()
+        val gone = store.paths().filter { it !in onTheWay && tree.file(it) == null }
+        if (gone.isNotEmpty()) store.lost(gone)
         store.set(Store.CHECKED, now().toString())
     }
 
@@ -197,7 +204,7 @@ class Engine(
             for (seq in start + 1..m.log) {
                 val file = paths[seq]?.let { files[it.first] }
                 val mine = file?.let(Pack::sha256)
-                val ok = file != null && (seq < m.log || mine == m.last) && runCatching { mergeLog(file, m, seq, sha, r) }.getOrElse { e -> if (e is SyncStop) throw e; false }
+                val ok = file != null && (seq < m.log || mine == m.last) && runCatching { mergeLog(tree, file, m, seq, sha) }.getOrElse { e -> if (e is SyncStop) throw e; if (e is Unreached) throw e.why; false }
                 if (!ok) { r.damaged++; return }
                 sha = mine!!
                 store.put(Peer(m.device, m.name, seq, sha, ""))
@@ -206,18 +213,26 @@ class Engine(
         store.put(Peer(m.device, m.name, m.log, m.last, git))
     }
 
+    /** The network failed, not the file. */
+    private class Unreached(val why: IOException) : Exception(why)
+
     /** One log file, all of it or nothing. */
-    private fun mergeLog(file: File, m: Manifest, seq: Int, prev: String, r: Report): Boolean = db.tx {
+    private fun mergeLog(tree: Tree, file: File, m: Manifest, seq: Int, prev: String): Boolean = db.tx {
         var last = ""
-        val clashes = ArrayList<Clash>()
+        val gone = HashMap<String, Boolean>()
         Pack.readLog(
             file,
             head = { if (it.format > Manifest.FORMAT) throw SyncStop(SyncStop.Why.NEWER); if (it.device != m.device || it.seq != seq || it.prev != prev) throw IOException("Not the log file that belongs here") },
-            data = { d -> d.ids.forEach { db.run("INSERT OR IGNORE INTO blobs(id, path) VALUES(?, ?)", it, d.path) } },
-            change = { c -> if (c.clock > last) last = c.clock; store.merge(c) { clashes += it } },
+            data = { d ->
+                for (id in d.ids) {
+                    // Sent again because the file it was in is gone: from now on it is here.
+                    val was = store.pathOf(id)
+                    if (was == null || was != d.path && gone.getOrPut(was) { try { tree.file(was) == null } catch (e: IOException) { throw Unreached(e) } }) db.run("INSERT OR REPLACE INTO blobs(id, path) VALUES(?, ?)", id, d.path)
+                }
+            },
+            change = { c -> if (c.clock > last) last = c.clock; store.merge(c, store::clashed) },
         )
         if (last.isNotEmpty()) store.heard(last)
-        r.clashes += clashes
         true
     }
 
@@ -273,7 +288,15 @@ class Engine(
             for ((_, ids) in batch) for (id in ids) {
                 pause()
                 if (needs.getValue(id).any { !store.holds(it) }) continue // its file is missing or damaged: later
-                when (replica.take(store, TRIP, id, store::held)) {
+                val taken = try {
+                    replica.take(store, TRIP, id, store::held)
+                } catch (e: IllegalArgumentException) {
+                    // This version cannot read it. It stays where it is and is fetched anew next time; the others go on.
+                    r.damaged++
+                    needs.getValue(id).forEach(store::drop)
+                    continue
+                }
+                when (taken) {
                     Taken.DONE -> { r.taken++; r.takenTrips++; drop(id) }
                     Taken.LATER -> drop(id)
                     Taken.ASIDE -> aside += id // held here: it comes in when the other one goes
@@ -293,7 +316,7 @@ class Engine(
     // ---- Sending ----
 
     /** Packs what waits into files. They and the note of them stay until GitHub has them. */
-    private suspend fun pack() {
+    private suspend fun pack(tree: Tree) {
         val had = store.staged()
         val seq = maxOf(store.sent.first, had.maxOfOrNull { it.seq } ?: 0) + 1
         if (had.size >= limits.commits) return
@@ -323,12 +346,19 @@ class Engine(
         val gone = ArrayList<Long>()
         val renew = LinkedHashSet<String>()
         val here = HashSet<String>()
+        val onTheWay = had.flatMap { it.files }.map { it.path }.toSet()
+        // What a log says was sent may have been removed since: looked for, not concluded.
+        fun there(path: String) = path in onTheWay || tree.file(path) != null
         for ((c, n) in changes) {
             if (data.size >= limits.files) break
             pause()
             var whole = true
-            for (blob in blobs(c)) if (blob !in here && store.pathOf(blob) == null) {
+            for (blob in blobs(c)) if (blob !in here) {
+                val path = store.pathOf(blob)
+                if (path != null && there(path)) continue
                 val json = store.held(blob) ?: replica.content(store, c.id, blob)
+                // Gone there and not here either: what is known of it is still told.
+                if (json == null && path != null) continue
                 // Edited or deleted again since: a newer change follows, or none is needed.
                 if (json == null) { whole = false; if (c.field == "drive") renew += c.id; break }
                 val at = w ?: Pack.Writer(File(out, "$seq-data-${data.size + 1}")).also { w = it }

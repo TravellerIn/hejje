@@ -30,7 +30,7 @@ fun UpgradeStopped(why: SafeDb.Problem) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                 Text(stringResource(R.string.upgrade_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(if (why == SafeDb.Problem.NO_SPACE) R.string.upgrade_no_space else R.string.upgrade_different), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(when (why) { SafeDb.Problem.NO_SPACE -> R.string.upgrade_no_space; SafeDb.Problem.NO_COPY -> R.string.upgrade_no_copy; SafeDb.Problem.DIFFERENT -> R.string.upgrade_different }), style = MaterialTheme.typography.bodyLarge)
                 Button({ SafeDb.again(context); restart(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.upgrade_again)) }
             }
         }

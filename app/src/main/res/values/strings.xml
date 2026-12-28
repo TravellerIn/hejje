@@ -438,6 +438,7 @@
     <string name="github_restore_failed">The backup could not be restored whole, so nothing here was changed.</string>
     <string name="upgrade_title">Your trips are safe</string>
     <string name="upgrade_no_space">This version of Hejje first makes a copy of your trips, and there is too little space for it. Free some space, then try again. Nothing was changed.</string>
+    <string name="upgrade_no_copy">This version of Hejje first makes a copy of your trips and checks it, and that did not work. Nothing was changed. Try again, or install the version you had before.</string>
     <string name="upgrade_different">After the update not everything was there, so Hejje put your trips back as they were and stopped. Try again, or install the version you had before.</string>
     <string name="upgrade_again">Try again</string>
     <string name="github_help_newer">Another device uses a newer Hejje. Nothing was changed.</string>

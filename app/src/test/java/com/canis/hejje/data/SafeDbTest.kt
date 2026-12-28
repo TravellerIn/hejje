@@ -175,4 +175,68 @@ class SafeDbTest {
         assertTrue("restored" in trips(file))
         assertNotNull(restored)
     }
+
+    /** Killed between the last step of an upgrade and folding the log into the file: the file itself still says it is the old version. */
+    @Test fun killedBeforeItCompared_withTheUpgradeOnlyInTheLog_theNextStartCompares() {
+        for (lost in listOf(true, false)) {
+            old(11)
+            val before = trips(file)
+            val copy = File(file.path + SafeDb.COPY)
+            file.copyTo(copy, overwrite = true)
+            File(file.path + SafeDb.COUNTED).writeText(com.canis.hejje.domain.HejjeJson.encodeToString(SafeDb.Count.serializer(), read(file) { SafeDb.count(it) }))
+            // The same file as a whole upgrade leaves it, put in by way of the log.
+            val steps = HejjeDb.create(app, name = "safe-steps.db").run {
+                fun ask(sql: String) = openHelper.writableDatabase.query(sql).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
+                (ask("SELECT sql FROM sqlite_master WHERE tbl_name = 'saved_views' AND type <> 'trigger' ORDER BY type DESC") +
+                    ask("SELECT identity_hash FROM room_master_table").map { "UPDATE room_master_table SET identity_hash = '$it'" }).also { close() }
+            }
+            val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
+            db.beginTransactionNonExclusive()
+            steps.forEach(db::execSQL); if (lost) db.execSQL("DELETE FROM trips WHERE id = 3"); db.version = 12
+            db.setTransactionSuccessful(); db.endTransaction()
+            val dead = file.parentFile!!.listFiles()!!.filter { it.name.startsWith("safe.db") }.associate { it.name to it.readBytes() }
+            db.close()
+            dead.forEach { (n, b) -> File(file.parentFile, n).writeBytes(b) }
+            assertEquals("only in the log", 11, SafeDb.version(file)); assertTrue(File(file.path + "-wal").length() > 0)
+
+            val next = open()
+            val stop = runCatching { next.openHelper.writableDatabase }.exceptionOrNull()
+            runCatching { next.close() }
+            assertEquals(if (lost) SafeDb.Problem.DIFFERENT else null, (stop as? UpgradeStop)?.why)
+            assertEquals(before, trips(file)); assertEquals(if (lost) 11 else 12, SafeDb.version(file))
+            assertEquals("the copy is still the one from before", 11, SafeDb.version(copy)); assertEquals(before, trips(copy))
+        }
+    }
+
+    /** It must not close again and again without a word. */
+    @Test fun aDatabaseThatCannotBeCopied_isSaidOnTheFirstScreen() {
+        old(11)
+        val bytes = file.readBytes().also { b -> for (i in b.size / 2 until b.size) b[i] = 0x55 }
+        file.writeBytes(bytes)
+        val db = open()
+        assertEquals(SafeDb.Problem.NO_COPY, (runCatching { db.openHelper.writableDatabase }.exceptionOrNull() as? UpgradeStop)?.why)
+        runCatching { db.close() }
+        assertTrue("untouched", bytes.contentEquals(file.readBytes()))
+        assertEquals(SafeDb.Problem.NO_COPY, SafeDb.problem(app, name))
+        SafeDb.again(app, name); assertNull(SafeDb.problem(app, name))
+    }
+
+    @Test fun aRestore_cutOffAfterItTookItsPlace_isStillCheckedAndTold() {
+        old(11); open().run { openHelper.writableDatabase; close() }
+        val before = trips(file)
+        val restored = File(file.path + SafeDb.RESTORED)
+        val swapped = File(file.path + SafeDb.SWAPPED)
+        fun cut(broken: Boolean) {
+            SafeDb.ready(file, fingerprint(file))
+            file.copyTo(restored, overwrite = true)
+            if (broken) restored.writeBytes(ByteArray(5000) { 7 }) else SQLiteDatabase.openDatabase(restored.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE trips SET note = 'restored'") }
+            File(file.path + SafeDb.REPLACED).delete(); file.renameTo(File(file.path + SafeDb.REPLACED)); restored.renameTo(file)
+        }
+        cut(broken = true)
+        open().run { runCatching { openHelper.writableDatabase }; close() }
+        assertEquals("the one from before is back", before, trips(file)); assertFalse(swapped.exists())
+        cut(broken = false)
+        open().run { openHelper.writableDatabase; close() }
+        assertTrue("restored" in trips(file)); assertTrue("sync is told", swapped.exists())
+    }
 }

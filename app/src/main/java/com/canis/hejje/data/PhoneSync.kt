@@ -107,7 +107,7 @@ class PhoneSync(
         if (!goOn()) throw SyncStop(SyncStop.Why.PAUSED)
         val file = live ?: throw NotWhole()
         val copy = File(file.path + SafeDb.RESTORED)
-        fun clear() { listOf("", "-wal", "-shm", "-journal", ".ready").forEach { File(copy.path + it).delete() }; restored.deleteRecursively() }
+        fun clear() { listOf(".ready", "", "-wal", "-shm", "-journal").forEach { File(copy.path + it).delete() }; restored.deleteRecursively() }
         if (space(file.parentFile!!) < 3 * file.length() + limits.spare) throw SyncStop(SyncStop.Why.NO_SPACE)
         clear()
         bind(repo)
@@ -129,6 +129,7 @@ class PhoneSync(
             var left = Int.MAX_VALUE
             while (true) {
                 val r = Engine(to, target, remote, restored, name, BuildConfig.VERSION_NAME, limits, now, goOn, old(remote, { emptyMap() }, to), space).run(send = false, take = true)
+                r.clashes.forEach(to::clashed) // told by the first sync after it
                 if (r.damaged > 0) throw NotWhole()
                 if (r.leftToTake == 0) break
                 if (r.leftToTake >= left) throw NotWhole()

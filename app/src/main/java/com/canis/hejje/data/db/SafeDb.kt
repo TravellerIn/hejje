@@ -48,7 +48,7 @@ object SafeDb {
     fun problem(context: Context, name: String = HejjeDb.NAME, space: (File) -> Long = { it.usableSpace }): Problem? {
         val file = context.getDatabasePath(name)
         if (version(file) !in 1 until HejjeDb.VERSION) return null
-        if (with(file, FAILED).exists()) return Problem.DIFFERENT
+        with(file, FAILED).let { f -> if (f.exists()) return if (runCatching { f.readText() }.getOrNull() == Problem.NO_COPY.name) Problem.NO_COPY else Problem.DIFFERENT }
         return if (space(file.parentFile!!) < needed(file)) Problem.NO_SPACE else null
     }
 
@@ -118,6 +118,8 @@ object SafeDb {
             return count
         } catch (e: Exception) {
             remove(copy)
+            // Said on the first screen from now on, instead of stopping again at every start.
+            runCatching { with(file, FAILED).writeText(Problem.NO_COPY.name) }
             throw UpgradeStop(Problem.NO_COPY)
         }
     }
@@ -126,6 +128,8 @@ object SafeDb {
     private fun notCompared(file: File, target: Int): Count? {
         val counted = with(file, COUNTED)
         if (!counted.exists()) return null
+        // Cut off before the log was folded into the file: that still says the old version. Opened and closed, it says what it is.
+        if (version(file) in 1 until target && with(file, "-wal").length() > 0 && with(file, COPY).exists()) runCatching { open(file).close() }
         if (version(file) == target && with(file, COPY).exists()) runCatching { HejjeJson.decodeFromString(Count.serializer(), counted.readText()) }.getOrNull()?.let { return it }
         counted.delete()
         return null
@@ -152,6 +156,8 @@ object SafeDb {
         }
         val was = runCatching { HejjeJson.decodeFromString(Fingerprint.serializer(), ready.readText()) }.getOrNull()
         val same = !file.exists() && old.exists() || file.exists() && was != null && runCatching { open(file).use { fingerprint(it) } }.getOrNull() == was
+        // Cut off after it took its place, before it was looked at.
+        if (!new.exists() && !same && old.exists()) { settle(file, old); ready.delete(); return }
         // Something was recorded or edited since the copy was made: what is here stays.
         if (!new.exists() || !same) { ready.delete(); remove(new); return }
         if (file.exists()) {
@@ -160,9 +166,15 @@ object SafeDb {
             old.setLastModified(System.currentTimeMillis()) // when it was put aside, for [tidy]
             EXTRA.forEach { with(file, it).delete() } // empty: opened and closed just now
         }
-        val fine = new.renameTo(file) && runCatching { open(file).use { it.sound() && it.version == HejjeDb.VERSION } }.getOrDefault(false)
-        if (!fine) { remove(file); old.renameTo(file) } else with(file, SWAPPED).writeText("")
+        new.renameTo(file)
+        settle(file, old)
         ready.delete()
+    }
+
+    /** The restored one is in its place: is it whole? */
+    private fun settle(file: File, old: File) {
+        val fine = file.exists() && runCatching { open(file).use { it.sound() && it.version == HejjeDb.VERSION } }.getOrDefault(false)
+        if (!fine) { remove(file); old.renameTo(file) } else with(file, SWAPPED).writeText("")
     }
 
     /** Whether anything a person would miss was written between two looks. The diagnostics log is not. */
@@ -217,7 +229,8 @@ object SafeDb {
         @Synchronized private fun check() {
             if (checked) return
             swap(file)
-            val before = before(file, target) ?: notCompared(file, target)
+            // First the one that was cut off: a new copy would take the place of the one from before.
+            val before = notCompared(file, target) ?: before(file, target)
             if (before != null) {
                 // All steps in one transaction of Android's helper: cut off, the file is as it was.
                 val now = version(file) == target

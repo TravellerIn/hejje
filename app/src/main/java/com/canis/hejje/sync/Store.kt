@@ -46,6 +46,8 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
             db.run("CREATE TABLE IF NOT EXISTS marks(kind TEXT NOT NULL, id TEXT NOT NULL, mark TEXT NOT NULL, PRIMARY KEY(kind, id)) WITHOUT ROWID")
             // The same drive, recorded by two devices: [id] is not in the app's data, [other] is.
             db.run("CREATE TABLE IF NOT EXISTS aside(id TEXT PRIMARY KEY NOT NULL, other TEXT NOT NULL, clock TEXT NOT NULL)")
+            // Found, and the person not told yet.
+            db.run("CREATE TABLE IF NOT EXISTS clashes(kind TEXT NOT NULL, id TEXT NOT NULL, field TEXT NOT NULL, mine INTEGER NOT NULL)")
             if (get(DEVICE) == null) set(DEVICE, newDevice())
         }
     }
@@ -138,6 +140,12 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         return wins
     }
 
+    /** Kept until a run is over that can tell of it: the one that found it may be cut off, or only have looked. */
+    fun clashed(c: Clash) = db.run("INSERT INTO clashes(kind, id, field, mine) VALUES(?, ?, ?, ?)", c.kind, c.id, c.field, if (c.mine) 1 else 0)
+    fun tellClashes(): List<Clash> = db.tx {
+        db.list("SELECT kind, id, field, mine FROM clashes ORDER BY rowid") { Clash(it.text(0)!!, it.text(1)!!, it.text(2)!!, it.long(3) != 0L) }.also { db.run("DELETE FROM clashes") }
+    }
+
     /** A clock from elsewhere: this device's never falls behind it. */
     fun heard(clock: String) {
         val last = get(LAST)
@@ -154,6 +162,16 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
     // ---- Drives and raw pieces ----
 
     fun pathOf(blob: String): String? = db.one("SELECT path FROM blobs WHERE id = ?", blob) { it.text(0) }
+    /** Files with drives that something known here points to. */
+    fun paths(): List<String> = db.list("SELECT DISTINCT path FROM blobs") { it.text(0)!! }
+    /** These files are gone from the repository. What was in them and is still here goes there again. */
+    fun lost(paths: Collection<String>) = db.tx {
+        val ids = HashSet<String>()
+        for (p in paths) ids += db.list("SELECT id FROM blobs WHERE path = ?", p) { it.text(0)!! }
+        db.list("SELECT kind, id, field, value, clock, prev FROM fields WHERE kind = 'trip' AND field IN ('drive', 'fit', 'raw')") { Change(it.text(0)!!, it.text(1)!!, it.text(2)!!, it.text(3)!!, it.text(4)!!, it.text(5)) }
+            .filter { c -> Engine.blobs(c).any { it in ids } }
+            .forEach { db.run("INSERT OR IGNORE INTO ops(kind, id, field, value, clock, prev) VALUES(?, ?, ?, ?, ?, ?)", it.kind, it.id, it.field, it.value, it.clock, it.prev) }
+    }
     fun hold(id: String, json: String) = db.run("INSERT OR IGNORE INTO held(id, data) VALUES(?, ?)", id, Pack.zip(json))
     fun held(id: String): String? = db.one("SELECT data FROM held WHERE id = ?", id) { Pack.unzip(it.bytes(0)!!) }
     fun holds(id: String): Boolean = db.count("SELECT count(*) FROM held WHERE id = ?", id) > 0

@@ -80,9 +80,18 @@ time is far ahead wins such ties until others have synced with it. That cannot b
 Each change says which clock it replaces. If that is not the one it beats, both edited it: the person is told, and
 both stay in the logs. Tags are one field each, so tags added on two phones both stay.
 
+That is noted in `sync.db` until a run is over that can say it, so a run cut off, or one that only looked, loses none.
+
 **Deletion** is the field `deleted`. No edit to another field undoes it, however late it arrives; only a new `deleted = 0`
 does, which is written by Undo or by answering Keep. The person is still asked before something deleted elsewhere
 goes here, and before many deletions leave this phone (rules in `CLAUDE.md`).
+
+### Files that are gone
+
+A log may speak of a data file that someone has since removed from the repository, with an old phone's folder say. Before a drive
+is left out because it was sent already, its file is looked for; once a week every known file is. What is gone and still here
+is sent again, and the others then look for it in the new place. A drive this version cannot read is counted as damaged and
+left where it is; the others go on. "Verified" is said only when nothing waits any more, not after a part of a big backup.
 
 ### Device identity
 
@@ -148,7 +157,7 @@ Version 12 is what the app has now, so this runs only on phones coming from an o
 opens an older file: is there room for three more copies; copy the file and its write-ahead log; open the copy, check it, count rows and
 key sums of every table, and write those down. Room then upgrades in one transaction. Rows and sums are compared, by the next start if this one
 is cut off before; on any difference the copy goes back, the upgraded one is kept beside it, and
-the next start shows a page that says so and starts nothing else. The copy stays until a later start and a verified backup.
+the next start shows a page that says so and starts nothing else. The same page shows when no copy could be made or read. The copy stays until a later start and a verified backup.
 
 ## The desktop
 
