@@ -17,6 +17,7 @@ import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.SavedWild
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -97,7 +98,8 @@ class ExtrasStore(private val db: HejjeDb) {
             val now = HashMap<Long, Any?>()
             val byTrip = HashMap<Long, HashMap<String, Pair<ExtraMarkLight, Any?>>>()
             for (m in dao.light(LISTED)) {
-                val v = if (m.id in read) read[m.id] else runCatching { dao.row(m.id)?.let(::saved)?.let(ExtraForm::parts) }.getOrNull()
+                // Stopped while reading is not unreadable: that would be remembered, and the trip left out from then on.
+                val v = if (m.id in read) read[m.id] else runCatching { dao.row(m.id)?.let(::saved)?.let(ExtraForm::parts) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 now[m.id] = v
                 byTrip.getOrPut(m.tripId) { HashMap() }[m.kind] = ExtraMarkLight(m.fromTime, m.toTime) to v
             }

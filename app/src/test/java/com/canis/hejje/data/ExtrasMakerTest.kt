@@ -9,10 +9,15 @@ import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Wildlife
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.TileKey
 import com.canis.hejje.replay.Weather
 import com.canis.hejje.domain.Replay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.Interceptor
@@ -83,6 +88,20 @@ class ExtrasMakerTest {
             return Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(b.toResponseBody()).build()
         }
         val http = OkHttpClient.Builder().addInterceptor(this).build()
+    }
+
+    /** Another time chosen in Insights stops the adding up; what was being read then is not taken for unreadable. */
+    @Test fun addingUpThatWasStopped_leavesNothingOut() = runBlocking {
+        val c = app.container
+        val trips = List(12) { drive() }.associateWith { id -> c.trips.trip(id)!!.let { it.startTime to it.endTime } }
+        for ((id, t) in trips) check(c.extras.put(id, t.first, t.second, Saved(Extras.ROAD, Extras.DONE, "test", T0, Extras.VERSION, t.first, t.second, 0, ExtraForm.spansJson(listOf(Extras.Span(t.first, t.second, Extras.CITY, 1_000.0))))))
+        repeat(150) { n ->
+            val store = ExtrasStore(c.db)
+            val stopped = launch(Dispatchers.Default) { store.sums(trips) }
+            delay(1); val until = System.nanoTime() + n * 50_000L; while (System.nanoTime() < until) Thread.onSpinWait()
+            stopped.cancelAndJoin()
+            assertEquals("stopped after $n", 12, store.sums(trips).known)
+        }
     }
 
     @Test fun squaresWithAPrivatePlace_areNeverAskedFor() = runBlocking {

@@ -203,13 +203,17 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
     val centre = remember { MapCentre() }
     var spot by remember { mutableStateOf<DrivenRoads.Spot?>(null) }
     var shown by remember { mutableStateOf<Set<Long>?>(null) }
-    LaunchedEffect(all.trips, all.loading, ids) {
-        if (all.loading) return@LaunchedEffect
-        driven = vm.roads(all.trips, ids)
+    // The trips that [ids] were picked from: read inside the effect, `all` may already be newer than they are.
+    val now = all
+    LaunchedEffect(now.trips, now.loading, ids) {
+        if (now.loading) return@LaunchedEffect
+        driven = vm.roads(now.trips, ids)
         // Other drives: the map goes to them, unlike when one of these was only renamed.
         if (shown != ids) { spot = null; if (shown != null) centre.recentre() }
         shown = ids
     }
+    // The figures are told only with the drives they belong to; on the map the roads before stay until these are drawn.
+    val told = driven.takeIf { shown == ids }
     val lines = remember(driven) { driven?.roads?.roads.orEmpty().map { MapRoute(it.lat, it.lon, FloatArray(it.lat.size)) } }
     val levels = remember(driven) { driven?.roads?.roads.orEmpty().map { it.level } }
     val sheet = rememberPullSheet()
@@ -230,11 +234,11 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
                 modifier = Modifier.fillMaxSize(), description = stringResource(R.string.roads_map_description), size = frame,
                 highlight = spot?.let { it.lat to it.lon }, capped = true,
             )
-            if (driven == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (told == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },
         more = R.string.roads_more,
         head = {
-            val d = driven
+            val d = told
             Column(Modifier.padding(bottom = 16.dp)) {
                 Headline(
                     if (d == null) stringResource(R.string.roads_title) else stringResource(R.string.roads_of, f.distance(d.roads.meters)),
@@ -266,7 +270,7 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
                 TripCard(t, f, Modifier.padding(top = 8.dp)) { onTrip(t.trip.id) }
             }
         }
-        val d = driven
+        val d = told
         if (d != null) item(key = "often") {
             SectionTitle(stringResource(R.string.roads_often))
             if (d.roads.meters <= 0) Text(stringResource(R.string.roads_none), style = MaterialTheme.typography.bodyMedium, color = muted)
