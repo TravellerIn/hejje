@@ -1179,9 +1179,9 @@ class GithubBackup(
         _status.value = readStatus()
     }
 
-    /** A first backup is large: it waits for Wi-Fi also when small ones need not. */
+    /** Wi-Fi only when the person chose so, for a first backup too. */
     private fun network(c: Config) = Constraints.Builder()
-        .setRequiredNetworkType(if (c.wifiOnly || sync != null && !prefs.getBoolean(APART, false)) NetworkType.UNMETERED else NetworkType.CONNECTED)
+        .setRequiredNetworkType(if (c.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
         .setRequiresBatteryNotLow(true).build()
 
     /**

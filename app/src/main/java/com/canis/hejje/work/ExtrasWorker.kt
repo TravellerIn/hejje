@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Works out or fetches what is kept with each trip (see [Extras]), the newest trip first. What was done stays done:
- * it may be cut off anywhere and goes on with the next one. Older trips only on Wi-Fi, and never during a drive.
+ * it may be cut off anywhere and goes on with the next one. On any network, and never during a drive.
  */
 class ExtrasWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -41,7 +41,7 @@ class ExtrasWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         return if (out.all) Result.success() else Result.retry()
     }
 
-    /** [HERE]: what needs no internet. [NEW]: the last days' trips, on any network. [OLD]: all of them, on Wi-Fi. [ONE]: a trip that is being looked at. */
+    /** [HERE]: what needs no internet. [NEW]: the last days' trips. [OLD]: all of them. [ONE]: a trip that is being looked at. */
     enum class Which { HERE, NEW, OLD, ONE }
     /** [all]: nothing is left to try again. */
     class Outcome(val saved: Int, val all: Boolean)
@@ -50,7 +50,7 @@ class ExtrasWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val WHICH = "which"
         private const val TRIP = "trip"
         private const val DAY_MS = 24L * 3600 * 1000
-        /** Trips younger than this do not wait for Wi-Fi. */
+        /** Trips younger than this do not wait for the older ones. */
         const val NEW_MS = 2 * DAY_MS
         /** So many failures in a row, and the service or the network is taken to be down. */
         private const val DOWN = 4
@@ -119,7 +119,7 @@ class ExtrasWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         fun enqueue(context: Context) {
             ask(context, "extras-here", Which.HERE, NetworkType.NOT_REQUIRED)
             ask(context, "extras-new", Which.NEW, NetworkType.CONNECTED)
-            ask(context, "extras-old", Which.OLD, NetworkType.UNMETERED, delaySec = 30)
+            ask(context, "extras-old", Which.OLD, NetworkType.CONNECTED, delaySec = 30)
         }
 
         /** The trip that is being looked at does not wait for its turn. */

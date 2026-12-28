@@ -51,7 +51,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 
 ## What is looked up about a trip
 - Five kinds (`Extras.KINDS`): roads, landscapes, wildlife, weather, land colours. One row each in `trip_extras`, apart from the recording, with source and date. Pages read only from there.
-- Looked up once (`ExtrasMaker`), after the drive (`ExtrasWorker`): never during one, newest first, older trips on Wi-Fi. Backed up and synced.
+- Looked up once (`ExtrasMaker`), after the drive (`ExtrasWorker`): never during one, newest first, on Wi-Fi and mobile data. Backed up and synced.
 - Waiting, found and nothing found are three things. No answer (an `IOException`) is never "nothing found". What is not known is not shown.
 - A saved result goes only when a new one is there in full, also after a trim, split or join.
 - Raise `Extras.VERSION` only when results of before are wrong: every trip is then looked up again.

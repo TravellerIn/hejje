@@ -1573,7 +1573,7 @@
     <string name="extras_title">Trip details</string>
     <string name="extras_done">%1$d of %2$d trips done</string>
     <string name="extras_all">All %1$d trips done</string>
-    <string name="extras_note">Roads, landscapes, wildlife, weather and land colours, kept with each trip for good. Newest first, by itself: older trips on Wi-Fi, never during a drive.</string>
+    <string name="extras_note">Roads, landscapes, wildlife, weather and land colours, kept with each trip for good. Newest first, by itself, never during a drive. Uses mobile data too.</string>
     <plurals name="extras_unreadable">
         <item quantity="one">%d trip cannot be read, so nothing can be looked up for it.</item>
         <item quantity="other">%d trips cannot be read, so nothing can be looked up for them.</item>

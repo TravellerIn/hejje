@@ -98,7 +98,7 @@ The app uses the internet for these things only:
    GitHub whether the repository is private, and sends nothing when it is not.
 
 Items 4 to 6, the names of wild parts (item 2), and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
-for trips recorded before version 1.52.0 (those on Wi-Fi only), never during a drive. What was found stays with the trip on your
+for trips recorded before version 1.52.0 (on Wi-Fi or mobile data), never during a drive. What was found stays with the trip on your
 phone and goes into your backups. The landscapes come with the app: nothing is asked for them.
 
 The **desktop app** talks to that repository and, for its maps, to the services under 1, 4, 5 and 6 above, in the same way

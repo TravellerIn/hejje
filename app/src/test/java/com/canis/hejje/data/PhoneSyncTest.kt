@@ -601,6 +601,20 @@ class PhoneSyncTest {
         assertTrue(listOf(a, b).all { d -> d.trips.segments(d.id("a")).all { it.data.roads != null } })
     }
 
+    /** Mobile data is enough for older trips' details, and for a first backup too, unless the person chose Wi-Fi only. */
+    @Test fun mobileDataIsEnough_unlessWifiOnlyWasChosen() = runBlocking {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val wm = androidx.work.WorkManager.getInstance(app)
+        fun asks(name: String) = wm.getWorkInfosForUniqueWork(name).get().single { !it.state.isFinished }.constraints.requiredNetworkType
+        com.canis.hejje.work.ExtrasWorker.enqueue(app)
+        for (n in listOf("extras-new", "extras-old")) assertEquals(n, androidx.work.NetworkType.CONNECTED, asks(n))
+        val a = Device("a")
+        a.gh.save("me/backup", wifiOnly = false, token = null); a.gh.scheduleNext()
+        assertEquals("first backup", androidx.work.NetworkType.CONNECTED, asks(GithubBackup.NEXT))
+        a.gh.save("me/backup", wifiOnly = true, token = null); wm.cancelUniqueWork(GithubBackup.NEXT).result.get(); a.gh.scheduleNext()
+        assertEquals("only on Wi-Fi", androidx.work.NetworkType.UNMETERED, asks(GithubBackup.NEXT))
+    }
+
     /** Both cut the drive the same way, one put it on the roads, and the other also changed its vehicle: the line is not forgotten. */
     @Test fun aRoadLine_isToldAgain_alsoWhenTheVehicleChanged() = runBlocking {
         val (a, b) = pair()
