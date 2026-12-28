@@ -180,6 +180,11 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
 
     // ---- Other devices, and what is on its way ----
 
+    /** Trips whose drive is known and yet not in this repository: it could not be read when it was to be sent. */
+    var missing: List<String>
+        get() = get(MISSING)?.split('\n').orEmpty()
+        set(ids) = set(MISSING, ids.joinToString("\n").ifEmpty { null })
+
     fun peers(): List<Peer> = db.list("SELECT device, name, seq, sha, manifest FROM peers") { Peer(it.text(0)!!, it.text(1)!!, it.long(2).toInt(), it.text(3)!!, it.text(4)!!) }
     fun peer(device: String): Peer? = peers().firstOrNull { it.device == device }
     fun put(p: Peer) = db.run("INSERT OR REPLACE INTO peers(device, name, seq, sha, manifest) VALUES(?, ?, ?, ?, ?)", p.device, p.name, p.seq, p.sha, p.manifest)
@@ -202,7 +207,7 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         }
         db.run("DELETE FROM outbox"); db.run("DELETE FROM files"); db.run("DELETE FROM ops")
         db.run("INSERT INTO ops(kind, id, field, value, clock, prev) SELECT kind, id, field, value, clock, prev FROM fields")
-        set(STAGED, null); set(SENT, null); set(CHECKED, null); set(VERIFIED, null)
+        set(STAGED, null); set(SENT, null); set(CHECKED, null); set(VERIFIED, null); missing = emptyList()
         set(DEVICE, newDevice())
     }
 
@@ -224,6 +229,7 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         const val CHECKED = "checked"
         /** When a backup was last confirmed. */
         const val VERIFIED = "verified"
+        private const val MISSING = "missing"
 
         fun newDevice(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     }

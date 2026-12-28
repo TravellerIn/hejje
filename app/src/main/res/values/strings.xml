@@ -125,6 +125,7 @@
     <string name="problem_background_start">Android did not allow recording to start in the background. Check location (“Allow all the time”) and battery settings.</string>
     <string name="problem_no_location_permission">Location permission is missing, so the drive could not be recorded.</string>
     <string name="problem_no_gps">No GPS position arrived during the last drive, so there was nothing to save.</string>
+    <string name="problem_settings">The file with your settings was damaged, so the settings and vehicles began anew. Your trips are not affected. Choose your vehicles and your backup again.</string>
     <string name="problem_save_failed">The last drive could not be saved (%1$s).</string>
 
     <!-- Trips -->
@@ -426,6 +427,8 @@
     <string name="github_help_space">Free some space and sync again. Nothing was changed.</string>
     <string name="github_fail_paused">a drive is being recorded</string>
     <string name="github_help_paused">Goes on by itself after the drive.</string>
+    <string name="github_fail_broken">something on this phone could not be read or written</string>
+    <string name="github_help_broken">Tries again by itself. Look at Settings › Backup › Database health.</string>
     <string name="github_verified">Last checked on GitHub %1$s</string>
     <plurals name="github_twins">
         <item quantity="one">%1$d drive was also recorded by another device. Both are in the backup; here only one is shown and counted.</item>
@@ -435,6 +438,8 @@
         <item quantity="one">%1$d trip was restored and checked. It appears once Hejje is opened anew.</item>
         <item quantity="other">%1$d trips were restored and checked. They appear once Hejje is opened anew.</item>
     </plurals>
+    <string name="github_restore_ready_other">Places, saved segments, sightings or queries were restored and checked. They appear once Hejje is opened anew.</string>
+    <string name="github_restore_dropped">The last restore was not used: something changed on this phone before Hejje was opened anew. Restore again.</string>
     <string name="github_restore_nothing">Every trip in the backup is already here.</string>
     <string name="github_restore_open">Open anew</string>
     <string name="github_restore_failed">The backup could not be restored whole, so nothing here was changed.</string>
@@ -443,6 +448,7 @@
     <string name="upgrade_no_copy">This version of Hejje first makes a copy of your trips and checks it, and that did not work. Nothing was changed. Try again, or install the version you had before.</string>
     <string name="upgrade_different">After the update not everything was there, so Hejje put your trips back as they were and stopped. Try again, or install the version you had before.</string>
     <string name="upgrade_damaged">The file with your trips is damaged and cannot be opened. Hejje has kept it as it is. Don’t uninstall Hejje: the file would be deleted with it. Your backups are not affected.</string>
+    <string name="upgrade_newer">They were last opened by a newer Hejje, and this version cannot read them. Install the newest version. Nothing was changed.</string>
     <string name="upgrade_damaged_title">Your trips cannot be opened</string>
     <string name="upgrade_again">Try again</string>
     <string name="github_help_newer">Another device uses a newer Hejje. Nothing was changed.</string>
@@ -628,8 +634,15 @@
     <string name="settings_backup">Backup</string>
     <string name="settings_export">Export everything</string>
     <string name="settings_export_summary">One file with all trips and settings</string>
+    <plurals name="backup_unread">
+        <item quantity="one">%1$d trip cannot be read and is not in the backup. Older backups stay.</item>
+        <item quantity="other">%1$d trips cannot be read and are not in the backup. Older backups stay.</item>
+    </plurals>
+    <string name="backup_stayed">Older backups with more trips were kept. Import one to bring its trips here.</string>
     <string name="settings_import">Import</string>
     <string name="settings_import_summary">A Hejje backup or a GPX file; duplicates are skipped</string>
+    <string name="gpx_on_roads">The line follows the roads of the map. It is worked out from the positions GPS recorded, and is not exactly those.</string>
+    <string name="gpx_recorded">The line is as GPS recorded it.</string>
     <string name="settings_exported">Backup saved</string>
     <string name="settings_file_failed">The file could not be read or written.</string>
     <string name="settings_import_result">Added: %1$d \u00b7 Duplicates skipped: %2$d \u00b7 Failed: %3$d</string>
@@ -813,6 +826,9 @@
     <string name="channel_replay">Replay videos</string>
     <string name="channel_backup">Backup problems</string>
     <string name="notif_folder_title">Folder backup failed</string>
+    <string name="notif_folder_unread">Folder backup is not complete</string>
+    <string name="notif_backup_week_title">Nothing backed up to GitHub for a week</string>
+    <string name="notif_backup_week">The last reason: %1$s. %2$s</string>
     <string name="notif_folder_text">Hejje couldn\'t write to your backup folder. Choose it again in Settings › Backup.</string>
     <string name="notif_backup_token">The access token was refused, perhaps it expired. Paste a new one in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_repo">The backup repository can no longer be reached. Check it in Settings › Backup › GitHub backup.</string>

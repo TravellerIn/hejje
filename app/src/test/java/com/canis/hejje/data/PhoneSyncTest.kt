@@ -397,6 +397,46 @@ class PhoneSyncTest {
         assertEquals("said for as long as it is so", 2, a.sync.state.value.unreadable)
     }
 
+    private fun Device.spoil(id: Long) = db.openHelper.writableDatabase.execSQL("UPDATE segments SET data = x'00' WHERE tripId = $id")
+
+    /** Damaged only after it was in step: what others did to it is looked at, and does not stop the rest. */
+    @Test fun aTripDamagedLater_keepsNothingFromComingIn() = runBlocking {
+        val (a, b) = pair()
+        a.trips.segments(a.id("a")).single().let { s -> a.trips.replaceSegments(a.id("a"), listOf(Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))))) }
+        a.drive("c", 200, raw = true); a.gh.syncBoth()
+        b.spoil(b.id("a"))
+        // The same drive as one from the other phone, and it cannot be read here.
+        b.drive("twin", 200); b.spoil(b.id("twin"))
+        b.gh.pull()
+        assertTrue(b.gh.status.value.ok); assertTrue(b.has("c"))
+    }
+
+    @Test fun aDriveThatNeverReachedTheNewRepository_isCounted_andNothingIsSaidToBeSafe() = runBlocking {
+        val (a, _) = pair()
+        assertTrue(a.sync.state.value.verified > 0)
+        a.spoil(a.id("a")); a.restart()
+        a.gh.save("me/fresh", wifiOnly = true, token = null); a.gh.syncBoth(); a.gh.syncBoth()
+        assertEquals(0L, a.sync.state.value.verified); assertEquals(1, a.sync.state.value.unreadable)
+    }
+
+    @Test fun anotherDevicesFolder_withoutAReadableList_isCountedAsDamaged() = runBlocking {
+        val (a, b) = pair()
+        hub.change(mapOf(Pack.manifestPath(a.sync.store.device) to "nonsense".toByteArray()))
+        assertEquals(1, b.gh.syncBoth().damaged)
+    }
+
+    /** Not the network: said as what it is, to the page and to the worker, which know only an IOException. */
+    @Test fun aFaultOnThePhone_isRecorded_andAfterAWeekToldOnce() = runBlocking {
+        val a = Device("one"); a.drive("a", 100); a.gh.syncBoth(); a.note("a", "waits"); val gh = a.gh
+        a.sync.store.db.run("ALTER TABLE marks RENAME TO gone")
+        assertEquals(GithubBackup.Reason.BROKEN, (runCatching { gh.syncBoth() }.exceptionOrNull() as? UnsafeError)?.reason)
+        assertFalse(gh.status.value.ok); assertEquals("BROKEN", gh.status.value.message)
+        val day = 24 * 3600_000L; val now = System.currentTimeMillis()
+        assertEquals(null, gh.failingLong(now + 6 * day)); assertEquals(GithubBackup.Reason.BROKEN, gh.failingLong(now + 8 * day)); assertEquals("once", null, gh.failingLong(now + 9 * day))
+        a.sync.store.db.run("ALTER TABLE gone RENAME TO marks"); gh.syncBoth(); a.note("a", "again")
+        assertEquals("it worked since", null, gh.failingLong(now + 20 * day))
+    }
+
     @Test fun deleteAll_forgetsTheSyncToo_unlessTheBackupIsOn() = runBlocking {
         val (a, _) = pair()
         a.note("a", "to the doctor")

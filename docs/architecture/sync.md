@@ -92,7 +92,9 @@ goes here, and before many deletions leave this phone (rules in `CLAUDE.md`).
 A log may speak of a data file that someone has since removed from the repository, with an old phone's folder say. Before a drive
 is left out because it was sent already, its file is looked for; once a week every known file is. What is gone and still here
 is sent again, and the others then look for it in the new place. A drive this version cannot read is counted as damaged and
-left where it is; the others go on. "Verified" is said only when nothing waits any more, not after a part of a big backup.
+left where it is; the others go on. "Verified" is said only when nothing waits any more, not after a part of a big backup,
+and not while a drive is known that is in no file of this repository (it could not be read when it was to be sent). A device's
+folder whose manifest is missing or cannot be read is counted as damaged.
 
 ### Device identity
 
@@ -146,7 +148,9 @@ incomplete; the disk is nearly full; a drive is being recorded (goes on afterwar
 On a phone: `hejje.db` and `sync.db` are copied while nothing is written; what is missing is downloaded, checked against its
 hashes and written into the *copy*; then SQLite's integrity and foreign key checks, every trip that was there is still there, and
 every new one has its drive. The copy takes the place of `hejje.db` the next time Hejje starts, before anything opens it, and only
-if `hejje.db` still holds exactly what it did when it was copied: a drive recorded in between wins, and the restore is asked for again. The
+if `hejje.db` still holds exactly what it did when it was copied: a drive recorded in between wins, and the restore is asked for again: the
+page says so. A trip that is here but cannot be read is put back too, and its damaged bytes are kept in the app's `damaged` folder.
+Places and the like count as something restored, also without a trip. The
 database from before stays beside it (`hejje.db.before-restore`) until a later start and a verified backup. A backup in format 1
 goes the same way. The one-file backup (`*.hejje`) is unchanged.
 

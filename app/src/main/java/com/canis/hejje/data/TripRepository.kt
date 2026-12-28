@@ -78,6 +78,65 @@ class TripRepository(
     }
 
     /**
+     * Has [work] put a trip's segments on the roads (or take them off) and saves what comes back. That may take minutes:
+     * whatever wrote the segments anew meanwhile (another vehicle's fuel, a cut) stays, and [work] is asked again.
+     */
+    suspend fun changeRoads(id: Long, work: suspend (List<Segment>) -> List<Segment>): Boolean {
+        repeat(3) {
+            val rows = dao.segments(id)
+            val out = work(withContext(Dispatchers.Default) { rows.map { readable(it) ?: return@withContext null } } ?: return false)
+            // Segments are never changed in place: the same rows are the same segments.
+            val saved = db.withTransaction { if (dao.segments(id).map { it.id } != rows.map { it.id }) null else replaceSegments(id, out) }
+            if (saved != null) return saved
+        }
+        return false
+    }
+
+    /** Whether all that is kept of a trip can be read. */
+    suspend fun whole(id: Long): Boolean = withContext(Dispatchers.Default) {
+        dao.segments(id).let { s -> s.isNotEmpty() && s.all { readable(it) != null } } && db.tripRaw().of(id).all { readable(it) != null }
+    }
+
+    private fun readable(e: TripRawEntity): TripRaw? = runCatching { Codec.toRaw(e) }.getOrNull()
+
+    /**
+     * Puts back from a copy ([segments], [raw]) what cannot be read here, and only that: the rest of the trip stays as it
+     * is. The damaged bytes are first kept as files in [aside]. False when the copy has nothing for it.
+     */
+    suspend fun repair(id: Long, segments: List<Segment>, raw: List<TripRaw>, aside: java.io.File): Boolean = db.withTransaction {
+        val trip = dao.trip(id) ?: return@withTransaction false
+        val rows = dao.segments(id)
+        val bad = rows.filter { readable(it) == null }
+        val drive = when {
+            bad.isEmpty() && rows.isNotEmpty() -> null
+            bad.size == rows.size -> segments
+            // Some of it can be read, and may have been cut since the copy was made.
+            else -> rows.map { r -> readable(r) ?: segments.firstOrNull { it.start == r.startTime && it.end == r.endTime } }.takeIf { null !in it }?.filterNotNull()
+        }?.takeIf { it.isNotEmpty() }
+        val pieces = db.tripRaw().of(id)
+        val found = pieces.filter { readable(it) == null }.mapNotNull { p -> raw.firstOrNull { it.start == p.startTime }?.let { p to it } }.toMap()
+        if (drive == null && found.isEmpty()) return@withTransaction false
+        if (drive != null) bad.forEach { keep(aside, "${trip.uuid}-drive-${it.startTime}", it.data) }
+        found.keys.forEach { keep(aside, "${trip.uuid}-raw-${it.startTime}", it.data) }
+        if (drive != null) {
+            save(trip, trip.uuid, drive)
+            dao.trip(id)?.let { dao.update(it.copy(startPlace = trip.startPlace, endPlace = trip.endPlace)) }
+        }
+        if (found.isNotEmpty()) {
+            db.tripRaw().delete(id)
+            db.tripRaw().insert(pieces.map { p -> found[p]?.let { Codec.toEntity(id, it) } ?: TripRawEntity(0, id, p.startTime, p.data) })
+        }
+        true
+    }
+
+    /** Written through to the disk before anything takes its place. */
+    private fun keep(dir: java.io.File, name: String, data: ByteArray) {
+        if (!dir.isDirectory && !dir.mkdirs()) throw java.io.IOException("Cannot write")
+        val file = generateSequence(1) { it + 1 }.map { java.io.File(dir, if (it == 1) name else "$name-$it") }.first { !it.exists() || it.readBytes().contentEquals(data) }
+        if (!file.exists()) file.outputStream().use { it.write(data); it.fd.sync() }
+    }
+
+    /**
      * Ids of the trips with a segment not yet matched to the roads (newest first). Segments in [done]
      * are known to be matched and not read again; [checked] gets the ids to pass next time.
      */
@@ -100,7 +159,7 @@ class TripRepository(
     /** Ids of the trips with a segment on the roads. */
     suspend fun onRoads(): List<Long> = withContext(Dispatchers.Default) {
         dao.allSegments().groupBy { it.tripId }
-            .filter { (_, rows) -> rows.any { Codec.toSegment(it).data.roads?.gpsRoute != null } }
+            .filter { (_, rows) -> rows.any { readable(it)?.data?.roads?.gpsRoute != null } }
             .keys.sortedDescending()
     }
 
@@ -306,7 +365,8 @@ class TripRepository(
     ): Long = db.withTransaction {
         val existing = dao.byUuid(uuid) ?: return@withTransaction insertTrip(uuid, segments, note, startPlace, endPlace, tags, vehicleId, passenger, editedAt, raw)
         val id = save(existing, uuid, segments, vehicleId, passenger)
-        if (raw(id).map { it.key } != raw.map { it.key }) {
+        // Pieces that cannot be read are not the ones that came.
+        if (runCatching { raw(id).map { it.key } }.getOrNull() != raw.map { it.key }) {
             db.tripRaw().delete(id)
             addRaw(id, raw)
         }
@@ -394,11 +454,14 @@ class TripRepository(
         }
     }
 
-    /** Recalculates the stored stats of every trip, e.g. after the scoring changed. Keeps notes, tags and places. */
-    suspend fun recomputeAll() {
-        for (id in dao.all().map { it.id }) db.withTransaction {
+    /**
+     * Recalculates the stored stats of every trip, e.g. after the scoring changed, or of the trips in [vehicle].
+     * Keeps notes, tags and places. A trip that cannot be read keeps its stats, and does not hold up the others.
+     */
+    suspend fun recomputeAll(vehicle: Long? = null) {
+        for (id in dao.all().filter { vehicle == null || vehicleOf(it.vehicleId).id == vehicle }.map { it.id }) db.withTransaction {
             val t = dao.trip(id) ?: return@withTransaction
-            val segments = segments(id)
+            val segments = withContext(Dispatchers.Default) { dao.segments(id).map { readable(it) ?: return@withContext emptyList() } }
             if (segments.isEmpty()) return@withTransaction
             val rebuilt = withContext(Dispatchers.Default) { Codec.buildTrip(t, t.uuid, segments, vehicleOf(t.vehicleId)) }
                 .copy(vehicleId = t.vehicleId, editedAt = t.editedAt)

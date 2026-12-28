@@ -31,7 +31,7 @@ import java.io.File
 class AppContainer(val app: Application) {
     companion object {
         private const val KEY_STATS_VERSION = "statsVersion"
-        const val STATS_VERSION = 5
+        const val STATS_VERSION = 6
     }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -114,7 +114,7 @@ class AppContainer(val app: Application) {
         f.watch()
     }
 
-    /** Recalculates every trip once when the way stats are computed has changed (Fluidity in 1.2.0, route shape in 1.4.0). */
+    /** Recalculates every trip once when the way stats are computed has changed (Fluidity in 1.2.0, route shape in 1.4.0), or was wrong for some (6: trips restored from GitHub counted as a car's). */
     suspend fun upgradeStats() {
         val prefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
         if (prefs.getInt(KEY_STATS_VERSION, 1) >= STATS_VERSION) return
@@ -122,6 +122,16 @@ class AppContainer(val app: Application) {
             prefs.edit { putInt(KEY_STATS_VERSION, STATS_VERSION) }
             com.canis.hejje.widget.HejjeWidget.refresh(app)
         }
+    }
+
+    /** Changes a vehicle of the garage. What counts as slow or as hard braking depends on its kind and sensitivity: its trips are worked out again. */
+    suspend fun changeVehicle(id: Long, change: (com.canis.hejje.domain.Vehicle) -> com.canis.hejje.domain.Vehicle) {
+        val before = settings.current.vehicle(id)
+        settings.update { it.withVehicle(change(it.vehicle(id))) }
+        val now = settings.current.vehicle(id)
+        if (now.kind == before.kind && now.sensitivity == before.sensitivity) return
+        trips.recomputeAll(vehicle = id)
+        com.canis.hejje.widget.HejjeWidget.refresh(app)
     }
 
     /**
@@ -157,6 +167,7 @@ class AppContainer(val app: Application) {
             weatherDir.deleteRecursively()
             github.deleteCopy()
             analyse.delete()
+            File(app.filesDir, com.canis.hejje.data.BackupManager.DAMAGED).deleteRecursively()
             File(app.cacheDir, "shared").deleteRecursively()
             runCatching { http.cache?.evictAll() }
             app.getSharedPreferences("search", android.content.Context.MODE_PRIVATE).edit { clear() }

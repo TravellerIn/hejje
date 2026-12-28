@@ -87,8 +87,16 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
     val msgBusy = stringResource(R.string.settings_delete_busy)
     val importResult = stringResource(R.string.settings_import_result)
 
+    val res = androidx.compose.ui.platform.LocalResources.current
+    /** What a backup lacks, and why old copies are still there; null when there is nothing to say. */
+    fun lacks(unread: Int, stayed: Int = 0): String? = when {
+        unread > 0 -> res.getQuantityString(R.plurals.backup_unread, unread, unread)
+        stayed > 0 -> res.getString(R.string.backup_stayed)
+        else -> null
+    }
+
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) work { undo.show(if (runCatching { container.backup.export(uri) }.isSuccess) msgExported else msgFailed) }
+        if (uri != null) work { undo.show(runCatching { container.backup.export(uri) }.getOrNull()?.let { listOfNotNull(msgExported, lacks(it.unread)).joinToString(". ") } ?: msgFailed) }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) work {
@@ -111,6 +119,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             work {
                 container.settings.update { it.copy(backupUri = uri.toString()) }
                 container.backup.autoBackup()
+                container.settings.current.let { lacks(it.backupUnread, it.backupStayed) }?.let { undo.show(it) }
             }
         }
     }
@@ -193,7 +202,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                         s.backupUri == null -> stringResource(R.string.settings_auto_backup_off)
                         s.backupFailed -> stringResource(R.string.settings_auto_backup_failed, folderName ?: "")
                         s.lastBackup == 0L -> stringResource(R.string.settings_auto_backup_on, folderName ?: "")
-                        else -> stringResource(R.string.settings_auto_backup_last, folderName ?: "", f.relative(s.lastBackup, System.currentTimeMillis()))
+                        else -> stringResource(R.string.settings_auto_backup_last, folderName ?: "", f.relative(s.lastBackup, System.currentTimeMillis())) + (lacks(s.backupUnread, s.backupStayed)?.let { ". $it" } ?: "")
                     },
                 ) { folder.launch(null) }
                 val gh by container.github.config.collectAsStateWithLifecycle()
@@ -215,7 +224,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     SettingRow(stringResource(R.string.settings_backup_now)) {
                         work {
                             val ok = container.backup.autoBackup() == com.canis.hejje.data.FolderBackup.DONE
-                            android.widget.Toast.makeText(context, if (ok) done else failed, android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, if (ok) listOfNotNull(done, container.settings.current.let { lacks(it.backupUnread, it.backupStayed) }).joinToString(" ") else failed, android.widget.Toast.LENGTH_LONG).show()
                         }
                     }
                     SettingRow(stringResource(R.string.settings_backup_keep), pluralStringResource(R.plurals.backup_count, s.backupKeep, s.backupKeep)) { picker = Picker.KEEP }

@@ -336,15 +336,33 @@ class Notifier(private val context: Context) {
         )
     }
 
-    /** The backup into the chosen folder does not work any more: nothing else would say so. */
-    fun folderBackupFailed() {
-        val text = context.getString(R.string.notif_folder_text)
+    /** Nothing reached GitHub for a week, for a reason that was thought to pass. */
+    fun backupFailing(reason: com.canis.hejje.data.GithubBackup.Reason) {
+        val (what, help) = com.canis.hejje.ui.settings.failReason(reason.name)
+        val text = context.getString(R.string.notif_backup_week, context.getString(what), context.getString(help))
+        notify(
+            ID_BACKUP,
+            NotificationCompat.Builder(context, CH_BACKUP)
+                .setSmallIcon(R.drawable.ic_stat_hejje)
+                .setColor(ContextCompat.getColor(context, R.color.accent))
+                .setContentTitle(context.getString(R.string.notif_backup_week_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(open(requestCode = 9))
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
+    /** The backup into the chosen folder does not work any more, or lacks [unread] trips: nothing else would say so. */
+    fun folderBackupFailed(unread: Int = 0) {
+        val text = if (unread > 0) context.resources.getQuantityString(R.plurals.backup_unread, unread, unread) else context.getString(R.string.notif_folder_text)
         notify(
             ID_FOLDER,
             NotificationCompat.Builder(context, CH_BACKUP)
                 .setSmallIcon(R.drawable.ic_stat_hejje)
                 .setColor(ContextCompat.getColor(context, R.color.accent))
-                .setContentTitle(context.getString(R.string.notif_folder_title))
+                .setContentTitle(context.getString(if (unread > 0) R.string.notif_folder_unread else R.string.notif_folder_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(open(requestCode = 12))

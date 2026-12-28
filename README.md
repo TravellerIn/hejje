@@ -105,7 +105,7 @@
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Pinned queries of Ask Engine are in the backup file as well. Hejje 1.46 and older ignore them.
 - Optional automatic backups, both keeping each trip's vehicle:
-  - to a folder on the phone (daily, weekly, monthly or by hand)
+  - to a folder on the phone (daily, weekly, monthly or by hand). Each file is read back, and an older one with more trips is never replaced by it
   - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Each device writes only in a folder of its own, only what is new is sent, and a backup counts as done once GitHub was asked and has it. Edits made on two devices are joined; when both changed the same thing, the latest is kept, also when a phone's clock is wrong, and the older one stays in the repository. A drive that two phones recorded is kept from both and counted once. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
 - **Database health** (Settings › Backup) reads every trip and says plainly what is whole, what is not, and what it cannot know. It changes nothing.
 

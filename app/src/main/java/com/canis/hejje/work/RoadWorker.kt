@@ -34,8 +34,7 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         try {
             if (!on) {
                 for (id in trips.onRoads()) {
-                    val segs = trips.segments(id)
-                    if (trips.replaceSegments(id, segs.map(RoadSnap::gps))) changed++
+                    if (trips.changeRoads(id) { segs -> segs.map(RoadSnap::gps) }) changed++
                 }
             } else {
                 val prefs = applicationContext.getSharedPreferences("roads", Context.MODE_PRIVATE)
@@ -49,8 +48,7 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     try {
                         val trip = trips.trip(id) ?: continue
                         val bicycle = trips.vehicleOf(trip.vehicleId).kind == VehicleKind.BICYCLE
-                        val segs = trips.segments(id)
-                        val out = segs.map { s ->
+                        val saved = trips.changeRoads(id) { segs -> segs.map { s ->
                             if (!RoadSnap.needs(s)) return@map s
                             val keys = RoadSnap.tiles(s)
                             // An extremely long drive (over ~1,000 km of new ground) is left as recorded.
@@ -62,8 +60,8 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                                 val net = RoadNet.build(tiles, r.lat.average(), r.lon.average(), bicycle)
                                 RoadSnap.apply(s, net)
                             }
-                        }
-                        if (trips.replaceSegments(id, out)) {
+                        } }
+                        if (saved) {
                             changed++
                             // A trip from before roads were followed changed: Insights says so once.
                             if (trip.endTime < startedAt - DAY_MS && c.settings.current.roadsNote == 0) c.settings.update { it.copy(roadsNote = 1) }

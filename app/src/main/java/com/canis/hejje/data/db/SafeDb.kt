@@ -23,7 +23,7 @@ class UpgradeStop(val why: SafeDb.Problem) : IOException(why.name)
  * anything missing, the copy goes back. The same care when a restored database takes its place.
  */
 object SafeDb {
-    enum class Problem { NO_SPACE, NO_COPY, DIFFERENT, DAMAGED }
+    enum class Problem { NO_SPACE, NO_COPY, DIFFERENT, DAMAGED, NEWER }
 
     const val COPY = ".before-upgrade"
     const val RESTORED = ".restored"
@@ -39,6 +39,8 @@ object SafeDb {
     const val COUNTED = ".before-upgrade.count"
     /** When it was last upgraded, and found whole after: for the Database health page. */
     private const val UPGRADED = ".upgraded"
+    /** A restored database was not used: something had changed here, or it did not open. Until the next restore. */
+    private const val DROPPED = ".restore-dropped"
     private const val SPARE = 50L * 1024 * 1024
     private val EXTRA = listOf("-wal", "-journal", "-shm")
 
@@ -55,6 +57,8 @@ object SafeDb {
     fun problem(context: Context, name: String = HejjeDb.NAME, space: (File) -> Long = { it.usableSpace }): Problem? {
         val file = context.getDatabasePath(name)
         if (with(file, DAMAGED).exists()) return Problem.DAMAGED
+        // An older Hejje was installed over a newer one: it does not know these tables.
+        if (version(file) > HejjeDb.VERSION) return Problem.NEWER
         if (version(file) !in 1 until HejjeDb.VERSION) return null
         with(file, FAILED).let { f -> if (f.exists()) return if (runCatching { f.readText() }.getOrNull() == Problem.NO_COPY.name) Problem.NO_COPY else Problem.DIFFERENT }
         return if (space(file.parentFile!!) < needed(file)) Problem.NO_SPACE else null
@@ -62,6 +66,10 @@ object SafeDb {
 
     /** When the last upgrade was compared and nothing was missing; null when none was. */
     fun upgradedAt(context: Context, name: String = HejjeDb.NAME): Long? = runCatching { with(context.getDatabasePath(name), UPGRADED).takeIf { it.exists() }?.readText()?.toLongOrNull() }.getOrNull()
+
+    /** Whether the last restore could not take its place, for the GitHub page: it had promised the trips. */
+    fun dropped(file: File): Boolean = with(file, DROPPED).exists()
+    fun forgetDropped(file: File) { with(file, DROPPED).delete() }
 
     /** The person wants to try once more. */
     fun again(context: Context, name: String = HejjeDb.NAME) { context.getDatabasePath(name).let { with(it, FAILED).delete(); with(it, DAMAGED).delete() } }
@@ -182,7 +190,7 @@ object SafeDb {
         // Cut off after it took its place, before it was looked at.
         if (!new.exists() && !same && old.exists()) { settle(file, old); ready.delete(); return }
         // Something was recorded or edited since the copy was made: what is here stays.
-        if (!new.exists() || !same) { ready.delete(); remove(new); return }
+        if (!new.exists() || !same) { if (new.exists()) note(file); ready.delete(); remove(new); return }
         if (file.exists()) {
             remove(old)
             if (!file.renameTo(old)) { ready.delete(); return }
@@ -194,10 +202,12 @@ object SafeDb {
         ready.delete()
     }
 
+    private fun note(file: File) { runCatching { with(file, DROPPED).writeText("") } }
+
     /** The restored one is in its place: is it whole? */
     private fun settle(file: File, old: File) {
         val fine = file.exists() && runCatching { open(file).use { it.sound() && it.version == HejjeDb.VERSION } }.getOrDefault(false)
-        if (!fine) { remove(file); old.renameTo(file) } else with(file, SWAPPED).writeText("")
+        if (!fine) { remove(file); old.renameTo(file); note(file) } else with(file, SWAPPED).writeText("")
     }
 
     /** Whether anything a person would miss was written between two looks. The diagnostics log is not. */
@@ -233,7 +243,7 @@ object SafeDb {
     /** Delete all data: the copies too, and a restore that waits. */
     fun forget(context: Context, name: String = HejjeDb.NAME) {
         val file = context.getDatabasePath(name)
-        with(file, "$RESTORED.ready").delete()
+        with(file, "$RESTORED.ready").delete(); forgetDropped(file)
         for (end in listOf(COPY, REPLACED, RESTORED, WANTING)) remove(with(file, end))
         with(file, COUNTED).delete()
     }

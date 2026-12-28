@@ -116,5 +116,41 @@ class RestoreTest {
         assertEquals(a.all(), b.all()); assertEquals("Home", b.db.zones().all().single().name)
     }
 
+    /** Speeds and hard braking are told by the kind of vehicle, also in the copy a restore is made in. */
+    @Test fun aRestoredTrip_isWorkedOutForItsVehicle() = runBlocking {
+        val settings = app.container.settings
+        settings.update { it.withVehicle(com.canis.hejje.domain.Vehicle(1, "Cycle", com.canis.hejje.domain.VehicleKind.BICYCLE)).withVehicle(com.canis.hejje.domain.Vehicle(2, "Bike", com.canis.hejje.domain.VehicleKind.MOTORBIKE)) }
+        try {
+            val a = Phone("rh"); for (n in 0 until 6) a.record(n); a.gh.syncBoth()
+            val b = Phone("ri"); assertEquals(6, b.gh.restoreApart()); b.again()
+            for (t in b.trips.all()) {
+                val right = Codec.buildTrip(null, t.uuid, b.trips.segments(t.id), settings.current.vehicle(t.vehicleId), t.passenger)
+                assertEquals(listOf(right.bands, right.hardBrakes, right.hardAccels, right.smoothness), listOf(t.bands, t.hardBrakes, t.hardAccels, t.smoothness))
+            }
+        } finally { settings.reset() }
+    }
+
+    @Test fun aTripThatCannotBeRead_comesBackFromGithub() = runBlocking {
+        val a = Phone("rj"); for (n in 0 until 4) a.record(n); a.gh.syncBoth()
+        val before = a.all()
+        a.db.openHelper.writableDatabase.execSQL("UPDATE segments SET data = x'00' WHERE tripId = 2"); a.db.openHelper.writableDatabase.execSQL("UPDATE trip_raw SET data = x'00' WHERE tripId = 3")
+        assertEquals(2, a.gh.restoreApart()); assertTrue(File(a.context.filesDir, BackupManager.DAMAGED).list()!!.size >= 2)
+        a.again(); assertEquals(before, a.all())
+        // And nobody is told of an edit.
+        val head = hub.head; a.gh.syncBoth(); assertEquals(head, hub.head); assertEquals(0, a.gh.restoreApart())
+    }
+
+    @Test fun placesAlone_comeBackToo_andARestoreThatWasNotUsed_isSaid() = runBlocking {
+        val a = Phone("rk"); a.record(0); a.db.zones().upsert(ZoneEntity(0, "Home", 0.1, 0.1, 200.0)); a.gh.syncBoth()
+        val b = Phone("rl"); b.gh.syncBoth(); assertFalse(b.sync.restoreWaits)
+        // Lost, and not deleted: nothing noted it, as after a damaged file was put right.
+        b.db.openHelper.writableDatabase.execSQL("DELETE FROM zones"); b.sync.store.db.run("DELETE FROM marks WHERE kind = 'zone'"); b.sync.store.db.run("DELETE FROM local_ids"); b.sync.store.db.run("UPDATE fields SET seen = NULL, applied = NULL WHERE kind = 'zone'")
+        assertEquals("no trip was missing", 0, b.gh.restoreApart()); assertTrue(b.sync.restoreWaits)
+        b.record(5); b.again(); b.trips.all()
+        assertEquals(0, b.db.zones().all().size); assertTrue(b.sync.restoreDropped); assertFalse(b.sync.restoreWaits)
+        b.gh.restoreApart(); assertFalse(b.sync.restoreDropped); b.again()
+        assertEquals("Home", b.db.zones().all().single().name); assertFalse(b.sync.restoreDropped); assertEquals(2, b.trips.all().size)
+    }
+
     private companion object { val S = Synthetic(seed = 4) }
 }

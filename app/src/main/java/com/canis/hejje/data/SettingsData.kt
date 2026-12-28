@@ -27,6 +27,9 @@ data class SettingsData(
     val lastBackup: Long = 0,
     /** The last backup into the folder did not work. */
     val backupFailed: Boolean = false,
+    /** Of the last folder backup: trips that could not be read and are not in it, and older copies with more trips that stayed. */
+    val backupUnread: Int = 0,
+    val backupStayed: Int = 0,
     val backupKeep: Int = 4,
     /** The folder backup: [BackupEvery.DAILY], [BackupEvery.WEEKLY], [BackupEvery.MONTHLY] or [BackupEvery.MANUAL]. */
     val backupEvery: Int = BackupEvery.WEEKLY,

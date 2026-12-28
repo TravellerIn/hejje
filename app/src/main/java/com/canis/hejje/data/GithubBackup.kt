@@ -28,10 +28,12 @@ import com.canis.hejje.data.db.TripWithTags
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -100,7 +102,7 @@ class KeystoreVault : TokenVault {
 private class Raced : IOException("Another device was faster")
 
 /** Something does not look right, so nothing is changed. */
-class UnsafeError(val reason: GithubBackup.Reason) : IOException(reason.name)
+class UnsafeError(val reason: GithubBackup.Reason, cause: Throwable? = null) : IOException(reason.name, cause)
 
 /** The repository became public: nothing more is sent to it. */
 class PublicRepoError : IOException("Repository is public")
@@ -213,7 +215,7 @@ class GithubBackup(
         data class Failed(val reason: Reason) : Check
     }
 
-    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL, NO_COPY, LIST, NEWER, NO_SPACE, PAUSED }
+    enum class Reason { BAD_TOKEN, NOT_FOUND, NO_WRITE, PUBLIC, BAD_REPO, NETWORK, NO_VAULT, RATE_LIMIT, PARTIAL, NO_COPY, LIST, NEWER, NO_SPACE, PAUSED, BROKEN }
 
     private val prefs = context.getSharedPreferences("github-backup", Context.MODE_PRIVATE)
     // GitHub's answers must be fresh: the app's web cache would serve an old commit for a minute.
@@ -329,7 +331,7 @@ class GithubBackup(
     }
 
     private fun forget() {
-        prefs.edit { listOf(AT, OK, MSG, COUNT, PENDING, PUSHED, PULLED, TO_PULL, DAMAGED, KEPT, HISTORY, DELETE_OK, APART).forEach { remove(it) } }
+        prefs.edit { listOf(AT, OK, MSG, COUNT, PENDING, PUSHED, PULLED, TO_PULL, DAMAGED, KEPT, HISTORY, DELETE_OK, APART, FAILING, FAILING_TOLD).forEach { remove(it) } }
         baseFile.delete()
         _status.value = readStatus()
         _pending.value = readPending()
@@ -466,6 +468,14 @@ class GithubBackup(
             } catch (e: IOException) {
                 record(false, Reason.NETWORK.name, _status.value.trips)
                 throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // Something here cannot be read or written, or a mistake of Hejje's: said, and not called the network.
+                android.util.Log.e("GithubBackup", "Sync", e)
+                val why = if (e is android.database.sqlite.SQLiteFullException) Reason.NO_SPACE else Reason.BROKEN
+                record(false, why.name, _status.value.trips)
+                throw UnsafeError(why, e)
             }
         }
     }
@@ -1090,7 +1100,7 @@ class GithubBackup(
     suspend fun restoreApart(): Int = lock.withLock {
         withContext(Dispatchers.IO) {
             val api = api() ?: throw GithubError(401, "No token")
-            plain { sync!!.restore(api, _config.value.repo) }
+            try { plain { sync!!.restore(api, _config.value.repo) } } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { throw UnsafeError(Reason.BROKEN, e) }
         }
     }
 
@@ -1151,9 +1161,21 @@ class GithubBackup(
         return out
     }
 
+    /** The reason when every run has failed for a week and something here is not on GitHub yet: told once, until one works again. */
+    suspend fun failingLong(now: Long = System.currentTimeMillis()): Reason? {
+        val since = prefs.getLong(FAILING, now)
+        if (now - since < FAILING_MS || prefs.getBoolean(FAILING_TOLD, false) || toPush.first() == 0) return null
+        prefs.edit { putBoolean(FAILING_TOLD, true) }
+        return runCatching { Reason.valueOf(_status.value.message) }.getOrDefault(Reason.NETWORK)
+    }
+
     private fun record(ok: Boolean, message: String, trips: Int, keepTime: Boolean = false) {
         val at = if (keepTime) prefs.getLong(AT, 0) else System.currentTimeMillis()
-        prefs.edit { putLong(AT, at).putBoolean(OK, ok).putString(MSG, message).putInt(COUNT, trips) }
+        prefs.edit {
+            putLong(AT, at).putBoolean(OK, ok).putString(MSG, message).putInt(COUNT, trips)
+            // Since when nothing works any more.
+            if (ok) remove(FAILING).remove(FAILING_TOLD) else if (!keepTime && !prefs.contains(FAILING)) putLong(FAILING, at)
+        }
         _status.value = readStatus()
     }
 
@@ -1314,6 +1336,9 @@ class GithubBackup(
         private const val PUSHED = "pushed"
         private const val PULLED = "pulled"
         private const val TO_PULL = "toPull"
+        private const val FAILING = "failing"
+        private const val FAILING_TOLD = "failingTold"
+        private const val FAILING_MS = 7 * 24 * 3600_000L
         private const val DAMAGED = "damaged"
         private const val KEPT = "kept"
         private const val HISTORY = "history"
@@ -1373,13 +1398,19 @@ class GithubBackupWorker(context: Context, params: WorkerParameters) : Coroutine
                     notifier.backupFailed(if (e.code == 401) GithubBackup.Reason.BAD_TOKEN else GithubBackup.Reason.NOT_FOUND)
                     Result.failure()
                 }
-                else -> Result.retry()
+                else -> again(github, notifier)
             }
         } catch (e: UnsafeError) {
             // A drive is being recorded: this waits until it is over.
-            if (e.reason == GithubBackup.Reason.PAUSED) { github.scheduleNext(both = true, minutes = 15); Result.success() } else Result.retry()
+            if (e.reason == GithubBackup.Reason.PAUSED) { github.scheduleNext(both = true, minutes = 15); Result.success() } else again(github, notifier)
         } catch (e: IOException) {
-            Result.retry()
+            again(github, notifier)
         }
+    }
+
+    /** It may work later by itself. When it has not for long, the person hears of it. */
+    private suspend fun again(github: GithubBackup, notifier: com.canis.hejje.notify.Notifier): Result {
+        github.failingLong()?.let(notifier::backupFailing)
+        return Result.retry()
     }
 }

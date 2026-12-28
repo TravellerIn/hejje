@@ -213,7 +213,8 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
     val link = rememberCarLinker { refresh++ }
     val undo = LocalUndo.current
     val removed = stringResource(R.string.vehicle_bt_removed)
-    fun save(change: (Vehicle) -> Vehicle) = scope.launch { container.settings.update { it.withVehicle(change(it.vehicle(id))) } }
+    // It goes on when you leave this page: trips may have to be worked out again.
+    fun save(change: (Vehicle) -> Vehicle) = container.scope.launch { container.changeVehicle(id, change) }
     val canDelete = totals[id] == null && s.vehicles.count { !it.archived } > 1 && v.id != Vehicle.FIRST_ID
 
     Column(Modifier.fillMaxSize()) {

@@ -5,6 +5,7 @@ import com.canis.hejje.BuildConfig
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.SafeDb
 import com.canis.hejje.domain.TripJoin
+import com.canis.hejje.sync.Content
 import com.canis.hejje.sync.Engine
 import com.canis.hejje.sync.GithubRemote
 import com.canis.hejje.sync.Limits
@@ -118,6 +119,7 @@ class PhoneSync(
         fun clear() { listOf(".ready", "", "-wal", "-shm", "-journal").forEach { File(copy.path + it).delete() }; restored.deleteRecursively() }
         if (space(file.parentFile!!) < 3 * file.length() + limits.spare) throw SyncStop(SyncStop.Why.NO_SPACE)
         clear()
+        SafeDb.forgetDropped(file)
         bind(repo)
         notice()
         // Both as they are at one moment: nothing is written while they are copied.
@@ -133,28 +135,34 @@ class PhoneSync(
             val had = into.trips().uuids().toSet()
             val to = Store(sql, now)
             val remote = GithubRemote(api, repo) { to.set(Store.REPO, it) }
-            val target = PhoneReplica(into, TripRepository(into), settings, name, BuildConfig.VERSION_NAME, ::editTimes)
+            // Worked out for the vehicle each trip was made in: those come before the trips.
+            val restoredTrips = TripRepository(into, { id, at -> settings.current.car(id, at) }) { settings.current.vehicles }
+            val target = PhoneReplica(into, restoredTrips, settings, name, BuildConfig.VERSION_NAME, ::editTimes)
+            val others = others(into)
             var left = Int.MAX_VALUE
+            val engine = Engine(to, target, remote, restored, name, BuildConfig.VERSION_NAME, limits, now, goOn, old(remote, { emptyMap() }, to), space)
             while (true) {
-                val r = Engine(to, target, remote, restored, name, BuildConfig.VERSION_NAME, limits, now, goOn, old(remote, { emptyMap() }, to), space).run(send = false, take = true)
+                val r = engine.run(send = false, take = true)
                 r.clashes.forEach(to::clashed) // told by the first sync after it
                 if (r.damaged > 0) throw NotWhole()
                 if (r.leftToTake == 0) break
                 if (r.leftToTake >= left) throw NotWhole()
                 left = r.leftToTake
             }
+            val back = putBack(into, restoredTrips, to, engine)
             val now = into.trips().uuids().toSet()
             if (!now.containsAll(had)) throw NotWhole()
             into.openHelper.writableDatabase.query("PRAGMA integrity_check(1)").use { if (!it.moveToFirst() || it.getString(0) != "ok") throw NotWhole() }
             into.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { if (it.moveToFirst()) throw NotWhole() }
             // Every trip that came in has its drive.
-            for (id in now - had) if (into.trips().byUuid(id)?.let { TripRepository(into).segments(it.id).isNotEmpty() } != true) throw NotWhole()
-            val n = (now - had).size
+            for (id in now - had) if (into.trips().byUuid(id)?.let { restoredTrips.segments(it.id).isNotEmpty() } != true) throw NotWhole()
+            val n = (now - had).size + back
+            val more = others(into) > others
             into.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
             into.close()
             sql.close()
             listOf("-wal", "-shm").forEach { end -> File(copy.path + end).let { if (it.length() > 0) throw NotWhole() else it.delete() } }
-            if (n > 0) { SafeDb.ready(file, was); good = true }
+            if (n > 0 || more) { SafeDb.ready(file, was); good = true }
             return n
         } finally {
             runCatching { into.close() }
@@ -162,6 +170,30 @@ class PhoneSync(
             if (!good) clear()
         }
     }
+
+    /** Trips that are here but cannot be read are put back from what GitHub has of them. How many. */
+    private suspend fun putBack(into: HejjeDb, trips: TripRepository, store: Store, engine: Engine): Int {
+        val bad = into.trips().all().filter { !trips.whole(it.id) }
+        if (bad.isEmpty()) return 0
+        fun ids(uuid: String, field: String) = store.field(Engine.TRIP, uuid, field)?.let { Engine.blobs(com.canis.hejje.sync.Change(Engine.TRIP, uuid, field, it.value, "", null)) }.orEmpty()
+        var n = 0
+        engine.bodies(bad.map { (ids(it.uuid, TripFields.DRIVE) + ids(it.uuid, TripFields.RAW)).toSet() }) { i, found ->
+            val uuid = bad[i].uuid
+            // Only what is what it says it is.
+            val drive = ids(uuid, TripFields.DRIVE).firstNotNullOfOrNull { id -> found[id]?.let { json -> runCatching { Content.decode(json) }.getOrNull()?.takeIf { Content.drive(it) == id } } }
+            val raw = ids(uuid, TripFields.RAW).mapNotNull { id -> found[id]?.let { json -> runCatching { Content.decodeRaw(json) }.getOrNull()?.takeIf { Content.raw(it) == id } } }
+            if (trips.repair(bad[i].id, drive.orEmpty(), raw, File(context.filesDir, BackupManager.DAMAGED))) n++
+        }
+        return n
+    }
+
+    /** What a restore brings besides trips. */
+    private suspend fun others(db: HejjeDb) = db.zones().all().size + db.roadSegments().all().size + db.sightings().all().size + db.savedViews().all().size + db.trips().tags().size
+
+    /** A restored copy waits for Hejje to be opened anew. */
+    val restoreWaits: Boolean get() = live?.let { File(it.path + SafeDb.RESTORED + ".ready").exists() } == true
+    /** The one before did not take its place: something had changed here meanwhile. */
+    val restoreDropped: Boolean get() = live?.let(SafeDb::dropped) == true
 
     /** After Delete all data, with no backup on. What is on GitHub stays there. */
     fun forget() { store.forget(); File(dir, "out").listFiles()?.forEach { it.delete() }; refresh() }

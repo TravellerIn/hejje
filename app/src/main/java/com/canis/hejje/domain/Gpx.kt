@@ -8,11 +8,12 @@ object Gpx {
     class Point(val lat: Double, val lon: Double, val ele: Float, val time: Long)
     class Track(val name: String?, val segments: List<List<RawPoint>>)
 
-    fun write(name: String, creator: String, segments: List<List<Point>>): String = buildString {
+    fun write(name: String, creator: String, segments: List<List<Point>>, about: String? = null): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<gpx version=\"1.1\" creator=\"").append(escape(creator))
         append("\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         append("  <trk>\n    <name>").append(escape(name)).append("</name>\n")
+        if (about != null) append("    <desc>").append(escape(about)).append("</desc>\n")
         for (seg in segments) {
             if (seg.isEmpty()) continue
             append("    <trkseg>\n")

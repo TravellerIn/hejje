@@ -11,7 +11,12 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import com.canis.hejje.R
+import java.io.File
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +28,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
-private val Context.store: DataStore<Preferences> by preferencesDataStore("settings")
+/** One for the whole app. */
+@Volatile private var opened: DataStore<Preferences>? = null
+private val opening = Any()
+private val Context.store: DataStore<Preferences> get() = opened ?: synchronized(opening) { opened ?: openSettings(this, preferencesDataStoreFile("settings")).also { opened = it } }
+
+/** A damaged file would close the app at every start, with the trips behind it: it is kept beside, and the settings begin anew. */
+internal fun openSettings(context: Context, file: File): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+    corruptionHandler = ReplaceFileCorruptionHandler {
+        runCatching { file.copyTo(File(file.path + ".damaged"), overwrite = true) }
+        preferencesOf(stringPreferencesKey("lastProblem") to context.getString(R.string.problem_settings), longPreferencesKey("lastProblemAt") to System.currentTimeMillis())
+    },
+) { file }
 
 class SettingsStore(context: Context, scope: CoroutineScope) {
     private val store = context.applicationContext.store
@@ -46,6 +62,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val backupUri = stringPreferencesKey("backupUri")
         val lastBackup = longPreferencesKey("lastBackup")
         val backupFailed = booleanPreferencesKey("backupFailed")
+        val backupUnread = intPreferencesKey("backupUnread")
+        val backupStayed = intPreferencesKey("backupStayed")
         val backupKeep = intPreferencesKey("backupKeep")
         val backupEvery = intPreferencesKey("backupEvery")
         val zonesInApp = booleanPreferencesKey("zonesInApp")
@@ -110,6 +128,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             locationPrompts = p[K.locationPrompts] ?: d.locationPrompts,
             theme = p[K.theme] ?: d.theme,
             backupUri = p[K.backupUri], lastBackup = p[K.lastBackup] ?: 0, backupFailed = p[K.backupFailed] ?: false,
+            backupUnread = p[K.backupUnread] ?: 0, backupStayed = p[K.backupStayed] ?: 0,
             backupKeep = p[K.backupKeep] ?: d.backupKeep, backupEvery = p[K.backupEvery] ?: d.backupEvery,
             zonesInApp = p[K.zonesInApp] ?: d.zonesInApp,
             showEngine = p[K.showEngine] ?: d.showEngine,
@@ -145,7 +164,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.gpsMode, s.gpsMode); set(K.brakeSensitivity, s.brakeSensitivity); set(K.placeLookup, s.placeLookup)
         set(K.tileCacheMb, s.tileCacheMb); set(K.summaryTiming, s.summaryTiming); set(K.widgetLastTrip, s.widgetLastTrip)
         set(K.locationPrompts, s.locationPrompts)
-        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupFailed, s.backupFailed); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
+        set(K.theme, s.theme); set(K.backupUri, s.backupUri); set(K.lastBackup, s.lastBackup); set(K.backupFailed, s.backupFailed); set(K.backupUnread, s.backupUnread); set(K.backupStayed, s.backupStayed); set(K.backupKeep, s.backupKeep); set(K.backupEvery, s.backupEvery)
         set(K.zonesInApp, s.zonesInApp)
         set(K.showEngine, s.showEngine)
         set(K.mapWeather, s.mapWeather)
@@ -205,6 +224,19 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "vehicles" to com.canis.hejje.domain.Garage.encode(s.vehicles),
         "obdAdapters" to com.canis.hejje.obd.ObdAdapters.encode(s.adapters),
     )
+
+    /**
+     * The settings of a backup file. The vehicles here stay as they are, and those that are not here come in; the other
+     * settings only when [all]: a phone with trips has its own.
+     */
+    suspend fun restore(m: Map<String, String>, all: Boolean) {
+        val garage = com.canis.hejje.domain.Garage.decode(m["vehicles"])?.let { from ->
+            val here = current.vehicles.filter { it != com.canis.hejje.domain.Vehicle.DEFAULT || from.none { v -> v.id == it.id } }
+            here + from.filter { v -> here.none { it.id == v.id } }
+        }
+        val rest = if (all) m else m.filterKeys { it == "obdAdapters" }
+        import(rest - "vehicles" + listOfNotNull(garage?.let { "vehicles" to com.canis.hejje.domain.Garage.encode(it) }))
+    }
 
     suspend fun import(m: Map<String, String>) = update { s ->
         fun b(k: String, d: Boolean) = m[k]?.toBooleanStrictOrNull() ?: d

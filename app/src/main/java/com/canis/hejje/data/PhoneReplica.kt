@@ -424,12 +424,15 @@ class PhoneReplica(
     /** Deleted here with many others, and not confirmed yet: it does not come back by itself. */
     private fun deletedHere(store: Store, id: String) = store.db.count("SELECT count(*) FROM marks WHERE kind = 'trip' AND id = ?", id) > 0
 
+    /** Nothing for a trip here that cannot be read: it must not keep the others from coming in. */
+    private suspend fun read(id: Long): List<Segment> = runCatching { trips.segments(id) }.getOrNull().orEmpty()
+
     /** Which parts of the drive here are to be replaced. */
     private suspend fun stale(id: Long, f: Map<String, Field>, w: Want): Pair<Boolean, Boolean> {
         val drive = f[TripFields.DRIVE]
         val fit = f[TripFields.FIT]
         val newDrive = w.drive != null && drive != null && drive.waiting && drive.seen != w.drive.gps ||
-            w.drive != null && (fit?.waiting == true || drive?.waiting == true) && w.drive.ver > 0 && trips.segments(id).let { s -> s.isNotEmpty() && s.minOf { it.data.roads?.ver ?: 0 } < w.drive.ver }
+            w.drive != null && (fit?.waiting == true || drive?.waiting == true) && w.drive.ver > 0 && read(id).let { s -> s.isNotEmpty() && s.minOf { it.data.roads?.ver ?: 0 } < w.drive.ver }
         val raw = f[TripFields.RAW]
         return newDrive to (raw?.waiting == true && raw.seen?.split(' ')?.toSet() != w.raw.toSet())
     }
@@ -530,7 +533,7 @@ class PhoneReplica(
         val end = segs.maxOf { it.end }
         return db.trips().during(start, end).firstOrNull { o ->
             o.uuid != uuid && SameDrive.shareTime(start, end, o.startTime, o.endTime) && store.field(Engine.TRIP, o.uuid, TripFields.SEPARATE)?.value != "1" &&
-                SameDrive.likely(segs, trips.byUuid(o.uuid)?.let { trips.segments(it.id) }.orEmpty())
+                SameDrive.likely(segs, trips.byUuid(o.uuid)?.let { read(it.id) }.orEmpty())
         }?.uuid
     }
 
@@ -581,7 +584,8 @@ class PhoneReplica(
 
         /** Trips here whose drive or recording cannot be read, and so cannot be sent. */
         fun unreadable(store: Store): Int =
-            store.db.list("SELECT mark FROM marks WHERE kind = 'trip' AND instr(mark, char(10) || '?') > 0") { Mark.of(it.text(0)!!) }.count { it.segments == UNREAD || it.raw == UNREAD }
+            store.db.list("SELECT id, mark FROM marks WHERE kind = 'trip' AND instr(mark, char(10) || '?') > 0") { it.text(0)!! to Mark.of(it.text(1)!!) }
+                .filter { (_, m) -> m.segments == UNREAD || m.raw == UNREAD }.map { it.first }.plus(store.missing).toSet().size
 
         /** Drives another device recorded too: how many are kept in the repository only. */
         fun twins(store: Store): Int = store.db.count("SELECT count(*) FROM aside").toInt()

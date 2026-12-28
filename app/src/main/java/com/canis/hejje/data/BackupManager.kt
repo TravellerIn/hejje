@@ -12,6 +12,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
 import com.canis.hejje.BuildConfig
+import com.canis.hejje.R
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupFile
@@ -23,7 +24,9 @@ import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.ProcessorConfig
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.TripProcessor
+import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.sync.SameDrive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -49,6 +52,12 @@ import kotlin.math.min
 
 /** How a backup into the chosen folder went. [NO_FOLDER]: it is gone, or no longer open to Hejje. */
 enum class FolderBackup { DONE, OFF, NO_FOLDER, FAILED }
+
+/** What a backup file holds: its trips, and how many of those here could not be read and are not in it. */
+class Written(val trips: Int, val unread: Int)
+
+/** A trip was joined to one already written: the file would lack a part of it. */
+private class Joined : java.io.IOException("Trips were joined meanwhile")
 
 data class ImportResult(val added: Int = 0, val duplicates: Int = 0, val failed: Int = 0) {
     operator fun plus(o: ImportResult) = ImportResult(added + o.added, duplicates + o.duplicates, failed + o.failed)
@@ -110,38 +119,56 @@ class BackupManager(
         try { packed(it) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
     }
 
-    /** Writes everything into one file, a trip at a time. How many trips are in it. */
-    suspend fun writeBackup(out: OutputStream): Int = withContext(Dispatchers.IO) {
+    /** Writes everything into one file, a trip at a time. */
+    suspend fun writeBackup(out: OutputStream): Written = withContext(Dispatchers.IO) {
         val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views()))
         val at = head.indexOf(NO_TRIPS) + NO_TRIPS.length - 1
-        var count = 0
+        val written = HashSet<String>()
+        val unread = HashSet<String>()
         GZIPOutputStream(out).writer().buffered().use { w ->
             w.write(head, 0, at)
-            for (uuid in db.trips().uuids().asReversed()) {
-                val t = trip(uuid) ?: continue
-                if (count++ > 0) w.write(",")
+            suspend fun write(uuid: String) {
+                val t = trip(uuid)
+                if (t == null) { if (trips.byUuid(uuid) != null) unread += uuid; return }
+                if (written.isNotEmpty()) w.write(",")
                 w.write(HejjeJson.encodeToString(BackupTrip.serializer(), t))
+                written += uuid
             }
+            val first = trips.all()
+            first.forEach { write(it.uuid) }
+            // It took a while: a trip may have been cut in two or joined to another.
+            val now = trips.all()
+            now.forEach { if (it.uuid !in written && it.uuid !in unread) write(it.uuid) }
+            val gone = first.filter { t -> t.uuid !in written && now.none { it.uuid == t.uuid } }
+            if (gone.any { t -> now.any { it.uuid in written && it.startTime < t.endTime && it.endTime > t.startTime } }) throw Joined()
             w.write(head, at, head.length - at)
         }
-        count
+        Written(written.size, unread.size)
+    }
+
+    /** Writes once more when trips were joined meanwhile. */
+    private suspend fun <T> steady(write: suspend () -> T): T {
+        repeat(2) { try { return write() } catch (_: Joined) {} }
+        return write()
     }
 
     /** Writes everything to [file] and reads it back; false when it does not hold what was written. */
     suspend fun safetyCopy(file: java.io.File): Boolean = withContext(Dispatchers.IO) {
         val tmp = java.io.File(file.path + ".tmp")
-        val wrote = tmp.outputStream().use { writeBackup(it) }
+        val wrote = steady { tmp.outputStream().use { writeBackup(it) } }
         var found = 0
         eachTrip(tmp) { found++ }
-        found == wrote && (!file.exists() || file.delete()) && tmp.renameTo(file)
+        found == wrote.trips && (!file.exists() || file.delete()) && tmp.renameTo(file)
     }
 
     /** Hands over the trips in [file] one at a time, and returns the rest of it. */
+    private fun eachTrip(file: java.io.File, take: (BackupTrip) -> Unit): BackupFile = eachTrip(file.inputStream(), take)
+
     @OptIn(ExperimentalSerializationApi::class)
-    private fun eachTrip(file: java.io.File, take: (BackupTrip) -> Unit): BackupFile {
+    private fun eachTrip(input: InputStream, take: (BackupTrip) -> Unit): BackupFile {
         TripsOneByOne.each.set(take)
         try {
-            return BufferedInputStream(file.inputStream()).use { s ->
+            return BufferedInputStream(input).use { s ->
                 s.mark(1)
                 val zipped = s.read() == 0x1f
                 s.reset()
@@ -212,7 +239,10 @@ class BackupManager(
         val start = segs.minOf { it.start }
         val end = segs.maxOf { it.end }
         if (uuid != null && trips.byUuid(uuid) != null) return true
-        return isDuplicate(db.trips().during(start, end).map { Known(it.uuid, it.startTime, it.endTime) }, uuid, start, end)
+        // The same drive under another id: at the same time, and in the same places. Two cars at one hour are two drives.
+        return db.trips().during(start, end).any { o ->
+            SameDrive.shareTime(start, end, o.startTime, o.endTime) && SameDrive.likely(segs, runCatching { trips.byUuid(o.uuid)?.let { trips.segments(it.id) } }.getOrNull().orEmpty())
+        }
     }
 
     /** "Indiranagar → MG Road", to name a trip in a question. */
@@ -274,8 +304,8 @@ class BackupManager(
         db.roadSegments().all().filter { roadKey(it.aLat, it.aLon, it.bLat, it.bLon) in roadKeys }.forEach { db.roadSegments().delete(it.id) }
     }
 
-    suspend fun export(uri: Uri) = withContext(Dispatchers.IO) {
-        context.contentResolver.openOutputStream(uri, "wt")?.use { writeBackup(it) } ?: error("Cannot open file")
+    suspend fun export(uri: Uri): Written = withContext(Dispatchers.IO) {
+        steady { context.contentResolver.openOutputStream(uri, "wt")?.use { writeBackup(it) } ?: error("Cannot open file") }
     }
 
     /** Imports a Hejje backup or a GPX file; the type is detected from the content. */
@@ -321,13 +351,20 @@ class BackupManager(
         file.zones.filter { z -> zones.none { it.lat == z.lat && it.lon == z.lon && it.radiusM == z.radiusM } }
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }
         // The vehicles first, so restored trips find theirs (and are worked out for the right kind).
-        if (file.settings.isNotEmpty()) settings.import(file.settings)
+        if (file.settings.isNotEmpty()) settings.restore(file.settings, all = db.trips().uuids().isEmpty())
     }
 
-    /** A trip of a backup, unless it is here already. */
+    /** Where the bytes of a trip are kept that could not be read here and was put back from a backup. */
+    private val damaged = java.io.File(context.filesDir, DAMAGED)
+
+    /** A trip of a backup, unless it is here already. One that is here but cannot be read is put back. */
     suspend fun restoreTrip(t: BackupTrip): ImportResult {
         val segs = t.segments.map { Segment(it.start, it.end, it.data) }.filter { it.end > it.start }
         if (segs.isEmpty()) return ImportResult(failed = 1)
+        trips.byUuid(t.uuid)?.takeIf { !trips.whole(it.id) }?.let { here ->
+            val back = try { trips.repair(here.id, segs, t.raw, damaged) } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+            return if (back) ImportResult(added = 1) else ImportResult(failed = 1)
+        }
         if (known(t.uuid, segs)) {
             // The trip is here; what belongs to it may still be waiting.
             if (t.extras.isNotEmpty()) trips.byUuid(t.uuid)?.let { extras.take(it.id, t.extras) }
@@ -361,7 +398,8 @@ class BackupManager(
             val end = segs.maxOf { it.end }
             if (isDuplicate(known, null, start, end)) { duplicates++; continue }
             val uuid = UUID.randomUUID().toString()
-            trips.insertTrip(uuid, segs, track.name.orEmpty().takeIf { it != DEFAULT_GPX_NAME }.orEmpty(), null, null, emptyList())
+            // The file does not say whose drive it was: it may have been a walk, or another car.
+            trips.insertTrip(uuid, segs, track.name.orEmpty().takeIf { it != DEFAULT_GPX_NAME }.orEmpty(), null, null, emptyList(), vehicleId = Vehicle.UNSET_ID)
             known += Known(uuid, start, end)
             added++
         }
@@ -372,7 +410,9 @@ class BackupManager(
         val zones = db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }
         val trip = trips.trip(tripId)
         val name = trip?.note?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: DEFAULT_GPX_NAME
-        return Gpx.write(name, "Hejje ${BuildConfig.VERSION_NAME}", Gpx.pointsOf(trips.segments(tripId), zones))
+        val segments = trips.segments(tripId)
+        val onRoads = segments.any { it.data.roads?.gpsRoute != null }
+        return Gpx.write(name, "Hejje ${BuildConfig.VERSION_NAME}", Gpx.pointsOf(segments, zones), context.getString(if (onRoads) R.string.gpx_on_roads else R.string.gpx_recorded))
     }
 
     suspend fun exportGpx(tripId: Long, uri: Uri) = withContext(Dispatchers.IO) {
@@ -382,22 +422,51 @@ class BackupManager(
 
     private val folderLock = Mutex()
 
+    /** Tells this phone's files in the folder from another's. Kept where Android never takes it to another phone. */
+    private val device: String by lazy {
+        val file = java.io.File(context.noBackupFilesDir, "folder-device")
+        runCatching { file.readText() }.getOrNull()?.takeIf { it.matches(Regex(DEVICE)) }
+            ?: UUID.randomUUID().toString().take(8).also { file.writeText(it) }
+    }
+
+    /**
+     * Writes a backup into [tree] and reads it back. Of the older ones only this phone's go, and those from before
+     * files had a phone's name; one with more trips than the new one, or that cannot be read, stays. When a trip here
+     * could not be read, all stay. What was written and how many copies had to stay; null when the folder takes no files.
+     */
+    suspend fun backupInto(tree: DocumentFile, keep: Int, input: (Uri) -> InputStream?, output: (Uri) -> OutputStream?): Pair<Written, Int>? {
+        fun count(f: DocumentFile): Int? = runCatching { var n = 0; eachTrip(input(f.uri) ?: return null) { n++ }; n }.getOrNull()
+        val mine = Regex("${Regex.escape(PREFIX)}$DAY(-$device(-\\d+)?)?${Regex.escape(EXTENSION)}")
+        return steady {
+            var wrote = Written(0, 0)
+            var stayed = 0
+            val done = writeInto(
+                tree, "$PREFIX${LocalDate.now()}-$device$EXTENSION", keep, output, mine = mine::matches, whole = { count(it) == wrote.trips },
+                mayGo = { f -> (wrote.unread == 0 && (count(f) ?: Int.MAX_VALUE) <= wrote.trips).also { if (!it) stayed++ } },
+            ) { wrote = writeBackup(it) }
+            if (done) wrote to stayed else null
+        }
+    }
+
     /** Writes a dated backup into the chosen folder and keeps only the newest few. How it went is kept for Settings. */
     suspend fun autoBackup(): FolderBackup = folderLock.withLock {
         withContext(Dispatchers.IO) {
             val s = settings.current
             val uri = s.backupUri ?: return@withContext FolderBackup.OFF
+            var made: Pair<Written, Int>? = null
             val result = try {
                 val tree = DocumentFile.fromTreeUri(context, uri.toUri())
                 if (tree == null || !tree.canWrite()) FolderBackup.NO_FOLDER
-                else if (writeInto(tree, backupName(), s.backupKeep, { context.contentResolver.openOutputStream(it) }) { writeBackup(it) }) FolderBackup.DONE
-                else FolderBackup.NO_FOLDER
+                else {
+                    made = backupInto(tree, s.backupKeep, { context.contentResolver.openInputStream(it) }) { context.contentResolver.openOutputStream(it) }
+                    if (made != null) FolderBackup.DONE else FolderBackup.NO_FOLDER
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 FolderBackup.FAILED
             }
-            settings.update { if (result == FolderBackup.DONE) it.copy(lastBackup = System.currentTimeMillis(), backupFailed = false) else it.copy(backupFailed = true) }
+            settings.update { if (result == FolderBackup.DONE) it.copy(lastBackup = System.currentTimeMillis(), backupFailed = false, backupUnread = made?.first?.unread ?: 0, backupStayed = made?.second ?: 0) else it.copy(backupFailed = true) }
             result
         }
     }
@@ -407,30 +476,42 @@ class BackupManager(
         const val EXTENSION = ".hejje"
         /** A backup still being written: never counted as one. */
         const val UNFINISHED = "hejje-unfinished-"
+        const val DAMAGED = "damaged"
+        private const val DAY = "\\d{4}-\\d{2}-\\d{2}"
+        private const val DEVICE = "[0-9a-f]{8}"
 
         /**
          * Writes the file [name] into [tree]: under another name first, so an earlier one of the same day is
-         * only replaced by a whole backup, and older ones only go once the new one is there.
+         * only replaced by a [whole] backup, and older ones of [mine] only go once the new one is there, each only when it
+         * [mayGo]: the one with this name stays otherwise, and the new one gets a number.
          * False when the folder takes no files; throws when writing failed.
          */
-        suspend fun writeInto(tree: DocumentFile, name: String, keep: Int, open: (Uri) -> OutputStream?, write: suspend (OutputStream) -> Unit): Boolean {
+        suspend fun writeInto(
+            tree: DocumentFile, name: String, keep: Int, open: (Uri) -> OutputStream?, mine: (String) -> Boolean = { it.startsWith(PREFIX) },
+            whole: suspend (DocumentFile) -> Boolean = { true }, mayGo: suspend (DocumentFile) -> Boolean = { true }, write: suspend (OutputStream) -> Unit,
+        ): Boolean {
             tree.listFiles().filter { it.name?.startsWith(UNFINISHED) == true }.forEach { it.delete() }
             val tmp = tree.createFile("application/octet-stream", UNFINISHED + name) ?: return false
             try {
                 (open(tmp.uri) ?: return false.also { tmp.delete() }).use { write(it) }
+                if (!whole(tmp)) throw java.io.IOException("The backup does not hold what was written")
             } catch (e: Throwable) {
                 runCatching { tmp.delete() }
                 throw e
             }
-            tree.findFile(name)?.delete()
-            if (!runCatching { tmp.renameTo(name) }.getOrDefault(false)) {
+            val old = tree.findFile(name)
+            val free = if (old == null || mayGo(old)) name.also { old?.delete() }
+                else generateSequence(2) { it + 1 }.map { name.removeSuffix(EXTENSION) + "-$it" + EXTENSION }.first { tree.findFile(it) == null }
+            if (!runCatching { tmp.renameTo(free) }.getOrDefault(false)) {
                 // A folder that cannot rename: written again under its own name, and the first copy goes last.
-                val file = tree.createFile("application/octet-stream", name) ?: return false
+                val file = tree.createFile("application/octet-stream", free) ?: return false
                 (open(file.uri) ?: return false).use { write(it) }
+                if (!whole(file)) throw java.io.IOException("The backup does not hold what was written")
                 tmp.delete()
             }
-            tree.listFiles().filter { it.name?.startsWith(PREFIX) == true }
-                .sortedByDescending { it.name }.drop(keep.coerceAtLeast(1)).forEach { it.delete() }
+            // By day; the one just written is the newest, whatever its number.
+            tree.listFiles().filter { f -> f.name.let { it != null && it != free && it != old?.name && mine(it) } }
+                .sortedByDescending { it.name }.drop((keep.coerceAtLeast(1) - 1 - (if (free != name) 1 else 0)).coerceAtLeast(0)).forEach { if (mayGo(it)) it.delete() }
             return true
         }
 

@@ -97,7 +97,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Writing failed: twice more, some minutes apart. A folder that is gone needs you.
         if (result == com.canis.hejje.data.FolderBackup.FAILED && runAttemptCount < RETRIES) return Result.retry()
         when (result) {
-            com.canis.hejje.data.FolderBackup.DONE -> c.notifier.cancel(com.canis.hejje.notify.Notifier.ID_FOLDER)
+            com.canis.hejje.data.FolderBackup.DONE -> c.settings.current.backupUnread.let { if (it > 0) c.notifier.folderBackupFailed(it) else c.notifier.cancel(com.canis.hejje.notify.Notifier.ID_FOLDER) }
             com.canis.hejje.data.FolderBackup.OFF -> {}
             else -> c.notifier.folderBackupFailed()
         }

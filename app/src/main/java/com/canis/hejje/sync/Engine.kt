@@ -89,7 +89,7 @@ class Engine(
         replica.notice(store)
         var tree = Tree(remote, remote.open())
         checkOwn(tree)
-        val others = others(tree)
+        val others = others(tree, r)
         // Read also when only sending: what is there need not go again. Taking it over is another matter.
         old?.invoke(tree, r)
         for (m in others) readLogs(tree, m, r)
@@ -105,6 +105,8 @@ class Engine(
         if (send) deepCheck(tree)
         // In parts: the rest is not there yet.
         r.verified = r.verified && store.unsent == 0
+        if (r.verified) store.missing = missing()
+        r.verified = r.verified && store.missing.isEmpty()
         if (r.verified) store.set(Store.VERIFIED, now().toString())
         if (take) takeOver(tree, r)
         r.leftToTake = waitingTrips()
@@ -118,7 +120,7 @@ class Engine(
     suspend fun look(): Int {
         val tree = Tree(remote, remote.open())
         val r = Report()
-        for (m in others(tree)) readLogs(tree, m, r)
+        for (m in others(tree, r)) readLogs(tree, m, r)
         return waitingTrips()
     }
 
@@ -154,6 +156,27 @@ class Engine(
         }
     }
 
+    /** Trips with a drive or a recording that is in no file of this repository. */
+    private fun missing(): List<String> = db.list(
+        "SELECT id, field, value FROM fields f WHERE kind = 'trip' AND field IN ('drive', 'raw') " +
+            "AND NOT EXISTS(SELECT 1 FROM fields d WHERE d.kind = 'trip' AND d.id = f.id AND d.field = 'deleted' AND d.value = '1')",
+    ) { Change(TRIP, it.text(0)!!, it.text(1)!!, it.text(2)!!, "", null) }.filter { c -> blobs(c).any { store.pathOf(it) == null } }.map { it.id }.distinct()
+
+    /** Hands over what GitHub has of each of [wanted], by id: for what cannot be read here any more. Nothing is noted or changed. */
+    suspend fun bodies(wanted: List<Set<String>>, take: suspend (Int, Map<String, String>) -> Unit) {
+        val tree = Tree(remote, remote.open())
+        for ((n, ids) in wanted.withIndex()) {
+            pause()
+            val paths = ids.mapNotNull(store::pathOf).toSet()
+            val found = HashMap<String, String>()
+            for (file in fetch(tree, paths.mapNotNull { p -> tree.file(p)?.let { p to it } }.toMap()).values) {
+                try { Pack.blobs(file) { id, json -> if (id in ids) found[id] = json } } catch (_: IOException) { /* damaged there too */ }
+                file.delete()
+            }
+            take(n, found)
+        }
+    }
+
     /** Now and then: is every file of this device still there? */
     private fun deepCheck(tree: Tree) {
         val last = store.get(Store.CHECKED)?.toLongOrNull() ?: 0
@@ -172,16 +195,17 @@ class Engine(
 
     // ---- Reading ----
 
-    private fun others(tree: Tree): List<Pair<Manifest, String>> {
+    private fun others(tree: Tree, r: Report): List<Pair<Manifest, String>> {
         val known = store.peers().associateBy { it.device }
         val found = ArrayList<Pair<Manifest, String>>()
         for (device in tree.folder("${Pack.ROOT}/${Pack.DEVICES}").filterValues { it.folder }.keys - store.device) {
-            val git = tree.file(Pack.manifestPath(device)) ?: continue
+            // Without it nobody knows what that device sent: not passed over in silence.
+            val git = tree.file(Pack.manifestPath(device)) ?: run { r.damaged++; null } ?: continue
             if (known[device]?.manifest == git) continue
             val bytes = remote.read(git)
             // Before anything is read or written.
             if ((Manifest.format(bytes) ?: 0) > Manifest.FORMAT) throw SyncStop(SyncStop.Why.NEWER)
-            found += (Manifest.decode(bytes)?.takeIf { it.device == device } ?: continue) to git
+            found += (Manifest.decode(bytes)?.takeIf { it.device == device } ?: run { r.damaged++; null } ?: continue) to git
         }
         return found
     }

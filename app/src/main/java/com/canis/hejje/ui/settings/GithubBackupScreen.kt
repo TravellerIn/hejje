@@ -298,7 +298,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                         result = try {
                             if (github.sync != null) {
                                 ready = github.restoreApart()
-                                if (ready == 0) nothingNew else null
+                                if (ready == 0 && !github.sync.restoreWaits) nothingNew else null
                             } else github.restore().let { r -> String.format(restoredText, r.added, r.duplicates) }
                         } catch (e: GithubError) {
                             reasons[if (e.code == 401) GithubBackup.Reason.BAD_TOKEN else GithubBackup.Reason.NOT_FOUND]
@@ -312,8 +312,13 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                         busy = false
                     }
                 }) { Text(stringResource(R.string.github_restore)) }
-                if (ready > 0) {
-                    Text(pluralStringResource(R.plurals.github_restore_ready, ready, ready), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+                // Places and the like may come back alone. What waits is said also when this page is opened again.
+                val waits = remember(busy) { github.sync?.restoreWaits == true }
+                if (!waits && !busy && remember(busy) { github.sync?.restoreDropped == true }) {
+                    Text(stringResource(R.string.github_restore_dropped), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+                }
+                if (ready > 0 || waits) {
+                    Text(if (ready > 0) pluralStringResource(R.plurals.github_restore_ready, ready, ready) else stringResource(R.string.github_restore_ready_other), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
                     Button({ com.canis.hejje.ui.restart(context) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.github_restore_open)) }
                 }
                 TextButton(
@@ -338,7 +343,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
 }
 
 /** What failed, and what happens next. */
-private fun failReason(code: String): Pair<Int, Int> = when (runCatching { GithubBackup.Reason.valueOf(code) }.getOrNull()) {
+internal fun failReason(code: String): Pair<Int, Int> = when (runCatching { GithubBackup.Reason.valueOf(code) }.getOrNull()) {
     GithubBackup.Reason.BAD_TOKEN -> R.string.github_fail_token to R.string.github_help_token
     GithubBackup.Reason.PUBLIC -> R.string.github_fail_public to R.string.github_help_public
     GithubBackup.Reason.NOT_FOUND, GithubBackup.Reason.NO_WRITE, GithubBackup.Reason.BAD_REPO -> R.string.github_fail_repo to R.string.github_help_repo
@@ -348,6 +353,7 @@ private fun failReason(code: String): Pair<Int, Int> = when (runCatching { Githu
     GithubBackup.Reason.NEWER -> R.string.github_fail_newer to R.string.github_help_newer
     GithubBackup.Reason.NO_SPACE -> R.string.github_fail_space to R.string.github_help_space
     GithubBackup.Reason.PAUSED -> R.string.github_fail_paused to R.string.github_help_paused
+    GithubBackup.Reason.BROKEN -> R.string.github_fail_broken to R.string.github_help_broken
     else -> R.string.github_fail_network to R.string.github_help_network
 }
 

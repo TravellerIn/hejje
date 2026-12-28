@@ -147,7 +147,8 @@ you ask and the answers are gone when you leave the page; only queries you pin a
 ## Sharing, export and backup
 
 You decide when to share a trip picture, export a GPX file or make a backup. Shared and exported
-files go only where you send them. Automatic backups are written to a folder you choose. Backup files
+files go only where you send them. Automatic backups are written to a folder you choose, with a
+random number in their name that tells this phone's files from another's. Backup files
 also hold the queries you pinned in Ask Engine.
 
 ## Deleting your data

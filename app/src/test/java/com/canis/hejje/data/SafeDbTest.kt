@@ -137,6 +137,12 @@ class SafeDbTest {
         }
     }
 
+    @Test fun anOlderHejje_saysThatTheTripsNeedANewerOne() {
+        old(9)
+        java.io.RandomAccessFile(file, "rw").use { it.seek(60); it.writeInt(HejjeDb.VERSION + 1) }
+        assertEquals(SafeDb.Problem.NEWER, SafeDb.problem(app, name))
+    }
+
     @Test fun withoutSpace_nothingIsTouched() {
         old(9)
         val bytes = file.readBytes()
