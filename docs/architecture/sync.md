@@ -71,6 +71,11 @@ body and points to it; the old one stays in the repository. `raw` lists the raw 
 roads is no edit: it goes in `fit`, which counts only while the GPS part underneath is the same. A recording that is
 still going on is not in `trips`, so it is never sent.
 
+A `fit` or an `extra` can be of the drive as it was cut for a while. A phone passes over what does not fit its trip, and
+looks again when the trip is cut or put back. When one that does not fit was told last, the phone that has a fitting one tells
+it again. What is noted but nowhere to be had any more (two phones looked the same up, one result stood for both, and the
+other phone moves to a new repository) is dropped from the notes together with its mark, so what is here is told instead.
+
 ### Which edit wins
 
 A hybrid logical clock: `(milliseconds, counter, device id)`, as text that sorts. A device's clock is never behind
