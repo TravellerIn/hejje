@@ -158,7 +158,8 @@ class ScreensTest {
 
     @Test fun tripsList_showsSummaryAndGroupedTrips() {
         awaitTrips()
-        rule.onNodeWithText("This week", substring = true, ignoreCase = true).assertIsDisplayed()
+        // The heading alone: on a Monday the card also says "No drives yet this week".
+        rule.onNodeWithText("This week", ignoreCase = true).assertIsDisplayed()
         rule.onNodeWithText(newestDay()).assertIsDisplayed()
         rule.onNodeWithText("Parked", substring = true).assertIsDisplayed()
         assertEquals(6, runBlocking { app.container.trips.all().size })
