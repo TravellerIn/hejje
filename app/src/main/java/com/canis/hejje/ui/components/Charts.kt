@@ -191,8 +191,8 @@ fun Heatmap(
         items(weeks) { w ->
             val monday = start.plusWeeks(w.toLong())
             Column(verticalArrangement = Arrangement.spacedBy(gap), horizontalAlignment = Alignment.Start) {
-                // Month name above the first week that contains the 1st of a month.
-                val monthStart = (0..6).map { monday.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 }
+                // Month name above the week that contains the 1st of a month, once that day has come.
+                val monthStart = (0..6).map { monday.plusDays(it.toLong()) }.firstOrNull { it.dayOfMonth == 1 && it <= today }
                 Box(Modifier.height(16.dp).width(cell)) {
                     if (monthStart != null || w == 0) {
                         Text(
