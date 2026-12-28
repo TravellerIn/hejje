@@ -233,7 +233,9 @@ class RecordingFlowTest {
         c = controller()
         c.recover()
         // The very event that woke the app, before what was saved is read.
-        c.carDisconnected(); now += 2_000; c.carConnected()
+        c.carDisconnected()
+        settle()
+        now += 2_000; c.carConnected()
         eventually("live state restored") { c.live.value != null }
         val before = sim.points.size
         sim.t = now
@@ -300,6 +302,10 @@ class RecordingFlowTest {
         val sim = DriveSim(t = now).drive(100, 15f)
         c.feed(sim); settle()
         full = true
+        // These are in the journal only.
+        val from = sim.points.size
+        sim.drive(5, 15f)
+        c.feed(sim, from); settle()
         c = start()
         c.recover()
         eventually("it goes on") { c.live.value != null }
