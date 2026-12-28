@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version number, for example 1.2.0 (add a label such as 1.3.0-auto for a test release)"
+        description: "Version number, for example 1.2.0 (add a label such as 1.3.0-beta for a test release)"
         required: true
         type: string
   push:
@@ -37,9 +37,9 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then RAW="${GITHUB_REF_NAME}"; else RAW="${INPUT_VERSION}"; fi
           VERSION="${RAW#v}"
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+)?$'; then
-            echo "::error::Version must look like 1.2.0 or 1.2.0-auto, got '$RAW'"; exit 1
+            echo "::error::Version must look like 1.2.0 or 1.2.0-beta, got '$RAW'"; exit 1
           fi
-          # A label after the numbers (1.2.0-auto) makes a test release: downloadable from the
+          # A label after the numbers (1.2.0-beta) makes a test release: downloadable from the
           # Releases page, but never offered as an in-app update.
           if echo "$VERSION" | grep -q -- '-'; then echo "prerelease=--prerelease" >> "$GITHUB_OUTPUT"; else echo "prerelease=" >> "$GITHUB_OUTPUT"; fi
           if [ "${GITHUB_REF_TYPE}" != "tag" ] && git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
@@ -115,7 +115,7 @@ jobs:
             --target "${{ github.sha }}" ${{ steps.version.outputs.prerelease }}
 
       # Sends the bundle to the Play Store's internal testing track. Labelled test releases
-      # (1.2.0-auto) stay on GitHub only. Skipped, not failed, until the Play key is set up:
+      # (1.2.0-beta) stay on GitHub only. Skipped, not failed, until the Play key is set up:
       # see "One-time setup: Play Store upload" in the README.
       - name: Check the Play Store key exists
         id: play

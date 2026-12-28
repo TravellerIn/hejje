@@ -21,7 +21,7 @@
 |---|---|
 | **Records by itself** | Starts when the phone connects to a vehicle's Bluetooth; ends when it disconnects or after standing still (15 min by default). Pocket or mount, app closed. |
 | **Any vehicle** | A Garage for cars, motorbikes, scooters and bicycles, each with its own Bluetooth devices and settings. Mark a trip as passenger. |
-| **Honest figures** | Anything that can only be estimated is marked ≈, and figures that don't fit the vehicle are flagged instead of shown as fact. |
+| **Honest figures** | Estimates are marked ≈ or est. What was not measured is said, never shown as zero or as "none". |
 | **Every trip in detail** | Route map coloured by speed, a timeline of stops, linked speed, elevation and braking charts, cruising and top speed. |
 | **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, a map of all roads driven, and Segments you drive often. |
 | **Car data (optional)** | A Bluetooth OBD-II adapter adds engine speed, coolant, fuel use and economy. Read-only. |
@@ -36,6 +36,8 @@
 - If Android blocks a start in the background, a notification lets you start with one tap, and missed connections are caught up when the app next runs.
 - A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are. With an adapter, it warns you when the engine is hot, the battery is not charging or the check engine light is on.
 - Speed comes from GPS plus the phone's motion sensors, so it reacts quickly and reads zero when you stop.
+- A drive survives Android ending the app, the phone running out of storage and a clock changed on the way. When something cannot be saved, a notification says so and Hejje tries again.
+- Time without GPS, or driven while nothing recorded it, is shown as that and not as standing still.
 
 ### Vehicles
 - Add any number of cars, motorbikes, scooters and bicycles in **Settings → Garage**.
@@ -47,7 +49,7 @@
 - Map of the route coloured by speed, a timeline (start, stops of 15 minutes or more, finish) and a fluidity score.
 - The trip's map looks the way the country did from above: the light and weather of that drive, and the forests, grassland and farmland around it as green as satellites measured them that season, with shaded hills and longer shadows from taller buildings.
 - Speed, elevation and hard acceleration/braking charts linked to the map: tap or drag any chart to see where you were. Tap a braking point to see how hard it was, in g.
-- Total and moving time, average, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands.
+- Total and moving time, average while moving, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands.
 - Tags (Commute, Errand, Road trip, Work, or your own) and notes.
 - **Search:** places (start, end and on the way), notes, tags, dates ("12 oct", "last week") and distances ("over 50 km"), typos allowed, best match first. Press Search on the keyboard to find a place on the map and list the trips that went near it.
 
@@ -107,9 +109,18 @@
 - Optional automatic backups, both keeping each trip's vehicle:
   - to a folder on the phone (daily, weekly, monthly or by hand). Each file is read back, and an older one with more trips is never replaced by it
   - to a private GitHub repository of yours: send after each trip, daily, weekly or monthly, and optionally bring back what another phone or tablet of yours changed there (two-way sync; a device that connects for the first time gets the trips already there; deletions from there are only applied after you confirm). Each device writes only in a folder of its own, only what is new is sent, and a backup counts as done once GitHub was asked and has it. Edits made on two devices are joined; when both changed the same thing, the latest is kept, also when a phone's clock is wrong, and the older one stays in the repository. A drive that two phones recorded is kept from both and counted once. Every GPS and OBD reading is kept with the trip, from 1.45.0 on. Saved queries of Analyse are sent too. The access token is stored encrypted on the phone.
+- A backup into a folder is read back before an older one goes, and trips that could not be read are named. A damaged trip is put back from a backup file or from GitHub.
 - **Database health** (Settings › Backup) reads every trip and says plainly what is whole, what is not, and what it cannot know. It changes nothing.
 
 Full details: [Privacy policy](PRIVACY.md).
+
+## Read more
+
+- [How to use Hejje](docs/guide.html): from the first start to a safe backup.
+- [How Hejje works](docs/technical.html): what it receives, its state machines, the mathematics, sync and limits.
+- [Backup and sync](docs/architecture/sync.md), and the [privacy policy](PRIVACY.md).
+
+The first two are single pages: download them and open them in a browser.
 
 ## Get it
 
@@ -118,7 +129,7 @@ Full details: [Privacy policy](PRIVACY.md).
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
 
-Version 1.47.0 changed the app's database. To go back to 1.46 you would have to clear the app's data, so make a backup first.
+**Before updating to 1.52.0, make a full backup file** (Settings › Backup › Export everything) and copy it off the phone. The new version changes the app's database: an older Hejje cannot open it afterwards. The change is made on a checked copy. All tests ran on a computer; nothing of 1.52.0 was tried on a real phone or in a car before its release.
 
 ## Build it
 
@@ -133,7 +144,7 @@ The screenshots in [`docs/store`](docs/store) come from those screen tests.
 
 ### One-time setup: Play Store upload
 
-The release workflow sends each release's bundle (`.aab`) to the Play Store's **internal testing** track. Test releases with a label (`1.3.0-auto`) stay on GitHub only. Until this is set up the upload step is skipped with a warning; the GitHub release still works.
+The release workflow sends each release's bundle (`.aab`) to the Play Store's **internal testing** track. Test releases with a label (`1.3.0-beta`) stay on GitHub only. Until this is set up the upload step is skipped with a warning; the GitHub release still works.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a service account and download a JSON key for it.
 2. In [Play Console](https://play.google.com/console/) → **Users and permissions**, invite the service account's email and give it **Release to testing tracks** for Hejje Guruthu.
