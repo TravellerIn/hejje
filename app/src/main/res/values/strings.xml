@@ -220,7 +220,7 @@
     <!-- Trip detail -->
     <string name="stat_distance">Distance</string>
     <string name="stat_duration">Duration</string>
-    <string name="stat_avg_speed">Average while moving</string>
+    <string name="stat_avg_speed">Avg moving</string>
     <string name="stat_max_speed">Top speed</string>
     <string name="stat_moving">Moving</string>
     <string name="stat_idle">Standing still</string>
@@ -270,7 +270,7 @@
     <string name="tl_not_reminding">Reminder off. Tap to turn it on</string>
     <string name="food_purpose_hint">What for? Food, coffee, fuel…</string>
     <string name="food_sheet_title">What was this stop?</string>
-    <string name="share_avg_speed">Avg while moving</string>
+    <string name="share_avg_speed">Avg moving</string>
     <string name="insights_most_winding">Most winding trip</string>
     <string name="twist_straight">Straight</string>
     <string name="twist_moderate">Moderate</string>
