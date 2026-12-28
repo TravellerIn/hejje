@@ -57,6 +57,8 @@ class Jdbc(file: File) : Sql {
         // Inside its own transaction a thread must see what it just wrote.
         val mine = lock.isHeldByCurrentThread
         (if (mine) lock else readLock).withLock {
+            // A page still reading while the library is exchanged (Restore) just stops: it reads the new one next.
+            if (!mine && read.isClosed) throw kotlinx.coroutines.CancellationException("The library was closed")
             (if (mine) write else read).prepareStatement(sql).use { s -> bind(s, args); s.executeQuery().use { r -> val row = At(r); while (r.next()) take(row) } }
         }
     }

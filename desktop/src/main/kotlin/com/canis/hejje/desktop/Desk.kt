@@ -176,6 +176,8 @@ class Desk(
             } finally {
                 new.close()
             }
+            // Edited here while the new one was being made: the new one does not have it.
+            if (library.store.unsent > 0) throw Told("Something was edited here meanwhile. The library was not changed. Sync, then restore again.")
             library.close()
             val old = File(dir, OLD)
             clear(old)

@@ -121,6 +121,21 @@ class DeskTest {
         assertEquals(d.library.all(), a.lib.all())
     }
 
+    @Test fun anEditMadeWhileRestoring_isNotLost_andPagesStillReadingJustStop() = runBlocking {
+        val a = phone(0); for (n in 0 until 3) a.record(s.drive(n, 0)); a.sync()
+        val at = File(dir, "e"); var edit: (() -> Unit)? = null
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { c -> if (File(at, "library-new.db").exists()) edit?.also { edit = null; it() }; c.proceed(c.request()) }.addInterceptor(hub).build()
+        val d = Desk(at, MemoryVault(), "https://api.github.test", http).also { open += it }
+        assertTrue(d.connect("me/backup", "t")); assertTrue(d.state.value.error, d.sync())
+        val id = d.library.trips(Filter()).first().id
+        edit = { d.library.setNote(id, "just now") }
+        assertFalse(d.restore()); assertTrue("" + d.state.value.error, "meanwhile" in d.state.value.error.orEmpty())
+        assertEquals("just now", d.library.trip(id)!!.note)
+        assertTrue(d.state.value.error, d.sync()); val old = d.library
+        assertTrue(d.state.value.error, d.restore()); assertEquals("just now", d.library.trip(id)!!.note)
+        assertTrue(runCatching { old.trips(Filter()) }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+    }
+
     @Test fun whatGoesWrong_isSaidPlainly_andNothingIsLost() = runBlocking {
         val a = phone(0); for (n in 0 until 3) a.record(s.drive(n, 0)); a.sync()
         val d = connected(); d.sync()
