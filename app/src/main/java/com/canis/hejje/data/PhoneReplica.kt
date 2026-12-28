@@ -511,11 +511,13 @@ class PhoneReplica(
                 trips.applyFromBackup(uuid, segs, note, start ?: here.startPlace, end ?: here.endPlace, tags, if (TripFields.VEHICLE in f) vehicle else here.vehicleId, if (TripFields.VEHICLE in f) passenger else here.passenger, editedAt, pieces)
             } else trips.applyLight(uuid, note, start ?: here.startPlace, end ?: here.endPlace, tags, editedAt)
         }
+        val otherFit = f[TripFields.FIT]?.let { it.waiting && DriveRef.of(it.value)?.gps != f[TripFields.DRIVE]?.value?.let(DriveRef::of)?.gps } == true
         val row = db.trips().mark(uuid) ?: return Taken.LATER
         // Still not readable, as long as nothing took its place.
         val mark = Mark.of(row).let { m -> store.db.one("SELECT mark FROM marks WHERE kind = 'trip' AND id = ?", uuid) { Mark.of(it.text(0)!!) }?.takeIf { here != null && m.segments == before?.segments && m.raw == before.raw }?.let { Mark(m.light, it.segments, it.raw) } ?: m }
             // The same drive as here, after others in between: that it is on the roads here was perhaps never told. Looked at again.
-            .let { if (here != null && it.segments == before?.segments && f[TripFields.DRIVE]?.waiting == true) Mark(it.light, "", it.raw) else it }
+            // So it is when the line on the roads that was told last is for the drive as it was cut for a while.
+            .let { if (here != null && it.segments == before?.segments && (f[TripFields.DRIVE]?.waiting == true || otherFit)) Mark(it.light, "", it.raw) else it }
         db.changes().forget(uuid)
         store.db.tx {
             store.db.run("DELETE FROM aside WHERE id = ?", uuid)

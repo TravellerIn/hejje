@@ -573,6 +573,22 @@ class PhoneSyncTest {
         assertEquals(whole.first().start, b.trips.byUuid("a")!!.startTime); assertTrue(b.trips.byUuid("a")!!.passenger)
     }
 
+    /** One phone puts a half on the roads while the other has the whole drive back, and on them: the half's line is no use to it. */
+    @Test fun aRoadLineForTheDriveAsItWas_doesNotHideTheOneThatFits() = runBlocking {
+        val (a, b) = pair()
+        suspend fun roads(d: Device) = d.trips.replaceSegments(d.id("a"), d.trips.segments(d.id("a")).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) })
+        val t = b.trips.byUuid("a")!!
+        val undo = b.trips.trim(t.id, t.startTime + 15_000, t.endTime - 15_000)!!
+        settled(a, b)
+        real += 60_000; b.trips.undo(undo); b.sync.notice()
+        real += 60_000; roads(b); b.sync.notice()
+        // Told last, and of the drive as it was cut.
+        real += 60_000; repeat(3) { a.note("a", "n$it"); a.sync.notice() }; roads(a); a.gh.syncBoth()
+        b.gh.syncBoth(); settled(a, b)
+        assertTrue("put on the roads on both", listOf(a, b).all { d -> d.trips.segments(d.id("a")).all { it.data.roads != null } })
+        assertEquals(t.startTime, a.trips.byUuid("a")!!.startTime)
+    }
+
     @Test fun lookedUpDetails_cutOffAnywhere_arriveWhole() = runBlocking {
         val (a, b) = pair()
         look(a, "a"); look(a, "b")
