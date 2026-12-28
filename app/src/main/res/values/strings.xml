@@ -117,8 +117,8 @@
     <string name="notif_saving">Saving trip…</string>
     <string name="notif_waiting_gps">Waiting for GPS…</string>
     <string name="notif_summary_title">Trip finished: %1$s in %2$s</string>
-    <string name="notif_summary_text">Average %1$s · %2$s · fluidity %3$d</string>
-    <string name="notif_summary_text_plain">Average %1$s · %2$s</string>
+    <string name="notif_summary_text">Average while moving %1$s · %2$s · fluidity %3$d</string>
+    <string name="notif_summary_text_plain">Average while moving %1$s · %2$s</string>
     <string name="recording_now">Recording</string>
 
     <!-- Problems shown in Recording health -->
@@ -220,7 +220,7 @@
     <!-- Trip detail -->
     <string name="stat_distance">Distance</string>
     <string name="stat_duration">Duration</string>
-    <string name="stat_avg_speed">Average speed</string>
+    <string name="stat_avg_speed">Average while moving</string>
     <string name="stat_max_speed">Top speed</string>
     <string name="stat_moving">Moving</string>
     <string name="stat_idle">Standing still</string>
@@ -240,6 +240,8 @@
     <string name="tl_top">top %1$s</string>
     <string name="tl_circuity">%1$s× the straight line</string>
     <string name="stat_smoothness">Fluidity</string>
+    <string name="fluidity_note">Fluidity is Hejje\'s own score: how evenly the speed changed, with something taken off for each hard event. Traffic lowers it too. It says nothing about safety.</string>
+    <string name="chart_average">average %1$s</string>
     <string name="stat_smoothness_value">%1$d / 100</string>
     <string name="stat_cornering">Cornering</string>
     <string name="channel_food">Stop reminders</string>
@@ -268,7 +270,7 @@
     <string name="tl_not_reminding">Reminder off. Tap to turn it on</string>
     <string name="food_purpose_hint">What for? Food, coffee, fuel…</string>
     <string name="food_sheet_title">What was this stop?</string>
-    <string name="share_avg_speed">Avg speed</string>
+    <string name="share_avg_speed">Avg while moving</string>
     <string name="insights_most_winding">Most winding trip</string>
     <string name="twist_straight">Straight</string>
     <string name="twist_moderate">Moderate</string>
@@ -305,7 +307,7 @@
     <string name="stretch_by_time">By time of day</string>
     <string name="stretch_each">Each drive</string>
     <string name="stretch_this_trip">This trip</string>
-    <string name="stretch_avg">%1$s average</string>
+    <string name="stretch_avg">%1$s average, stops included</string>
     <string name="stretch_waited">waited %1$s</string>
     <string name="stretch_map_description">Map of the roads you have driven. Tap to choose where a segment starts and ends.</string>
     <string name="stretch_chart_description">Each drive along this segment by time of day and how long it took. The same drives are listed below.</string>
@@ -340,8 +342,8 @@
     <string name="detail_style">Driving style</string>
     <string name="detail_elevation">Elevation</string>
     <string name="detail_no_elevation">No altitude was recorded for this trip.</string>
-    <string name="detail_elevation_baro">Measured with the phone’s barometer.</string>
-    <string name="detail_elevation_gps">Estimated from GPS, so small hills may be missed.</string>
+    <string name="detail_elevation_baro">Climbs are measured with the phone’s barometer. How high the road lies comes from GPS, and can be off by up to about 100 m on some phones.</string>
+    <string name="detail_elevation_gps">Estimated from GPS: small hills may be missed, and how high the road lies can be off by up to about 100 m on some phones.</string>
     <string name="detail_trim">Trim start or end</string>
     <string name="detail_trim_hint">Drag the handles to keep only the part between them. The dot on the map follows.</string>
     <string name="detail_split">Split in two</string>
@@ -575,9 +577,9 @@
     <string name="settings_follow_roads_summary">Trip lines follow the roads and distances are measured along them. Off shows the GPS line and distance.</string>
     <string name="insights_roads_note">Distances now follow the roads, so totals may differ a little from before.</string>
     <string name="settings_map_weather">Weather on trip maps</string>
-    <string name="settings_map_weather_summary">Rain, cloud and mist as they were. Sends the date and rough area (about 10 km) to Open-Meteo</string>
+    <string name="settings_map_weather_summary">Rain, cloud and mist as a weather model has them. Sends the date and rough area (about 10 km) to Open-Meteo</string>
     <string name="settings_map_land">Real land on trip maps</string>
-    <string name="settings_map_land_summary">Forests, grassland and farms, as green as they were. Asks NASA for the wider area (150 km or more) and that time of year</string>
+    <string name="settings_map_land_summary">Forests, grassland and farms, as green as they were, or usually are at that time of year. Asks NASA for the wider area (150 km or more) and that time of year</string>
     <string name="map_full">Full screen map</string>
     <string name="map_shrink">Shrink map</string>
     <string name="map_recentre">Recentre map</string>
@@ -762,7 +764,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_welcome_title">Every drive, recorded for you</string>
-    <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle\'s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Everything stays on this phone.</string>
+    <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle\'s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Your trips are kept on this phone. To draw maps and name places, Hejje asks map, weather and nature services on the internet; most of it can be turned off in Settings.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_location_title">Allow location</string>
     <string name="onboarding_location_body">The app needs your precise location to draw the route and measure distance and speed. Choose “Precise” and “While using the app”.</string>
@@ -963,7 +965,7 @@
     <string name="info_about">About %1$s</string>
     <string name="stat_cruising">Cruising</string>
     <string name="approx_value">≈ %1$s</string>
-    <string name="cruising_note">Cruising is the speed you held for the most time while moving, in steps of 5 km/h. Crawling traffic under 10 km/h is left out.</string>
+    <string name="cruising_note">Cruising is the speed you held for the most time while moving, in steps of 5 km/h. Crawling traffic under 10 km/h is left out. Over several trips, each trip counts whole for its own cruising speed.</string>
     <string name="timeline_note">Only stops of 15 minutes or more count as stops. Shorter waits are part of standing-still or parked time.</string>
     <string name="stops_none">None</string>
     <string name="stops_value">%1$d · %2$s</string>
@@ -1223,7 +1225,7 @@
     <string name="usual_title">Compared to usual</string>
     <string name="usual_title_last">Compared to last time</string>
     <string name="usual_title_two">Compared to the last two</string>
-    <string name="usual_note">Similar drives start and end within 300 m of this one and share at least 80% of its roads in the same direction, in the same kind of vehicle. Only drives before this one count; drives as a passenger are left out.\n\nUsual is the middle one when they are sorted by time, so one very slow day does not change it. It comes from the latest 20 within 12 months. With five or more that set off within an hour of this one\u2019s time of day, only those are compared.\n\nNormal is where half of the drives fall, from eight drives. Unusual is far outside it.\n\nStanding still is all the time not moving: traffic, signals and stops. Average speed is while moving.</string>
+    <string name="usual_note">Similar drives start and end within 300 m of this one and share at least 80% of its roads in the same direction, in the same kind of vehicle. Only drives before this one count; drives as a passenger are left out.\n\nUsual is the middle one when they are sorted by time, so one very slow day does not change it. It comes from the latest 20 within 12 months, or from all earlier ones when fewer than eight are that recent. With five or more that set off within an hour of this one\u2019s time of day, only those are compared.\n\nNormal is where half of the drives fall, from eight drives. Unusual is far outside it.\n\nStanding still is all the time not moving: traffic, signals and stops. Average speed is while moving.</string>
     <string name="usual_same">About the same as usual</string>
     <string name="usual_same_last">About the same</string>
     <string name="usual_longer">%1$s longer than usual</string>
@@ -1455,7 +1457,7 @@
     <string name="query_open">Open trip</string>
     <string name="query_see">See %1$d trips</string>
     <string name="query_schema">Schema</string>
-    <string name="query_schema_text">Every table and column. Tap a name to put it in your query. An empty value means there was no reading, not zero.</string>
+    <string name="query_schema_text">Every table and column. Tap a name to put it in your query. An empty value means there was no reading, not zero. Dates and hours are in the time zone the phone is set to now.</string>
     <string name="query_schema_find">Find a table or column</string>
     <string name="query_schema_none">No table or column like that.</string>
     <string name="query_type_text">Text</string>

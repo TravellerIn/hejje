@@ -229,6 +229,24 @@ class AnalyseTest {
         assertFalse(copy.query("select 1 union select 2", maxRows = 2).more)
     }
 
+    @Test fun aFile_getsEveryRow_alsoThoseThePageHasNoRoomFor() = runBlocking {
+        val sql = "with recursive n(x) as (select 1 union all select x + 1 from n where x < 7000) select x, 'é' as y from n"
+        assertTrue("the page is cut", copy.query(sql).let { it.more && it.rows.size == AnalyseDb.MAX_ROWS })
+        val text = StringBuilder()
+        copy.all(sql, { text.append(com.canis.hejje.domain.Csv.head(it)) }) { text.append(com.canis.hejje.domain.Csv.line(it)) }
+        val lines = text.toString().trim().lines()
+        assertEquals(7001, lines.size); assertEquals("7000,é", lines.last())
+    }
+
+    @Test fun climbWithoutAnyHeight_isNotKnown_andNotZero() = runBlocking {
+        val id = facts.first().id
+        val e = db.trips().trip(id)!!
+        db.trips().update(e.copy(altMin = null, altMax = null, elevGain = 0f))
+        copy.refresh()
+        assertEquals(listOf<Any?>(null), copy.query("select climb_m from trips where id = $id").rows[0])
+        assertNull(copy.facts().first { it.id == id }.climbM)
+    }
+
     @Test fun theListOfTables_isWhatTheDatabaseHas() = runBlocking {
         for (t in SqlText.TABLES) assertEquals(t.name, t.columns, copy.query("select * from ${t.name} limit 1").columns)
         assertEquals("whole numbers divide without losing the rest", 0.5, copy.query("select 1.0 * moving_min / (moving_min * 2) from trips where moving_min > 0 limit 1").rows[0][0])

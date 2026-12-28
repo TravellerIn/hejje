@@ -23,7 +23,7 @@ object ObdFormat {
     /** Distance per unit of fuel: "15.8 km/L", "37.2 mpg", "22.0 km/kg". */
     fun economy(kmPerUnit: Float, unit: String, miles: Boolean): String = when {
         kmPerUnit.isNaN() || kmPerUnit <= 0f -> "–"
-        miles && unit == "L" -> String.format(Locale.getDefault(), "%.1f mpg", kmPerUnit * 2.352146f)
+        miles && unit == "L" -> String.format(Locale.getDefault(), "%.1f mpg (US)", kmPerUnit * 2.352146f)
         miles -> String.format(Locale.getDefault(), "%.1f mi/%s", kmPerUnit / 1.609344f, unit)
         else -> String.format(Locale.getDefault(), "%.1f km/%s", kmPerUnit, unit)
     }
@@ -34,7 +34,7 @@ object ObdFormat {
 
     /** Economy as a whole number and its unit: 25 and "km/L", 59 and "mpg", 16 and "mi/kg". */
     fun wholeEconomy(kmPerUnit: Float, unit: String, miles: Boolean): Pair<Int, String> = when {
-        miles && unit == "L" -> (kmPerUnit * 2.352146f).roundToInt() to "mpg"
+        miles && unit == "L" -> (kmPerUnit * 2.352146f).roundToInt() to "mpg (US)"
         miles -> (kmPerUnit / 1.609344f).roundToInt() to "mi/$unit"
         else -> kmPerUnit.roundToInt() to "km/$unit"
     }

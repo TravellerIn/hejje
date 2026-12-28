@@ -52,7 +52,6 @@ GitHub release), and the privacy policy is published.
 > WATCH THE DRIVE AS IT HAPPENS
 > • A live map that turns with you, with an arrow, or a tiger that walks and runs at your speed
 > • The road and area you're on, your speed, distance and time
-> • Seven map styles with light and dark looks, 3D buildings, heading-up or north-up
 >
 > YOUR DATA STAYS YOURS
 > • Trips are stored only on your phone
@@ -83,7 +82,7 @@ rating: Everyone / PEGI 3.
 **Ads**: No ads.
 
 **App access** (for reviewers): "All features are available without an account. Recording starts
-automatically when the phone connects to the car chosen in Settings → Car. Without a car, start
+automatically when the phone connects to the car chosen in Settings → Garage. Without a car, start
 and stop a recording with the Record button on the Trips screen or the Quick Settings tile."
 
 **News app / COVID / Government / Financial features**: No.

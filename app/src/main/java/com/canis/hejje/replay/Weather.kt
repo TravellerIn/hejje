@@ -129,7 +129,11 @@ object Weather {
             if (i < 0) return@mapNotNull null
             fun num(name: String) = h[name]?.jsonArray?.getOrNull(i)?.jsonPrimitive?.doubleOrNull
             val cloud = num("cloud_cover") ?: return@mapNotNull null
-            Hour(sec, cloud, num("precipitation") ?: 0.0, num("visibility") ?: 20_000.0, h["weather_code"]?.jsonArray?.getOrNull(i)?.jsonPrimitive?.intOrNull ?: 0)
+            // Without its rain or its kind of weather an hour is not known: that is not dry and clear.
+            val rain = num("precipitation") ?: return@mapNotNull null
+            val code = h["weather_code"]?.jsonArray?.getOrNull(i)?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+            // The archive never has how far one could see; mist is told by the code then.
+            Hour(sec, cloud, rain, num("visibility") ?: 20_000.0, code)
         }
         return out.takeIf { it.isNotEmpty() }
     }

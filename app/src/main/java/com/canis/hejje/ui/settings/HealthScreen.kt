@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +101,7 @@ fun rememberResumeTick(): Int {
  */
 @SuppressLint("BatteryLife") // a drive recorder must run in the background; the user is asked explicitly
 @Composable
-fun rememberFixer(onCar: () -> Unit, onDone: () -> Unit = {}): (HealthId) -> Unit {
+fun rememberFixer(onCar: () -> Unit, told: Boolean = false, onDone: () -> Unit = {}): (HealthId) -> Unit {
     val context = LocalContext.current
     val container = LocalContainer.current
     val scope = rememberCoroutineScope()
@@ -111,6 +113,15 @@ fun rememberFixer(onCar: () -> Unit, onDone: () -> Unit = {}): (HealthId) -> Uni
         if (blocked && asked > 1) context.openAppSettings()
         onDone()
     }
+    // Android wants it said beforehand what a location read in the background is for. [told]: the page says it already.
+    var tell by remember { mutableStateOf(false) }
+    if (tell && Build.VERSION.SDK_INT >= 29) AlertDialog(
+        onDismissRequest = { tell = false },
+        title = { Text(stringResource(R.string.onboarding_background_title)) },
+        text = { Text(stringResource(R.string.onboarding_background_body)) },
+        confirmButton = { TextButton(onClick = { tell = false; permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }) { Text(stringResource(R.string.onboarding_background_action)) } },
+        dismissButton = { TextButton(onClick = { tell = false }) { Text(stringResource(R.string.action_cancel)) } },
+    )
     val settingsPage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onDone() }
     fun open(intent: Intent) {
         runCatching { settingsPage.launch(intent) }.onFailure { context.openAppSettings() }
@@ -121,7 +132,7 @@ fun rememberFixer(onCar: () -> Unit, onDone: () -> Unit = {}): (HealthId) -> Uni
             HealthId.LOCATION -> permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             HealthId.BACKGROUND_LOCATION -> when {
                 !Health.hasFine(context) -> permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                Build.VERSION.SDK_INT >= 29 -> permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+                Build.VERSION.SDK_INT >= 29 -> if (!told) tell = true else permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
                 else -> onDone()
             }
             HealthId.LOCATION_ON -> open(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))

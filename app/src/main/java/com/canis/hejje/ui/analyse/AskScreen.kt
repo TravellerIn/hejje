@@ -309,7 +309,7 @@ private fun ColumnScope.Question(q: Asked, bad: String?, pin: String?, onEdit: (
 private fun Reply(a: Answer, all: AnalyseState, f: Formatter, sql: String, onCsv: () -> Unit, onFollow: (Int) -> Unit, onMap: () -> Unit, onAll: (Look) -> Unit) {
     val haptics = rememberHaptics()
     val ms = stringResource(R.string.query_ms, a.done.result.ms)
-    if (a.rows.isEmpty()) { EngineSays(Lane.IDLING, stringResource(R.string.query_none), ms); return }
+    if (a.rows.isEmpty()) { EngineSays(Lane.IDLING, stringResource(R.string.query_none), ms); Unread(all); return }
     // The first figure's highest, when a single row has it.
     val most = remember(a) { a.highest() }
     val count = rowCount(a.done)
@@ -333,6 +333,12 @@ private fun Reply(a: Answer, all: AnalyseState, f: Formatter, sql: String, onCsv
             }
         }
     }
+    Unread(all)
+}
+
+/** What the answer does not hold because it could not be read: said also when nothing was found. */
+@Composable
+fun Unread(all: AnalyseState) {
     if (all.unread > 0) Text(pluralStringResource(R.plurals.analyse_note_unread, all.unread, all.unread), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

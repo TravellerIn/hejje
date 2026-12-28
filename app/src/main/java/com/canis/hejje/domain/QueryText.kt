@@ -9,7 +9,7 @@ import kotlin.math.roundToLong
  * (km, min, l, kmh…); the raw answer is always one touch away. [fuelUnit] is kg when all trips burn CNG,
  * and null when some do: a figure then goes without a unit.
  */
-class QueryText(columns: List<String>, private val rows: List<List<Any?>>, private val duration: (Long) -> String, private val fuelUnit: String? = "L", private val locale: Locale = Locale.getDefault()) {
+class QueryText(columns: List<String>, private val rows: List<List<Any?>>, private val duration: (Long) -> String, private val fuelUnit: String? = "L", private val locale: Locale = Locale.getDefault(), trip: Set<String>? = null) {
     class Column(val name: String, val index: Int, val number: Boolean, val title: String, val text: (Any?) -> String) {
         /** Without the table it came from: SQLite on Android 8 calls "t.week" just that, later ones "week". */
         val plain: String = plain(name)
@@ -23,7 +23,7 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
     }
 
     /** Says which trip a row is about. */
-    val id: Column? = this.columns.firstOrNull { it.number && it.plain == "trip_id" } ?: this.columns.firstOrNull { it.number && it.plain == "id" }
+    val id: Column? = if (trip != null) this.columns.firstOrNull { it.number && it.plain in trip } else this.columns.firstOrNull { it.number && it.plain == "trip_id" } ?: this.columns.firstOrNull { it.number && it.plain == "id" }
     /** Rows with a position belong on a map. */
     val lat: Column? = this.columns.firstOrNull { it.number && it.plain == "lat" }
     val lon: Column? = this.columns.firstOrNull { it.number && it.plain == "lon" }
@@ -47,10 +47,12 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
 
     private fun format(name: String, most: Double): (Any) -> String {
         // Where a group begins has the unit of what is grouped.
-        val n = base(plain(name))
+        val n = measured(base(plain(name)))
         fun ends(vararg s: String) = s.any { n == it || n.endsWith("_$it") }
         fun fix(d: Int, unit: String = ""): (Any) -> String = { v -> String.format(locale, "%,.${d}f", (v as Number).toDouble()) + unit }
         return when {
+            // A name somebody made up, or so much of one thing for each of another: no unit is better than a wrong one.
+            n in VAGUE || "_per_" in n && !n.contains("per_100_km") -> { v -> if (v is Double) plain(v) else String.format(locale, "%,d", (v as Number).toLong()) }
             ends("id", "year", "day_no", "hour", "sec") -> { v -> if (v is Double) plain(v) else v.toString() }
             n.contains("per_100_km") -> fix(1)
             ends("kmh") -> fix(0, " km/h")
@@ -104,6 +106,11 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         private val NUMBER = Regex("-?\\d[\\d.,\u00a0\u202f]*( ?[^\\d\\s]{1,5})?")
         private fun isFrom(n: String) = n.endsWith("_from") || "_from_" in n
         private fun base(n: String) = if (isFrom(n)) n.replaceFirst(Regex("_from(?=_|$)"), "") else n
+        private val VAGUE = setOf("c", "l", "m", "min")
+        private val KNOWN = SqlText.TABLES.flatMap { it.columns }.toSet()
+
+        /** "km_min" is the least of km, not minutes. */
+        private fun measured(n: String): String = if (n in KNOWN) n else n.substringBeforeLast('_').takeIf { n.substringAfterLast('_') in WAYS && it in KNOWN } ?: n
         fun isId(name: String) = ID.matches(plain(name))
         private val WORDS = mapOf(
             "km" to "Distance", "kmpl" to "Economy", "moving_min" to "Moving", "standing_min" to "Standing still", "total_min" to "Total time", "kmh" to "Speed", "at" to "Time",

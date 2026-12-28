@@ -120,28 +120,36 @@ class AnalyseDb(
         return reading { d -> run(d, one, limitMs, maxRows) }
     }
 
-    private suspend fun run(d: SQLiteDatabase, sql: String, limitMs: Long, maxRows: Int): QueryResult = coroutineScope {
+    /** Every row of [sql], handed on one by one: for a file, which has room for more than a page. */
+    suspend fun all(sql: String, columns: (List<String>) -> Unit, row: (List<Any?>) -> Unit) {
+        val one = SqlText.single(sql)
+        reading { d -> run(d, one, FILE_LIMIT_MS, Int.MAX_VALUE, columns, row) }
+    }
+
+    /** With [each], the rows go there and are not kept. */
+    private suspend fun run(d: SQLiteDatabase, sql: String, limitMs: Long, maxRows: Int, named: (List<String>) -> Unit = {}, each: ((List<Any?>) -> Unit)? = null): QueryResult = coroutineScope {
         val stop = CancellationSignal()
         val clock = launch(Dispatchers.Default) { try { delay(limitMs) } finally { stop.cancel() } }
         try {
             val from = System.nanoTime()
             d.rawQuery(sql, null, stop).use { c ->
-                val columns = c.columnNames.toList()
+                val columns = c.columnNames.toList().also(named)
                 val rows = ArrayList<List<Any?>>()
                 var bytes = 0L
                 while (rows.size < maxRows && bytes < MAX_BYTES && c.moveToNext()) {
                     ensureActive()
-                    rows += List(columns.size) { i ->
+                    val row = List(columns.size) { i ->
                         when (c.getType(i)) {
                             Cursor.FIELD_TYPE_NULL -> null
                             Cursor.FIELD_TYPE_INTEGER -> c.getLong(i)
                             Cursor.FIELD_TYPE_FLOAT -> c.getDouble(i)
-                            Cursor.FIELD_TYPE_BLOB -> c.getBlob(i).also { bytes += it.size }
-                            else -> c.getString(i).also { bytes += it.length * 2L }
+                            Cursor.FIELD_TYPE_BLOB -> c.getBlob(i).also { if (each == null) bytes += it.size }
+                            else -> c.getString(i).also { if (each == null) bytes += it.length * 2L }
                         }
                     }
+                    if (each != null) each(row) else rows += row
                 }
-                val more = !c.isLast && !c.isAfterLast && c.count > rows.size
+                val more = each == null && !c.isLast && !c.isAfterLast && c.count > rows.size
                 QueryResult(columns, rows, more, (System.nanoTime() - from) / 1_000_000)
             }
         } catch (e: OperationCanceledException) {
@@ -261,7 +269,8 @@ class AnalyseDb(
         put("tags", t.tags.map { it.name }.sorted().joinToString(", ").ifEmpty { null })
         put("metres", e.distanceM); put("moving_ms", e.movingMs); put("standing_ms", e.idleMs)
         put("top", e.maxSpeed.toDouble()); put("cruising", e.cruising?.toDouble())
-        put("hard_brakes", e.hardBrakes); put("hard_accels", e.hardAccels); put("climb", e.elevGain.toDouble())
+        put("hard_brakes", e.hardBrakes); put("hard_accels", e.hardAccels); // Without any height the climb is not known, which is not none.
+        put("climb", if (e.altMin == null) null else e.elevGain.toDouble())
         put("start_lat", e.startLat); put("start_lon", e.startLon); put("end_lat", e.endLat); put("end_lon", e.endLon)
     }
 
@@ -336,7 +345,7 @@ class AnalyseDb(
             DriveFacts(
                 long("id"), LocalDateTime.ofEpochSecond(long("start_local"), 0, ZoneOffset.UTC), long("vehicle_id"), long("passenger") == 1L, text("from_place"), text("to_place"),
                 tags[long("id")].orEmpty(), num("metres"), long("end_ms") - long("start_ms"), long("moving_ms"), long("standing_ms"), num("top"), numOrNull("cruising"),
-                long("hard_brakes").toInt(), long("hard_accels").toInt(), num("climb"), numOrNull("fuel"), text("fuel_unit"), num("eco_metres"), num("eco_fuel"), numOrNull("idle_fuel"),
+                long("hard_brakes").toInt(), long("hard_accels").toInt(), numOrNull("climb"), numOrNull("fuel"), text("fuel_unit"), num("eco_metres"), num("eco_fuel"), numOrNull("idle_fuel"),
                 numOrNull("coolant"), numOrNull("warm_up_ms")?.toLong(), num("rpm_ms"), long("rpm_moving_ms"), numOrNull("peak_rpm"), numOrNull("volts"), long("obd_ms"), long("recorded_ms"),
             ),
         )
@@ -354,9 +363,10 @@ class AnalyseDb(
     companion object {
         const val NAME = "analyse.db"
         /** Raise it when the tables or how they are worked out change: the copy is then made again. */
-        const val VERSION = 1
+        const val VERSION = 2
         const val LIMIT_MS = 10_000L
         const val MAX_ROWS = 5_000
+        const val FILE_LIMIT_MS = 120_000L
         private const val MAX_BYTES = 8_000_000L
         private const val AWAY_M = 200.0
         private const val CELL_M = 120L

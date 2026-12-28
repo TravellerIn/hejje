@@ -115,7 +115,9 @@ internal fun TripSpeed(s: TripStats, chart: ChartSeries, selected: Int, onSelect
     Text(
         if (on) {
             listOfNotNull(
-                f.time(chart.times[selected]), f.speed(chart.speeds[selected]),
+                f.time(chart.times[selected]),
+                // On a long drive one step of the chart is the mean of a minute or more.
+                f.speed(chart.speeds[selected]).let { if ((chart.times.last() - chart.times.first()) / chart.size > 30_000) stringResource(R.string.chart_average, it) else it },
                 chart.alts.getOrNull(selected)?.takeUnless { it.isNaN() }?.let { f.height(it) },
             ).joinToString("  ·  ")
         } else stringResource(hint),
@@ -193,7 +195,7 @@ internal fun StyleSection(
             kind.twoWheeler -> stringResource(R.string.detail_two_wheeler_note)
             s.sensorShare >= 0.05f -> stringResource(R.string.detail_sensor_note, (s.sensorShare * 100).roundToInt())
             else -> stringResource(R.string.detail_gps_note)
-        },
+        } + if (kind == VehicleKind.BICYCLE) "" else "\n\n" + stringResource(R.string.fluidity_note),
     )
     StatRow {
         // Fluidity rests on how smoothly speed changes; a bicycle's pedalling makes that meaningless.

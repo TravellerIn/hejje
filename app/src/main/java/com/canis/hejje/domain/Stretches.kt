@@ -232,7 +232,7 @@ object Stretches {
             typicalMs = median(passes.map { it.durationMs }),
             fastest = passes.minBy { it.durationMs },
             slowest = passes.maxBy { it.durationMs },
-            distanceM = passes.map { it.distanceM }.sorted()[passes.size / 2],
+            distanceM = passes.map { it.distanceM }.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 },
             bestHour = if (spread) best else null,
             worstHour = if (spread) worst else null,
             shape = typicalShape(passes.map { it.shape }),
@@ -240,7 +240,7 @@ object Stretches {
     }
 
     private fun typicalShape(shapes: List<RouteShape>): RouteShape {
-        fun mid(v: List<Double>) = v.filter { !it.isNaN() }.sorted().let { if (it.isEmpty()) Double.NaN else it[it.size / 2] }
+        fun mid(v: List<Double>) = v.filter { !it.isNaN() }.sorted().let { if (it.isEmpty()) Double.NaN else (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
         val straight = shapes.map { it.straightM }.filter { it >= 0 }
         return RouteShape(if (straight.isEmpty()) -1.0 else mid(straight), mid(shapes.map { it.circuity }), mid(shapes.map { it.twistiness }))
     }

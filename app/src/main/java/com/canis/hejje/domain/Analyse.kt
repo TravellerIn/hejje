@@ -164,7 +164,7 @@ data class DriveFacts(
     val cruising: Double?,
     val hardBrakes: Int,
     val hardAccels: Int,
-    val climbM: Double,
+    val climbM: Double?,
     val fuel: Double?,
     /** L or kg. */
     val fuelUnit: String?,

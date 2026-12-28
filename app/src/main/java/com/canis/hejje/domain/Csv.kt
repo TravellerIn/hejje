@@ -5,10 +5,12 @@ import java.math.BigDecimal
 /** Comma-separated values as spreadsheets read them: RFC 4180, UTF-8 with its mark, a point in decimals everywhere. */
 object Csv {
     fun text(columns: List<String>, rows: Sequence<List<Any?>>): String = buildString {
-        append('\uFEFF')
-        append(columns.joinToString(",") { field(it) }).append("\r\n")
-        for (r in rows) append(r.joinToString(",") { field(it) }).append("\r\n")
+        append(head(columns))
+        for (r in rows) append(line(r))
     }
+
+    fun head(columns: List<String>): String = "\uFEFF" + line(columns)
+    fun line(row: List<Any?>): String = row.joinToString(",") { field(it) } + "\r\n"
 
     /** Null is an empty field. Numbers are as exact as they are known. */
     fun field(v: Any?): String = when (v) {

@@ -34,6 +34,31 @@ class SqlShape private constructor(val sql: String, val tokens: List<Token>, pri
     /** Has [word] of its own, not inside brackets, between the beginning of [clause] and the next. */
     fun has(clause: String, word: String): Boolean = tokens.any { it.depth == 0 && it.word && it.text == word && it.from > at(clause)!! && it.from < after(clause) }
 
+    /** The columns of the answer that certainly are the number of a trip: any other whole number may be called id too. */
+    val trip: Set<String> get() {
+        val end = clauses["from"] ?: return emptySet()
+        val out = HashSet<String>()
+        val items = ArrayList<ArrayList<Token>>().apply { add(ArrayList()) }
+        for (x in tokens.subList(select + 1, end)) if (x.depth == 0 && x.text == ",") items.add(ArrayList()) else items.last().add(x)
+        for (all in items) {
+            val item = all.dropWhile { it.word && (it.text == "distinct" || it.text == "all") }.map { it.text }
+            val from = if (item.getOrNull(1) == ".") sources.filter { it.alias == item[0] } else sources
+            val rest = if (item.getOrNull(1) == ".") item.drop(2) else item
+            val what = rest.firstOrNull() ?: continue
+            fun has(s: Source, c: String) = s.known?.columns.orEmpty().contains(c)
+            if (what == "*" && rest.size == 1) {
+                if (from.any { has(it, "trip_id") }) out += "trip_id"
+                if (from.count { has(it, "id") } == 1 && from.none { it.known == null }) out += "id"
+            } else {
+                val name = when { rest.size == 1 -> what; rest.size == 2 -> rest[1]; rest.size == 3 && rest[1] == "as" -> rest[2]; else -> continue }
+                val owner = from.filter { has(it, what) }
+                if (from.none { it.known == null } && (what == "trip_id" && owner.isNotEmpty() || what == "id" && owner.size == 1 && owner[0].table == "trips")) out += name
+            }
+        }
+        // Two columns of one name: which is which is not certain.
+        return out
+    }
+
     companion object {
         private val CLAUSES = listOf("from", "where", "group", "having", "window", "order", "limit")
         private val GATHER = setOf("count", "sum", "avg", "min", "max", "total", "group_concat", "string_agg")
@@ -136,7 +161,7 @@ object SqlTrips {
 object SqlSpot {
     /** What happened there, for each vehicle: to start from. */
     fun query(s: Spot): String =
-        "select vehicle,\n  count(distinct trip_id) as trips,\n  sum(standing_sec) / 60 as standing_min,\n  sum(idle_fuel_ml) / 1000 as idle_fuel_l,\n" +
+        "select vehicle,\n  count(distinct trip_id) as trips,\n  sum(standing_sec) / 60 as standing_min,\n  case when count(distinct fuel_unit) <= 1 then sum(idle_fuel_ml) / 1000 end as idle_fuel_l,\n" +
             "  case when sum(moving_sec) > 0\n    then sum(metres) / sum(moving_sec) * 3.6 end as avg_kmh\nfrom readings r\njoin trips t on t.id = r.trip_id\n" +
             "where passenger = 0\n  ${note(s)}\n  and ${AnalyseSql.circle(s, "r.")}\ngroup by vehicle_id"
 

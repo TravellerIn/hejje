@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.canis.hejje.data.toPlace
+import com.canis.hejje.domain.Zone
+import com.canis.hejje.domain.Geo
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -214,9 +216,7 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
         tracks = null
         mapJob = viewModelScope.launch(Dispatchers.Default) {
             val trips = container.trips.trips.first()
-            val lats = trips.flatMap { listOf(it.trip.startLat, it.trip.endLat) }.filter { it != 0.0 }
-            val lons = trips.flatMap { listOf(it.trip.startLon, it.trip.endLon) }.filter { it != 0.0 }
-            val box = if (lats.isEmpty()) null else doubleArrayOf(lons.min() - 0.3, lats.max() + 0.3, lons.max() + 0.3, lats.min() - 0.3)
+            val box = searchBox(trips.flatMap { listOf(it.trip.startLat to it.trip.startLon, it.trip.endLat to it.trip.endLon) }, Places.zones(container.db.zones().all().map { it.toPlace() }))
             val hits = container.places.search(text, box)
             map.value = when {
                 hits == null && !container.settings.current.placeLookup -> MapSearch(text, MapSearch.Status.LOOKUP_OFF)
@@ -253,4 +253,13 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
     private companion object {
         const val MAP_ROUTES = 12
     }
+}
+
+/** Where to look for a place: around the [ends] of the drives in whole degrees, so that no one end can be told from it, and without those in private places. */
+internal fun searchBox(ends: List<Pair<Double, Double>>, private: List<Zone>): DoubleArray? {
+    val l = ends.filter { (a, b) -> (a != 0.0 || b != 0.0) && private.none { Geo.distance(a, b, it.lat, it.lon) <= it.radiusM } }.ifEmpty { return null }
+    return doubleArrayOf(
+        Math.floor(l.minOf { it.second } - 0.3).coerceAtLeast(-180.0), Math.ceil(l.maxOf { it.first } + 0.3).coerceAtMost(90.0),
+        Math.ceil(l.maxOf { it.second } + 0.3).coerceAtMost(180.0), Math.floor(l.minOf { it.first } - 0.3).coerceAtLeast(-90.0),
+    )
 }

@@ -61,7 +61,7 @@ class RecordTileService : TileService() {
     private fun openApp(startRecording: Boolean) {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(MainActivity.EXTRA_START_RECORDING, startRecording)
+            .apply { if (startRecording) putExtra(MainActivity.EXTRA_START_RECORDING, MainActivity.START_KEY) }
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 7, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {

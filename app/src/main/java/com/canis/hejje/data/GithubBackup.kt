@@ -538,7 +538,7 @@ class GithubBackup(
     /** The safety copies go with everything else (Delete all data). With the backup on, what waits to be told there is kept. */
     suspend fun deleteCopy() = lock.withLock {
         com.canis.hejje.data.db.SafeDb.forget(context)
-        if (!_config.value.on) sync?.forget()
+        if (!_config.value.on) { sync?.forget(); stampFile.delete(); baseFile.delete() }
         listOfNotNull(runCatching { context.getExternalFilesDir(null) }.getOrNull(), context.filesDir).forEach { java.io.File(it, SAFETY).delete(); java.io.File(it, SAFETY_APART).delete() }
     }
 

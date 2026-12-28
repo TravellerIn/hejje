@@ -106,7 +106,7 @@ object Periods {
             },
             places = groups { listOfNotNull(it.endPlace?.takeIf(String::isNotBlank)) }.take(5),
             tags = groups { it.tags },
-            circuity = if (circuities.isEmpty()) null else circuities[circuities.size / 2],
+            circuity = if (circuities.isEmpty()) null else (circuities[(circuities.size - 1) / 2] + circuities[circuities.size / 2]) / 2,
             mostWinding = trips.filter { it.distanceM >= 2_000 && (it.twistiness ?: 0.0) >= RouteShape.STRAIGHT_MAX }.maxByOrNull { it.twistiness!! },
         )
     }

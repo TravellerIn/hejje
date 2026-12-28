@@ -58,7 +58,7 @@ The app uses the internet for these things only:
    one point every few kilometres; for a wild part it is one point, rounded to about 1 km. This happens in the
    background after a trip, and also for older trips whose names are still missing. When you press
    Search on the keyboard in trip search, it also sends the text you typed and the rough area
-   your drives cover, to find that place on the map; your trips are not sent. All of this can
+   your drives cover, in whole degrees (about 110 km) and without the places you marked private, to find that place on the map; your trips are not sent. All of this can
    be switched off in Settings ("Look up place names").
 3. **Replay videos**, only when you tap "Make replay video" on a trip. The video is made on your
    phone. To draw it, the app downloads map tiles of the route's area from OpenFreeMap and terrain

@@ -83,7 +83,8 @@ class MainActivity : ComponentActivity() {
         // The widget's Parked line.
         if (intent?.getBooleanExtra(EXTRA_OPEN_PARKED, false) == true) { intent.removeExtra(EXTRA_OPEN_PARKED); openTripId = OPEN_PARKED }
         // From the Quick Settings tile, when Android did not let it start the recording itself.
-        if (intent?.getBooleanExtra(EXTRA_START_RECORDING, false) == true) {
+        // Any app can open this page: only the tile knows the key.
+        if (intent?.getStringExtra(EXTRA_START_RECORDING) == START_KEY) {
             intent.removeExtra(EXTRA_START_RECORDING)
             val controller = container.controller
             if (controller.live.value == null) controller.manualStart()
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_START_RECORDING = "start_recording"
+        val START_KEY: String = java.util.UUID.randomUUID().toString()
         const val EXTRA_OPEN_PARKED = "open_parked"
 
         /** Stands for "open the parked car" where a trip id is expected. */

@@ -1,5 +1,6 @@
 package com.canis.hejje.analyse
 
+import com.canis.hejje.domain.SqlShape
 import com.canis.hejje.domain.QueryText
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -32,7 +33,7 @@ class QueryTextTest {
     @Test fun german_hasACommaForDecimals() {
         assertEquals("12,3 km", one("km", 12.345, Locale.GERMANY)); assertEquals("1.235 km", one("km", 1234.5, Locale.GERMANY)); assertEquals("4,26 L", one("fuel_l", 4.256, Locale.GERMANY))
         assertEquals("1.234,57", one("anything", 1234.567, Locale.GERMANY)); assertEquals("0,1235", one("anything", .12345, Locale.GERMANY)); assertEquals("12.345", one("trips", 12345L, Locale.GERMANY))
-        assertEquals("12,97160", one("lat", 12.9716001, Locale.GERMANY)); assertEquals("2026", one("year", 2026L, Locale.GERMANY)); assertEquals("-1,5 min", one("min", -1.5, Locale.GERMANY))
+        assertEquals("12,97160", one("lat", 12.9716001, Locale.GERMANY)); assertEquals("2026", one("year", 2026L, Locale.GERMANY)); assertEquals("-1,5 min", one("moving_min", -1.5, Locale.GERMANY))
         val was = Locale.getDefault()
         Locale.setDefault(Locale.GERMANY)
         try { assertEquals("the raw answer is as the database has it", "1234.5", QueryText.rawValue(1234.5)) } finally { Locale.setDefault(was) }
@@ -126,5 +127,27 @@ class QueryTextTest {
         assertEquals(b.columns.map { it.title }, a.columns.map { it.title })
         assertEquals(b.columns.map { it.text(rows[0][it.index]) }, a.columns.map { it.text(rows[0][it.index]) })
         assertTrue(QueryText(listOf("t.id", "t.km"), listOf(listOf(1L, 2.0), listOf(2L, 3.0)), { "" }).label == null)
+    }
+
+    @Test fun aNameMadeUp_getsNoUnit_andTheLeastOfADistanceIsADistance() {
+        fun shown(name: String, v: Any) = QueryText(listOf(name), listOf(listOf(v)), { "$it ms" }, locale = Locale.UK).columns[0].let { it.text(v) }
+        assertEquals("12", shown("c", 12L)); assertEquals("12", shown("m", 12L)); assertEquals("3", shown("min", 3L)); assertEquals("2.50", shown("l", 2.5))
+        assertEquals("3", shown("brakes_per_km", 3L))
+        assertEquals("3.0 km", shown("km_min", 3.0))
+        assertEquals("the minutes RPM was read", "180000 ms", shown("rpm_min", 3.0))
+        assertEquals("90 °C", shown("max_coolant_c", 90.0))
+    }
+
+    @Test fun onlyATripsOwnNumber_leadsToATrip() {
+        fun trip(sql: String) = SqlShape.of(sql)!!.trip
+        assertEquals(setOf("id"), trip("select id, km from trips"))
+        assertEquals(setOf("id"), trip("select * from trips"))
+        assertEquals(setOf("nr"), trip("select t.id as nr, sum(x.minutes) from trips t join stops x on x.trip_id = t.id group by t.id"))
+        assertEquals(setOf("trip_id"), trip("select trip_id, at from readings"))
+        assertEquals(emptySet<String>(), trip("select vehicle_id as id, sum(km) from trips group by vehicle_id"))
+        assertEquals(emptySet<String>(), trip("select max(id) as id from trips"))
+        assertEquals(emptySet<String>(), trip("select id + 1 as id from trips"))
+        assertEquals("who knows what x gives", emptySet<String>(), trip("with x as (select vehicle_id as id from trips) select id from x"))
+        assertNull(QueryText(listOf("id", "km"), listOf(listOf(1L, 2.0)), { "" }, trip = trip("select vehicle_id as id, km from trips")).id)
     }
 }

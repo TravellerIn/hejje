@@ -9,6 +9,7 @@ import com.canis.hejje.data.QueryError
 import com.canis.hejje.data.QueryResult
 import com.canis.hejje.data.db.SavedViewEntity
 import com.canis.hejje.data.db.TripWithTags
+import com.canis.hejje.domain.Csv
 import com.canis.hejje.domain.AnalyseSql
 import com.canis.hejje.domain.AnalyseView
 import com.canis.hejje.domain.DriveFacts
@@ -311,10 +312,15 @@ class AnalyseViewModel(private val container: AppContainer, private val kept: Sa
     suspend fun putBack(e: SavedViewEntity) = withContext(NonCancellable) { container.db.savedViews().upsert(e) }
 
     /** Writes [text] to the file the person chose. */
-    fun write(uri: Uri, text: () -> String, done: (Boolean) -> Unit) {
+    /** The answer as a file, with every row: also those the page has no room for. */
+    fun write(uri: Uri, a: QueryState.Done, done: (Boolean) -> Unit) {
         container.scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { container.app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text().toByteArray()) } }.isSuccess
+                runCatching {
+                    container.app.contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use { w ->
+                        if (a.result.more) container.analyse.all(a.sql, { w.write(Csv.head(it)) }) { w.write(Csv.line(it)) } else w.write(Csv.text(a.result.columns, a.result.rows.asSequence()))
+                    }
+                }.isSuccess
             }
             withContext(Dispatchers.Main) { done(ok) }
         }

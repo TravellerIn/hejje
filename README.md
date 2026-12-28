@@ -114,7 +114,7 @@ Full details: [Privacy policy](PRIVACY.md).
 ## Get it
 
 - **Google Play:** coming soon.
-- **Now:** download the APK from [Releases](https://github.com/usr-canis/hejje/releases).
+- **Now:** download the APK from [Releases](https://github.com/usr-canis/hejje/releases). Hejje does not tell you about new versions: choose Watch › Custom › Releases on GitHub to hear of them.
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
 

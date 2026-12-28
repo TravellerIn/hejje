@@ -262,7 +262,7 @@ object TripReport {
             out += tableRow(listOf(str(R.string.pdf_col_time), str(R.string.pdf_col_event), str(R.string.pdf_col_force), str(R.string.pdf_col_speed)), COLS_EVENTS, header = true)
             c.events.sortedBy { it.at }.forEach { e ->
                 out += tableRow(
-                    listOf(f.time(e.at), str(if (e.brake) R.string.hard_brake_short else R.string.hard_accel_short), "%.2f g".format(e.g), f.speed(e.speed)),
+                    listOf(f.time(e.at), str(if (e.brake) R.string.hard_brake_short else R.string.hard_accel_short), (if (approx) "≈ " else "") + "%.2f g".format(e.g), f.speed(e.speed)),
                     COLS_EVENTS, dot = if (e.brake) brake else accent,
                 )
             }
@@ -286,8 +286,9 @@ object TripReport {
             out += figures(
                 buildList {
                     if (o.fuel != null) {
-                        add(str(R.string.obd_fuel_used) to ObdFormat.fuel(o.fuel, o.fuelUnit))
-                        add(str(R.string.obd_economy) to (o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
+                        val est = " · " + str(R.string.obd_est)
+                        add(str(R.string.obd_fuel_used) + est to ObdFormat.fuel(o.fuel, o.fuelUnit))
+                        add(str(R.string.obd_economy) + est to (o.economy?.let { ObdFormat.economy(it, o.fuelUnit, f.miles) } ?: "–"))
                     }
                     o.idleMs?.let { add(str(R.string.obd_idling) to f.duration(it)) }
                     if (o.idleMs != null) o.idleFuel?.let { add(str(R.string.obd_idle_fuel) to ObdFormat.fuel(it, o.fuelUnit)) }

@@ -137,7 +137,7 @@ fun OnboardingScreen() {
     fun next() {
         if (index >= steps.size - 1) scope.launch { container.settings.update { it.copy(onboardingDone = true) } } else index++
     }
-    val fixer = rememberFixer(onCar = {}) { refresh++ }
+    val fixer = rememberFixer(onCar = {}, told = true) { refresh++ }
     val fix: (HealthId) -> Unit = { id ->
         if (id == HealthId.MAKER) makerOpened = true
         fixer(id)

@@ -61,6 +61,7 @@ import com.canis.hejje.data.QueryError
 import com.canis.hejje.domain.Csv
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.QueryText
+import com.canis.hejje.domain.SqlShape
 import com.canis.hejje.domain.SqlText
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
@@ -127,7 +128,7 @@ fun rememberAnswer(done: QueryState.Done?, links: RowTrips?, all: AnalyseState, 
 private class Made(val of: QueryState.Done, val text: QueryText, val cells: List<List<String>>, val raw: List<String>)
 
 private fun made(d: QueryState.Done, unit: String?, duration: (Long) -> String): Made {
-    val text = QueryText(d.result.columns, d.result.rows, duration, unit)
+    val text = QueryText(d.result.columns, d.result.rows, duration, unit, trip = SqlShape.of(d.sql)?.trip)
     return Made(d, text, text.columns.map { c -> listOf(c.name + "  ↓") + d.result.rows.map { c.text(it[c.index]) } }, QueryText.raw(d.result.columns, d.result.rows))
 }
 
@@ -148,7 +149,7 @@ fun rememberCsv(vm: AnalyseViewModel): (Long) -> Unit {
             // The phone closed the app meanwhile, and the chat with it.
             null -> if (vm.asked.value.none { it.id == id }) { target = null; undo.show(failed) } else vm.load(id)
             QueryState.Running -> {}
-            is QueryState.Done -> { target = null; vm.write(uri, { Csv.text(state.result.columns, state.result.rows.asSequence()) }) { ok -> undo.show(if (ok) written else failed) } }
+            is QueryState.Done -> { target = null; vm.write(uri, state) { ok -> undo.show(if (ok) written else failed) } }
             else -> { target = null; undo.show(failed) }
         }
     }
