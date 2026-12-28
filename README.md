@@ -129,7 +129,7 @@ The first two are single pages: download them and open them in a browser.
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
 
-**Before updating to 1.52.0, make a full backup file** (Settings › Backup › Export everything) and copy it off the phone. The new version changes the app's database: an older Hejje cannot open it afterwards. The change is made on a checked copy. All tests ran on a computer; nothing of 1.52.0 was tried on a real phone or in a car before its release.
+**Before updating from 1.50 or older, make a full backup file** (Settings › Backup › Export everything) and copy it off the phone. Version 1.52.0 changed the app's database: an older Hejje cannot open it afterwards. The change is made on a checked copy. All tests ran on a computer; nothing of 1.52 was tried on a real phone or in a car before its release.
 
 ## Build it
 
