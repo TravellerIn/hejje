@@ -6,7 +6,7 @@ Branch `sync-v2`. `main` was at `f38dc31` when it began (the commit to go back t
 - Baseline on `f38dc31`: `assembleDebug`, 579 tests (1 skipped, 0 failed) and lint (0 errors).
 - Design, reasons and measurements: `docs/architecture/sync.md`.
 - Phones: format 2, restore into a copy, checked upgrades, GitHub page. Tests: `PhoneSyncTest`, `RestoreTest`, `SafeDbTest`, `ContentTest`, `ScaleTest`.
-- Desktop: every page, tests, pictures, app folder, menu entry (`desktop/install.sh`).
+- Desktop: the phone's own pages (branch `desktop-like-android`), tests that click through them (`ClickTest`), pictures, app folder, menu entry (`desktop/install.sh`).
 - Android 8 emulator, made-up drives: version 11 to 12, the page after a failed upgrade, back to the old app.
 - What random orders found and was fixed: an edit could lose to the one it replaced when the phone's clock was set back; half of a
   split trip could be taken for a second recording.

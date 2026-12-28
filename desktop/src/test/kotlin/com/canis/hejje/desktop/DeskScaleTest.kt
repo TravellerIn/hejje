@@ -47,6 +47,8 @@ class DeskScaleTest {
             val long = l.trips(Filter(), limit = total).maxBy { it.distanceM }.id
             repeat(2) { timed("opening the longest trip") { l.open(long) } }
             timed("totals by month") { l.months() }
+            repeat(2) { timed("all trips, for Insights") { l.everything() } }
+            timed("every drive, one by one, for the roads") { l.everything().forEach { l.segments(it.trip.uuid) } }
             timed("sync with nothing new") { assertTrue(d.sync()) }
             l.setNote(long, "changed"); timed("sync of one changed note") { assertTrue(d.sync()) }
             timed("full check") { assertEquals(null, l.check()) }

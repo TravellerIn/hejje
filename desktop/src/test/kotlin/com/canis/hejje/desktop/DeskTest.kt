@@ -76,6 +76,20 @@ class DeskTest {
         val csv = File(dir, "x.csv"); assertEquals(35, d.export(Filter(), csv)); assertEquals(1 + 35, csv.readLines().filter { it.isNotBlank() }.size)
     }
 
+    @Test fun theListOfAnOlderVersion_isMadeAnew_withNothingLost() = runBlocking {
+        val d = desk(File(dir, "old"), demoHub(File(dir, "phones").apply { mkdirs() }, 30)).also { open += it }
+        assertTrue(d.connect("me/backup", "")); assertTrue(d.state.value.error, d.sync())
+        val none = ByteArray(0)
+        fun all(l: Library) = l.trips(Filter(), 1000).map { t -> listOf(t.id, t.trip.copy(thumb = none), t.trip.thumb.toList(), t.tags, t.source, t.twin) }
+        val had = all(d.library)
+        assertTrue(had.isNotEmpty())
+        // As the first version left it: a list with other columns.
+        val file = File(dir, "old/library.db")
+        d.close()
+        Jdbc(file).use { db -> db.run("DROP TABLE list"); db.run("CREATE TABLE list(id TEXT PRIMARY KEY, start INTEGER, line BLOB) WITHOUT ROWID"); com.canis.hejje.sync.Store(db).set("listVersion", "1") }
+        Library(file).use { l -> assertEquals(had, all(l)); assertNull(l.check()) }
+    }
+
     @Test fun oneDriveOnTwoPhones_isKeptTwice_andCountedOnce() = runBlocking {
         val a = phone(0); val b = phone(1)
         val x = s.drive(7, 0)

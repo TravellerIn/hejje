@@ -1,8 +1,5 @@
 package com.canis.hejje.ui.theme
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,7 +26,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
-import androidx.core.content.ContextCompat
 import com.canis.hejje.R
 
 /** Mallige Bold, used only for the name ಹೆಜ್ಜೆ. GPL v2, see third_party/mallige. */
@@ -39,12 +35,12 @@ val WordmarkFont = FontFamily(Font(R.font.mallige_bold, FontWeight.Bold))
 const val FOOTSTEPS_ASPECT = 38f / 36f
 
 /** The mark is this many times the font size tall, standing on the baseline like the letters. */
-private const val FEET_EM = 0.6f
+internal const val FEET_EM = 0.6f
 
 /** Space between the name and the mark, in font sizes. */
-private const val FEET_GAP_EM = 0.06f
+internal const val FEET_GAP_EM = 0.06f
 
-private const val FEET_ID = "feet"
+internal const val FEET_ID = "feet"
 
 /**
  * The name ಹೆಜ್ಜೆ in Mallige with the footstep mark after it, on the same baseline and scaled with the
@@ -71,18 +67,4 @@ fun Wordmark(style: TextStyle, footColor: Color, modifier: Modifier = Modifier, 
         style = style.copy(fontFamily = WordmarkFont, fontWeight = FontWeight.Bold, color = style.color.takeOrElse { LocalContentColor.current }),
         maxLines = 1, inlineContent = feet, autoSize = autoSize,
     )
-}
-
-/** Width of [name] plus its footstep mark when drawn with [paint] (already set to the wordmark's font and size). */
-fun wordmarkWidth(paint: Paint, name: String): Float = paint.measureText(name) + paint.textSize * (FEET_GAP_EM + FEET_EM * FOOTSTEPS_ASPECT)
-
-/** Draws [name] with [paint] at ([x], [baseline]) and the footstep mark after it, standing on the same baseline. */
-fun Canvas.drawWordmark(context: Context, name: String, x: Float, baseline: Float, paint: Paint, footColor: Int) {
-    drawText(name, x, baseline, paint)
-    val marks = ContextCompat.getDrawable(context, R.drawable.ic_footsteps)?.mutate() ?: return
-    val h = paint.textSize * FEET_EM
-    val left = x + paint.measureText(name) + paint.textSize * FEET_GAP_EM
-    marks.setTint(footColor)
-    marks.setBounds(left.toInt(), (baseline - h).toInt(), (left + h * FOOTSTEPS_ASPECT).toInt(), baseline.toInt())
-    marks.draw(this)
 }

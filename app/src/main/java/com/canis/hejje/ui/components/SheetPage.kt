@@ -74,7 +74,8 @@ import kotlinx.coroutines.launch
 fun SheetPage(
     sheet: PullSheet,
     list: LazyListState,
-    onBack: () -> Unit,
+    /** Null: there is nothing to go back to, and no button for it. */
+    onBack: (() -> Unit)?,
     centre: MapCentre,
     map: @Composable BoxScope.(MapFrame) -> Unit,
     middle: @Composable () -> Unit = {},
@@ -147,7 +148,7 @@ fun SheetPage(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full && !backLeaves) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
+            if (onBack != null) OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full && !backLeaves) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { middle() }
             // At least as wide as the back button, also when empty, so the middle stays in the middle.
             Box(Modifier.sizeIn(minWidth = MapButton, minHeight = MapButton)) { end() }

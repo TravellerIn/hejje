@@ -4,110 +4,58 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
-import com.canis.hejje.data.SettingsData
-import com.canis.hejje.data.db.TripEntity
-import com.canis.hejje.data.db.TripWithTags
-import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.NamedPlace
-import com.canis.hejje.domain.Places
-import com.canis.hejje.domain.Totals
-import com.canis.hejje.recording.LiveState
-import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.ObdFormat
-import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
-import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
-import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.ScreenPadding
-import com.canis.hejje.ui.components.TripVehicleIcon
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.theme.LocalPalette
-import java.time.DayOfWeek
 import java.time.LocalDate
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -243,77 +191,6 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                 }
                 items(group.trips, key = { it.trip.id }) { item ->
                     TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem(), fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId)) { onTrip(item.trip.id) }
-                }
-            }
-        }
-    }
-}
-
-/** "Indiranagar, Bengaluru" next to a named place reads better as just "Indiranagar". */
-private fun short(name: String): String = name.substringBefore(", ")
-
-/**
- * "Indiranagar → MG Road": when both ends are in the same city the city is left out, so most
- * titles fit on one line. Until a place has a name: "From Home", "To MG Road", or just "Drive".
- */
-fun tripTitle(trip: TripEntity, f: Formatter, places: List<NamedPlace> = emptyList()): String {
-    val mineFrom = Places.placeAt(trip.startLat, trip.startLon, places)?.name
-    val mineTo = Places.placeAt(trip.endLat, trip.endLon, places)?.name
-    fun oneEnd(from: String?, to: String?): String? = when {
-        from == null && to == null -> f.labels.tripUntitled
-        to == null -> String.format(f.labels.tripFrom, from)
-        from == null -> String.format(f.labels.tripTo, to)
-        else -> null
-    }
-    if (mineFrom != null || mineTo != null) {
-        // Next to a named place, a street name reads better without its city ("Indiranagar").
-        val from = mineFrom ?: trip.startPlace?.let(::short)
-        val to = mineTo ?: trip.endPlace?.let(::short)
-        oneEnd(from, to)?.let { return it }
-        return if (from == to) from!! else "$from \u2192 $to"
-    }
-    oneEnd(trip.startPlace, trip.endPlace)?.let { return it }
-    val from = trip.startPlace!!
-    val to = trip.endPlace!!
-    if (from == to) return from
-    val a = trip.startPlace?.split(", ")
-    val b = trip.endPlace?.split(", ")
-    if (a != null && b != null && a.size > 1 && b.size > 1 && a.last() == b.last()) {
-        val x = a.dropLast(1).joinToString(", ")
-        val y = b.dropLast(1).joinToString(", ")
-        if (x != y) return "$x → $y"
-    }
-    return "$from → $to"
-}
-
-@Composable
-fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, onClick: () -> Unit) {
-    val trip = item.trip
-    val title = tripTitle(trip, f, LocalPlaces.current)
-    val time = "${f.time(trip.startTime)} – ${f.time(trip.endTime)}"
-    // No-break spaces keep "69 km/h" together when the line wraps.
-    // Fuel (with OBD on: [fuelUnit] set) only for trips the adapter saw for most of their time.
-    val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.fuel(it.toFloat(), unit) } }
-    val stats = (listOf(f.distance(trip.distanceM), f.duration(trip.totalMs), f.speed(trip.avgMovingSpeed)) + listOfNotNull(fuel))
-        .joinToString("  ·  ") { it.replace(' ', '\u00A0') }
-    HejjeCard(modifier, onClick = onClick, padding = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RouteThumb(trip.thumb, Modifier.size(64.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TripVehicleIcon(trip.vehicleId, trip.passenger)
-                    Spacer(Modifier.width(6.dp))
-                    Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(stats, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                if (item.tags.isNotEmpty()) {
-                    Text(
-                        item.tags.joinToString("  ") { it.name }, style = MaterialTheme.typography.labelMedium,
-                        color = LocalPalette.current.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-                    )
                 }
             }
         }

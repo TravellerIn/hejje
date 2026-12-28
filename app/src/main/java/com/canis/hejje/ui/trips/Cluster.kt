@@ -11,9 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,16 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,12 +50,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -73,10 +63,6 @@ import com.canis.hejje.data.SettingsData
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Totals
 import com.canis.hejje.recording.LiveState
-import com.canis.hejje.recording.TraceState
-import com.canis.hejje.ui.components.HejjeIcons
-import com.canis.hejje.ui.theme.Wordmark
-import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -84,60 +70,6 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.round
 import kotlin.math.roundToInt
-
-/** Colours of the cluster: a dark dashboard in the dark theme, a light one in the light theme. */
-internal class DashColors(
-    val panelTop: Color,
-    val panelBottom: Color,
-    val edge: Color,
-    val highlight: Color,
-    val text: Color,
-    val muted: Color,
-    val accent: Color,
-    val window: Color,
-    val drumLight: Color,
-    val drumDark: Color,
-    /** Shadow inside the top edge of recessed parts (chips, odometer window). */
-    val recess: Color,
-    val glare: Color,
-    val lip: Color,
-    /** Drum shading towards its top and bottom edges, and the shine across its middle. */
-    val drumShade: Color,
-    val drumShine: Color,
-    val wordShadow: Shadow?,
-    val panelAmbient: Color,
-    val panelSpot: Color,
-    /** Face of the compass, and the unlit part of the speedometer's scale. */
-    val dial: Color,
-    val track: Color,
-)
-
-internal val DarkDash = DashColors(
-    panelTop = Color(0xFF24282C), panelBottom = Color(0xFF15181A),
-    edge = Color.White.copy(alpha = 0.06f), highlight = Color.White.copy(alpha = 0.08f),
-    text = Color(0xFFECE9E6), muted = Color(0xFF8E8984), accent = Color(0xFFFF7A33),
-    window = Color(0xFF0B0C0D), drumLight = Color(0xFF3A3F45), drumDark = Color(0xFF1A1D20),
-    recess = Color.Black.copy(alpha = 0.55f), glare = Color.White.copy(alpha = 0.13f), lip = Color.White.copy(alpha = 0.06f),
-    drumShade = Color.Black.copy(alpha = 0.65f), drumShine = Color.White.copy(alpha = 0.07f),
-    wordShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 3f), 6f),
-    panelAmbient = Color.Black.copy(alpha = 0.2f), panelSpot = Color.Black.copy(alpha = 0.35f),
-    dial = Color(0xFF1B1E21), track = Color(0xFF2C3034),
-)
-
-internal val LightDash = DashColors(
-    panelTop = Color(0xFFFFFFFF), panelBottom = Color(0xFFF3F0EC),
-    edge = Color.Black.copy(alpha = 0.07f), highlight = Color.White,
-    text = Color(0xFF1E1C1A), muted = Color(0xFF77706A), accent = Color(0xFFE8590C),
-    window = Color(0xFFE9E5E0), drumLight = Color(0xFFFFFFFF), drumDark = Color(0xFFE0DBD5),
-    recess = Color.Black.copy(alpha = 0.10f), glare = Color.White.copy(alpha = 0.45f), lip = Color.White,
-    drumShade = Color.Black.copy(alpha = 0.16f), drumShine = Color.White.copy(alpha = 0.5f),
-    wordShadow = null,
-    panelAmbient = Color.Black.copy(alpha = 0.10f), panelSpot = Color.Black.copy(alpha = 0.18f),
-    dial = Color(0xFFEEEAE5), track = Color(0xFFDDD7D0),
-)
-
-internal val Dash: DashColors
-    @Composable @ReadOnlyComposable get() = if (LocalPalette.current.isDark) DarkDash else LightDash
 
 /**
  * Top of the Trips tab. Parked: this week's distance, where the car is and a labelled Start.

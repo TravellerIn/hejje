@@ -1,117 +1,192 @@
 package com.canis.hejje.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.canis.hejje.domain.Formatter
+import androidx.activity.compose.BackHandler
+import com.canis.hejje.AppContainer
+import com.canis.hejje.R
+import com.canis.hejje.data.toPlace
+import com.canis.hejje.domain.PeriodKind
+import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalGarage
+import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.UndoHost
+import com.canis.hejje.ui.insights.InsightsScreen
+import com.canis.hejje.ui.insights.RoadsScreen
+import com.canis.hejje.ui.settings.ZonesScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Page(val title: String) { TRIPS("Trips"), INSIGHTS("Insights"), PLACES("Places"), BACKUP("Backup"), SETTINGS("Settings") }
+/** The three tabs of the Android app; the others open from Settings, as there. */
+enum class Page { TRIPS, INSIGHTS, SETTINGS, DISPLAY, PLACES, BACKUP, ABOUT;
+    val tab get() = if (this == TRIPS || this == INSIGHTS) this else SETTINGS
+}
 
-/** Keyboard shortcuts: Ctrl+1 to 5 the pages, Ctrl+F search, Ctrl+R sync, Alt with the arrows the next trip. */
+val LocalKeys = staticCompositionLocalOf { Keys() }
+
+/** Ctrl+1 to 3 the tabs, Ctrl+F search, Ctrl+R sync, Page Up and Down the trip before and after, Ctrl with plus and minus the map, Escape back. */
 class Keys {
     var page: (Page) -> Unit = {}
     var search: () -> Unit = {}
     var sync: () -> Unit = {}
     var step: (Int) -> Boolean = { false }
+    var zoom: (Double) -> Unit = {}
+    /** What Escape does; the last one goes first. */
+    val back = ArrayList<() -> Unit>()
 
     fun on(e: KeyEvent): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
         if (e.isCtrlPressed) when (e.key) {
-            Key.One -> page(Page.TRIPS); Key.Two -> page(Page.INSIGHTS); Key.Three -> page(Page.PLACES); Key.Four -> page(Page.BACKUP); Key.Five, Key.Comma -> page(Page.SETTINGS)
+            Key.One -> page(Page.TRIPS); Key.Two -> page(Page.INSIGHTS); Key.Three, Key.Comma -> page(Page.SETTINGS)
             Key.F -> search(); Key.R -> sync()
+            Key.Plus, Key.Equals, Key.NumPadAdd -> zoom(1.0); Key.Minus, Key.NumPadSubtract -> zoom(-1.0)
             else -> return false
         } else return when (e.key) { Key.PageDown -> step(1); Key.PageUp -> step(-1); else -> false }
         return true
     }
+
+    /** Escape, when no dialog or menu wanted it. */
+    fun after(e: KeyEvent): Boolean = e.type == KeyEventType.KeyDown && e.key == Key.Escape && back.lastOrNull()?.let { it(); true } == true
 }
 
 /** Reads off the main thread, again whenever [keys] change. Null: not read yet. */
 @Composable
 fun <T> loaded(vararg keys: Any?, read: () -> T): State<T?> = produceState<T?>(null, *keys) { value = withContext(Dispatchers.IO) { runCatching(read).getOrNull() } }
 
+/** The width of a phone, for the pages that are the phone's. */
+private val PANE = 412.dp
+/** From here there is room for a page and a trip beside each other. */
+private val WIDE = 880.dp
+
+private class Roads(val kind: PeriodKind, val back: Int, val who: String)
+
+/**
+ * The Android app on a desktop: its own pages, as wide as a phone, with the trip beside them. In a narrow window it is
+ * the phone's app: one page at a time, the tabs at the bottom.
+ */
 @Composable
 fun App(desk: Desk, tiles: Tiles, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, firstTrip: String? = null) {
     val state by desk.state.collectAsState()
     val prefs by desk.prefs.collectAsState()
+    val container = remember { AppContainer(desk, work) }
+    val zones by remember { container.db.zones().observe() }.collectAsState(emptyList())
+    val settings by container.settings.data.collectAsState()
+    val scope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.action_undo)
+    val undo = remember { UndoHost(SnackbarHostState(), scope, container.trips, undoLabel) }
     var page by remember { mutableStateOf(first) }
+    var trip by remember { mutableStateOf(firstTrip) }
+    var roads by remember { mutableStateOf<Roads?>(null) }
+    val memory = remember { TripsMemory() }
     var searches by remember { mutableIntStateOf(0) }
-    val fmt = remember(prefs.miles) { Formatter(prefs.miles) }
-    val sync = { work.launch { desk.sync() }; Unit }
+    val places = remember(zones) { zones.map { it.toPlace() } }
     keys.page = { page = it }
     keys.search = { page = Page.TRIPS; searches++ }
-    keys.sync = sync
+    keys.sync = { work.launch { desk.sync() } }
     LaunchedEffect(prefs.repo) { while (prefs.repo.isNotEmpty()) { desk.sync(); delay(EVERY) } }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Row {
-            Column(Modifier.width(190.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp), Arrangement.spacedBy(8.dp)) {
-                Text("Hejje", Modifier.padding(start = 16.dp, top = 8.dp, bottom = 16.dp), style = MaterialTheme.typography.titleLarge, color = LocalPalette.current.accentText)
-                for (p in Page.entries) {
-                    val on = p == page
-                    Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                            .selectable(on, role = Role.Tab) { page = p }.padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text(p.title, style = MaterialTheme.typography.labelLarge, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) }
+    CompositionLocalProvider(
+        LocalContainer provides container, LocalUndo provides undo, LocalKeys provides keys, LocalPlaces provides places, LocalGarage provides settings.vehicles,
+        LocalTiles provides tiles.takeIf { prefs.tiles },
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            BoxWithConstraints {
+                val wide = maxWidth >= WIDE
+                val kept = rememberSaveableStateHolder()
+                val open: (Long) -> Unit = { n -> desk.library.idOf(n)?.let { trip = it; roads = null } }
+                val pane: @Composable () -> Unit = {
+                    BackHandler(page.tab != page) { page = page.tab }
+                    // Each page is where it was left.
+                    kept.SaveableStateProvider(page) {
+                        when (page) {
+                            Page.TRIPS -> TripsList(memory, desk, state, keys, searches, trip.takeIf { wide && roads == null }, onSync = { page = Page.BACKUP }) { trip = it; roads = null }
+                            Page.INSIGHTS -> InsightsScreen(onTrip = open, onRoads = { k, b, w -> roads = Roads(k, b, w) })
+                            Page.SETTINGS -> SettingsPage(desk, state) { page = it }
+                            Page.DISPLAY -> DisplayPage(desk, prefs) { page = Page.SETTINGS }
+                            Page.ABOUT -> AboutPage { page = Page.SETTINGS }
+                            Page.PLACES -> ZonesScreen { page = Page.SETTINGS }
+                            Page.BACKUP -> BackupPage(desk, state, prefs, work) { page = Page.SETTINGS }
+                        }
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                Status(state, sync) { page = if (state.connected) Page.BACKUP else Page.SETTINGS }
-            }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                when (page) {
-                    Page.TRIPS -> TripsPage(desk, state, tiles.takeIf { prefs.tiles }, fmt, keys, searches, firstTrip) { page = Page.SETTINGS }
-                    Page.INSIGHTS -> InsightsPage(desk, state, fmt)
-                    Page.PLACES -> PlacesPage(desk, state, fmt)
-                    Page.BACKUP -> BackupPage(desk, state, work, fmt) { page = Page.SETTINGS }
-                    Page.SETTINGS -> SettingsPage(desk, state, prefs, work)
+                // Beside a page there is always a trip: the newest, until another is chosen.
+                LaunchedEffect(wide, trip == null, state.version) {
+                    if (wide && trip == null) trip = withContext(Dispatchers.IO) { desk.library.trips(Filter(twins = false), 1).firstOrNull()?.id }
                 }
+                val beside: @Composable () -> Unit = {
+                    val r = roads
+                    val t = trip
+                    if (r != null) key(r) { RoadsScreen(r.kind, r.back, r.who, onBack = { roads = null }, onTrip = open) }
+                    else if (t != null) key(t) { TripView(desk, state, t, onBack = if (wide) null else ({ trip = null })) { trip = it } }
+                    else if (state.busy != null) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                }
+                if (wide) Row {
+                    Rail(page) { page = it }
+                    Box(Modifier.width(PANE).fillMaxHeight()) { pane() }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(Modifier.weight(1f).fillMaxHeight()) { beside() }
+                } else {
+                    Column { Box(Modifier.weight(1f)) { pane() }; Bar(page) { page = it } }
+                    // Over the page, which stays as it was left.
+                    if (roads != null || trip != null) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        BackHandler { if (roads != null) roads = null else trip = null }
+                        beside()
+                    }
+                }
+                SnackbarHost(undo.snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (wide) 8.dp else 88.dp))
             }
         }
     }
@@ -119,67 +194,33 @@ fun App(desk: Desk, tiles: Tiles, work: CoroutineScope, keys: Keys, first: Page 
 
 private const val EVERY = 15 * 60_000L
 
-/** The state of the backup in a few words, always there. */
+private val TABS = listOf(
+    Triple(Page.TRIPS, HejjeIcons.Trips, R.string.tab_trips), Triple(Page.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights), Triple(Page.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
+)
+
+/** The phone's tabs, at its bottom. */
 @Composable
-private fun Status(s: Desk.State, sync: () -> Unit, more: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Backup") { more() }.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                when { !s.connected -> "Not connected"; s.busy != null -> s.busy + "…"; s.offline -> "Offline"; s.error != null -> "Needs a look"; s.waiting > 0 -> "${s.waiting} to send"; s.verified > 0 -> "Backed up"; else -> "Not synced yet" },
-                style = MaterialTheme.typography.labelLarge, color = if (s.error != null && !s.offline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
-            if (s.left > 0) Text("${s.left} trips to come", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (s.connected) TextButton(sync, enabled = s.busy == null, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) { Text("Sync now") }
+private fun Bar(page: Page, go: (Page) -> Unit) = Box {
+    val c = MaterialTheme.colorScheme
+    NavigationBar(containerColor = c.background, tonalElevation = 0.dp) {
+        for ((target, icon, label) in TABS) NavigationBarItem(
+            selected = page.tab == target, onClick = { go(target) }, icon = { Icon(icon, null) }, label = { Text(stringResource(label)) },
+            colors = NavigationBarItemDefaults.colors(c.onPrimaryContainer, c.onSurface, c.primaryContainer, c.onSurfaceVariant, c.onSurfaceVariant),
+        )
     }
+    HorizontalDivider(color = c.outlineVariant)
 }
 
-// ---- Shared pieces ----
-
-/** A page that scrolls, with one edge for everything on it and 28 dp above every section. */
+/** The same tabs at the side of a wide window. */
 @Composable
-fun Sheet(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp).widthIn(max = 920.dp), Arrangement.spacedBy(28.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        content()
+private fun Rail(page: Page, go: (Page) -> Unit) = Row {
+    val c = MaterialTheme.colorScheme
+    NavigationRail(containerColor = c.background) {
+        Spacer(Modifier.height(56.dp))
+        for ((target, icon, label) in TABS) NavigationRailItem(
+            selected = page.tab == target, onClick = { go(target) }, icon = { Icon(icon, null) }, label = { Text(stringResource(label)) },
+            colors = NavigationRailItemDefaults.colors(c.onPrimaryContainer, c.onSurface, c.primaryContainer, c.onSurfaceVariant, c.onSurfaceVariant),
+        )
     }
+    VerticalDivider(color = c.outlineVariant)
 }
-
-@Composable
-fun Section(title: String?, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        if (title != null) Text(title, style = MaterialTheme.typography.titleMedium)
-        Surface(Modifier.fillMaxWidth(), RoundedCornerShape(16.dp), MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(16.dp), content = content) }
-    }
-}
-
-/** Figures side by side, on more lines when the window is narrow: never cut off. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-fun Stats(vararg s: Pair<String, String>) = androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(16.dp)) {
-    for ((label, value) in s) Stat(label, value, Modifier.widthIn(min = 124.dp).weight(1f))
-}
-
-@Composable
-fun Stat(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.titleLarge, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** Nothing to show, and what to do about it. */
-@Composable
-fun Nothing(title: String, text: String, action: String? = null, onAction: () -> Unit = {}) {
-    Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(text, Modifier.widthIn(max = 420.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (action != null) { Spacer(Modifier.height(8.dp)); androidx.compose.material3.Button(onAction) { Text(action) } }
-    }
-}
-
-@Composable
-fun Loading() { Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp)) } }
-
-@Composable
-fun Note(text: String, error: Boolean = false) = Text(text, style = MaterialTheme.typography.bodyMedium, color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)

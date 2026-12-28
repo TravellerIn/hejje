@@ -152,12 +152,6 @@ private fun UsualFigures(u: Usual, f: Formatter) {
 }
 
 @Composable
-internal fun Headline(text: String, note: String) {
-    Text(text, style = MaterialTheme.typography.titleLarge)
-    Text(note, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
 private fun SmallTitle(text: String, top: Int = 24) =
     Text(text, Modifier.padding(top = top.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall)
 

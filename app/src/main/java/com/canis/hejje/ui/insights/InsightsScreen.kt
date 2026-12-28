@@ -294,18 +294,19 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
+/** Without [onNewSegment] or [onAnalyse] the segments or Ask Engine are left out: the desktop app has neither. */
 @Composable
 fun InsightsScreen(
-    onTrip: (Long) -> Unit, onNewSegment: () -> Unit = {}, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
-    onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
+    onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
+    onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
 ) {
     val vm = hejjeViewModel { InsightsViewModel(it) }
     val all by vm.state.collectAsStateWithLifecycle()
     // Whose drives: yours in every vehicle (the default), one vehicle, or the ones you were a passenger on.
     var who by rememberSaveable { mutableStateOf(WHO_MINE) }
     val state = remember(all, who) { all.only(who) }
-    val segments by vm.segments.collectAsStateWithLifecycle()
-    val found by vm.found.collectAsStateWithLifecycle()
+    val segments by remember(vm) { if (onNewSegment != null) vm.segments else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
+    val found by remember(vm) { if (onNewSegment != null) vm.found else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
@@ -316,7 +317,7 @@ fun InsightsScreen(
     Column(Modifier.fillMaxSize()) {
         HejjeTopBar(stringResource(R.string.tab_insights)) {
             // Its text ends on the page's edge, as everything below does.
-            if (all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
+            if (onAnalyse != null && all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
                 if (com.canis.hejje.ui.analyse.engineShown()) com.canis.hejje.ui.analyse.EngineFace(null, 38.dp) else Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))
                 Text(stringResource(R.string.analyse_title), Modifier.padding(start = 8.dp), color = LocalPalette.current.accentText)
             }
@@ -504,7 +505,7 @@ fun InsightsScreen(
                     }
                 }
             }
-            item(key = "segments") {
+            if (onNewSegment != null) item(key = "segments") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
                     SectionTitle(stringResource(R.string.segments_title))
                     if (segments.isEmpty() && found.isEmpty()) {

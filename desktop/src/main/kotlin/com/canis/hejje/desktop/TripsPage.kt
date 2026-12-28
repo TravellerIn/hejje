@@ -1,64 +1,84 @@
 package com.canis.hejje.desktop
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.InputChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.canis.hejje.domain.BackupZone
+import androidx.compose.ui.unit.sp
+import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.Segment
-import com.canis.hejje.domain.StatsCalculator
-import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.Totals
+import com.canis.hejje.ui.components.CardShape
+import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.theme.Wordmark
+import com.canis.hejje.ui.trips.Dash
+import com.canis.hejje.ui.trips.TripCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -66,29 +86,49 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private val DAY = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
 fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
-private fun title(t: TripRow) = listOfNotNull(t.from, t.to).distinct().joinToString(" to ").ifEmpty { "Drive" }
 
+/** What is searched for and where the list stands: kept while another page or a trip is open. */
+class TripsMemory {
+    var filter by mutableStateOf(Filter(twins = false))
+    var searching by mutableStateOf(false)
+    /** The last Ctrl+F that was answered. */
+    var searches = 0
+    val rows = mutableStateListOf<TripRow>()
+    var total by mutableStateOf<Int?>(null)
+    var all by mutableStateOf(0)
+    val list = LazyListState()
+}
+
+/** The Android app's Trips tab: the week, the tags, then each day's trips. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TripsPage(desk: Desk, state: Desk.State, tiles: Tiles?, fmt: Formatter, keys: Keys, searches: Int, first: String?, connect: () -> Unit) {
-    var filter by remember { mutableStateOf(Filter()) }
-    var chosen by remember { mutableStateOf(first) }
-    val rows = remember { mutableStateListOf<TripRow>() }
-    var total by remember { mutableStateOf<Int?>(null) }
-    val list = rememberLazyListState()
+fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, searches: Int, chosen: String?, onSync: () -> Unit, open: (String) -> Unit) {
+    val container = LocalContainer.current
+    val settings by container.settings.data.collectAsState()
+    val f = rememberFormatter(settings.miles)
+    var filter by memory::filter
+    var searching by memory::searching
+    var total by memory::total
+    var all by memory::all
+    val rows = memory.rows
+    val list = memory.list
     val focus = remember { FocusRequester() }
     val lib = desk.library
-    LaunchedEffect(searches) { if (searches > 0) focus.requestFocus() }
+    val scope = rememberCoroutineScope()
+    val tags by loaded(lib, state.version) { lib.usedTags() }
+    val week by loaded(lib, state.version, LocalDate.now()) {
+        val from = Insights.weekStart(LocalDate.now())
+        lib.trips(Filter(from = from, twins = false), 10_000).map { it.trip }.let { w -> Totals(w.size, w.sumOf { it.distanceM }, w.sumOf { it.movingMs }, w.sumOf { it.totalMs }) }
+    }
+    LaunchedEffect(searches) { if (searches > memory.searches) { memory.searches = searches; searching = true; delay(50); runCatching { focus.requestFocus() } } }
+    val now by rememberUpdatedState(chosen)
     LaunchedEffect(filter, state.version) {
         // Typing is one search, not one for each letter.
         if (total != null) delay(120)
-        val (n, page) = withContext(Dispatchers.IO) { lib.count(filter) to lib.trips(filter, maxOf(Library.PAGE, rows.size)) }
+        val (n, page) = withContext(Dispatchers.IO) { all = lib.count(Filter(twins = false)); lib.count(filter) to lib.trips(filter, maxOf(Library.PAGE, rows.size)) }
         total = n; rows.clear(); rows += page
-        if (chosen == null || page.none { it.id == chosen }) chosen = chosen?.takeIf { first == it } ?: page.firstOrNull()?.id
     }
     LaunchedEffect(filter) {
         var asked = 0
@@ -101,71 +141,117 @@ fun TripsPage(desk: Desk, state: Desk.State, tiles: Tiles?, fmt: Formatter, keys
             }
         }
     }
-    val scope = rememberCoroutineScope()
+    val days = rows.groupBy { dayOf(it.start) }
     keys.step = { d ->
-        val i = rows.indexOfFirst { it.id == chosen } + d
-        if (i in rows.indices) { chosen = rows[i].id; scope.launch { list.animateScrollToItem((i - 2).coerceAtLeast(0)) } }
+        val i = rows.indexOfFirst { it.id == now } + d
+        if (i in rows.indices) {
+            open(rows[i].id)
+            // The week's card and the tags come first, and each day has a heading.
+            scope.launch { list.animateScrollToItem((i + days.keys.toList().indexOf(dayOf(rows[i].start)) + 1).coerceAtLeast(0)) }
+        }
         true
     }
-    if (total == 0 && filter == Filter()) {
-        if (state.busy != null) Loading()
-        else if (!state.connected) Nothing("No trips yet", "Connect the GitHub repository your phones back up to. The trips are then copied here, and stay here also without a network.", "Connect", connect)
-        else Nothing("No trips yet", state.error ?: "The repository has none. Back up from a phone first, then sync.")
-        return
-    }
-    Row(Modifier.fillMaxSize()) {
-        Column(Modifier.width(380.dp).fillMaxHeight().padding(top = 24.dp), Arrangement.spacedBy(8.dp)) {
-            Filters(desk, state, filter, focus, Modifier.padding(horizontal = 24.dp)) { filter = it }
-            Text(total?.let { "%,d ${if (it == 1) "trip" else "trips"}".format(it) } ?: "", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Box(Modifier.weight(1f)) {
-                if (total == null) Loading() else if (rows.isEmpty()) Nothing("Nothing found", "No trip fits this search and these filters.", "Clear") { filter = Filter() }
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), list) {
-                    itemsIndexed(rows, key = { _, t -> t.id }) { i, t ->
-                        val day = dayOf(t.start)
-                        if (i == 0 || dayOf(rows[i - 1].start) != day) Text(day.format(DAY), Modifier.padding(start = 8.dp, top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TripLine(t, t.id == chosen, fmt) { chosen = t.id }
+    Column(Modifier.fillMaxSize()) {
+        if (searching) Search(desk, state, filter, focus, close = { searching = false; filter = Filter(twins = false) }) { filter = it }
+        else Row(Modifier.fillMaxWidth().height(56.dp).padding(start = ScreenPadding, end = ScreenPadding - 12.dp), Arrangement.End, Alignment.CenterVertically) {
+            IconButton({ searching = true; scope.launch { delay(50); runCatching { focus.requestFocus() } } }) { Icon(HejjeIcons.Search, stringResource(R.string.action_search)) }
+        }
+        Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (!searching) {
+                    item(key = "week") { WeekCard(week ?: Totals(), state, f, onSync) { keys.sync() } }
+                    val names = tags.orEmpty()
+                    if (names.isNotEmpty()) item(key = "tags") {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 4.dp), Arrangement.spacedBy(8.dp)) {
+                            for (t in names) Chip(filter.tag == t, t) { filter = filter.copy(tag = if (filter.tag == t) null else t) }
+                        }
                     }
                 }
-                VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                if (total == 0) item(key = "empty") {
+                    if (state.busy != null && all == 0) EmptyState("Fetching your trips from GitHub…")
+                    else if (all > 0) EmptyState(stringResource(R.string.trips_no_match))
+                    else if (!state.connected) EmptyState("Connect the GitHub repository your phones back up to, and your trips appear here.") { Button(onSync) { Text("Connect") } }
+                    else EmptyState(state.error ?: "No trips in the repository yet. Back up from a phone, then sync.")
+                }
+                days.entries.forEachIndexed { index, (day, trips) ->
+                    stickyHeader(key = "day-$day") {
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 6.dp),
+                            Arrangement.SpaceBetween,
+                        ) {
+                            Text(f.dayLabel(day, LocalDate.now()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                            Text(f.distance(trips.sumOf { it.distanceM }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    for (t in trips) item(key = t.id) {
+                        // The one open beside the list has the accent's edge.
+                        val on = if (t.id == chosen) Modifier.border(2.dp, LocalPalette.current.accent, CardShape) else Modifier
+                        TripCard(t.item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).then(on), settings.fuelUnit(t.vehicle)) { open(t.id) }
+                    }
+                }
             }
+            VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) { chosen?.let { TripDetail(desk, state, it, tiles, fmt) { id -> chosen = id } } }
     }
 }
 
+/** The card at the top of the Android app's Trips tab. Where the phone has the parked car and Start, this has the sync. */
 @Composable
-private fun TripLine(t: TripRow, on: Boolean, fmt: Formatter, click: () -> Unit) {
-    val palette = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background).selectable(on) { click() }.padding(8.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+private fun WeekCard(week: Totals, state: Desk.State, f: Formatter, more: () -> Unit, sync: () -> Unit) {
+    val dash = Dash
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 12.dp).fillMaxWidth()
+            .shadow(6.dp, shape, ambientColor = dash.panelAmbient, spotColor = dash.panelSpot).clip(shape)
+            .background(Brush.verticalGradient(listOf(dash.panelTop, dash.panelBottom))).border(1.dp, dash.edge, shape)
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
     ) {
-        Canvas(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).background(palette.mapBackground).padding(8.dp)) {
-            val n = t.line.size / 2
-            if (n < 2) return@Canvas
-            val k = kotlin.math.cos(Math.toRadians(t.line[0]))
-            val la = (0 until n).map { -t.line[it * 2] }; val lo = (0 until n).map { t.line[it * 2 + 1] * k }
-            val span = maxOf(la.max() - la.min(), lo.max() - lo.min()).coerceAtLeast(1e-6)
-            val dx = (size.width - (lo.max() - lo.min()) / span * size.width) / 2; val dy = (size.height - (la.max() - la.min()) / span * size.height) / 2
-            val p = Path()
-            for (i in 0 until n) { val x = ((lo[i] - lo.min()) / span * size.width + dx).toFloat(); val y = ((la[i] - la.min()) / span * size.height + dy).toFloat(); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
-            drawPath(p, palette.accent, style = Stroke(2.dp.toPx(), join = StrokeJoin.Round))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.this_week).uppercase(), Modifier.weight(1f), style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp), color = LocalPalette.current.accentText, maxLines = 1)
+            Wordmark(TextStyle(fontSize = 22.sp, color = dash.text), dash.accent)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title(t), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${fmt.time(t.start)}  ·  ${fmt.distance(t.distanceM)}  ·  ${fmt.duration(t.end - t.start)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            val more = listOfNotNull(if (t.twin != null) "Also recorded by another device" else null, t.tags.joinToString(", ").ifEmpty { null }, t.note.ifEmpty { null })
-            if (more.isNotEmpty()) Text(more.joinToString("  ·  "), style = MaterialTheme.typography.bodySmall, color = palette.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            buildAnnotatedString { append(f.distanceValue(week.distanceM)); withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium)) { append(" " + f.distanceUnit) } },
+            Modifier.padding(top = 2.dp), style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp), color = dash.text, maxLines = 1,
+        )
+        Text(
+            if (week.trips == 0) stringResource(R.string.week_none) else stringResource(R.string.week_line, pluralStringResource(R.plurals.trip_count, week.trips, week.trips), f.duration(week.movingMs)),
+            style = TextStyle(fontSize = 13.sp), color = dash.muted,
+        )
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = more).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(syncLine(state, f), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (state.error != null && !state.offline) MaterialTheme.colorScheme.error else dash.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = dash.muted)
+        }
+        Button(if (state.connected) sync else more, Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp), enabled = state.busy == null) {
+            Text(if (!state.connected) "Connect to GitHub" else stringResource(if (state.busy == null) R.string.github_sync_now else R.string.github_syncing), style = MaterialTheme.typography.titleSmall)
         }
     }
 }
+
+/** The state of the backup in a few words. */
+@Composable
+internal fun syncLine(s: Desk.State, f: Formatter): String = when {
+    !s.connected -> "Not connected"
+    s.busy != null -> if (s.left > 0) "${s.busy}, ${s.left} trips to come" else s.busy + "…"
+    s.offline -> "Offline"
+    s.error != null -> s.error
+    s.waiting > 0 -> "${s.waiting} ${if (s.waiting == 1) "edit" else "edits"} to send"
+    s.verified > 0 -> stringResource(R.string.github_up_to_date) + " · " + f.relative(s.verified, System.currentTimeMillis())
+    else -> stringResource(R.string.github_never)
+}
+
+@Composable
+internal fun Chip(on: Boolean, text: String, click: () -> Unit) = FilterChip(
+    on, click, { Text(text, maxLines = 1) },
+    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+)
 
 /** A chip that opens a list to choose one from. */
 @Composable
 private fun <T> Choice(label: String, now: T?, all: List<Pair<T, String>>, pick: (T?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilterChip(now != null, { open = true }, { Text(all.firstOrNull { it.first == now }?.second ?: label, maxLines = 1) })
+        Chip(now != null, all.firstOrNull { it.first == now }?.second ?: label) { open = true }
         DropdownMenu(open, { open = false }) {
             if (now != null) DropdownMenuItem({ Text("Any") }, { pick(null); open = false })
             if (all.isEmpty()) DropdownMenuItem({ Text("None yet") }, { open = false }, enabled = false)
@@ -176,17 +262,22 @@ private fun <T> Choice(label: String, now: T?, all: List<Pair<T, String>>, pick:
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Filters(desk: Desk, state: Desk.State, f: Filter, focus: FocusRequester, modifier: Modifier, change: (Filter) -> Unit) {
+private fun Search(desk: Desk, state: Desk.State, f: Filter, focus: FocusRequester, close: () -> Unit, change: (Filter) -> Unit) {
     val lib = desk.library
-    val lists by loaded(lib, state.version) { Triple(lib.devices().filter { it.trips > 0 }.map { it.id to it.name }, lib.tags().map { it to it }, lib.places().map { it.id to it.zone.name }) }
+    val lists by loaded(lib, state.version) { Triple(lib.devices().filter { it.trips > 0 }.map { it.id to it.name }, lib.usedTags().map { it to it }, lib.places().map { it.id to it.zone.name }) }
     var dates by remember { mutableStateOf(false) }
-    Column(modifier, Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(f.text, { change(f.copy(text = it)) }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Search places, notes, tags") }, singleLine = true, shape = RoundedCornerShape(24.dp))
+    androidx.activity.compose.BackHandler(onBack = close)
+    Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            f.text, { change(f.copy(text = it)) }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text("Search places, notes, tags") }, singleLine = true, shape = RoundedCornerShape(28.dp),
+            leadingIcon = { Icon(HejjeIcons.Search, null) }, trailingIcon = { IconButton(close) { Icon(HejjeIcons.Close, "Close search") } },
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(f.from != null || f.to != null, { dates = !dates }, { Text(if (f.from == null && f.to == null) "Dates" else "${f.from ?: "…"} to ${f.to ?: "…"}") })
+            Chip(f.from != null || f.to != null, if (f.from == null && f.to == null) "Dates" else "${f.from ?: "…"} to ${f.to ?: "…"}") { dates = !dates }
             Choice("Place", f.place, lists?.third.orEmpty()) { change(f.copy(place = it)) }
             Choice("Tag", f.tag, lists?.second.orEmpty()) { change(f.copy(tag = it)) }
-            Choice("Device", f.device, lists?.first.orEmpty()) { change(f.copy(device = it)) }
+            // All that a device recorded, also what counts on another.
+            Choice("Device", f.device, lists?.first.orEmpty()) { change(f.copy(device = it, twins = it != null)) }
         }
         if (dates) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DateField("From", f.from, Modifier.weight(1f)) { change(f.copy(from = it)) }
@@ -200,103 +291,4 @@ private fun DateField(label: String, now: LocalDate?, modifier: Modifier, set: (
     var text by remember(now) { mutableStateOf(now?.toString().orEmpty()) }
     val date = runCatching { LocalDate.parse(text.trim()) }.getOrNull()
     OutlinedTextField(text, { text = it; if (it.isBlank()) set(null) else runCatching { LocalDate.parse(it.trim()) }.getOrNull()?.let(set) }, modifier, label = { Text(label) }, placeholder = { Text("2026-12-31") }, singleLine = true, isError = text.isNotBlank() && date == null)
-}
-
-/** Each window's value over the whole trip, segments one after the other. */
-private fun series(segs: List<Segment>, read: (Segment, Int) -> Float): FloatArray = segs.flatMap { s -> List(s.data.profile.size) { read(s, it) } }.toFloatArray()
-
-private class Figures(val page: TripPage, val stats: com.canis.hejje.domain.TripStats, val speed: FloatArray, val height: FloatArray, val coolant: FloatArray, val step: Int)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TripDetail(desk: Desk, state: Desk.State, id: String, tiles: Tiles?, fmt: Formatter, go: (String) -> Unit) {
-    val lib = desk.library
-    val read by loaded(lib, id, state.version) {
-        lib.open(id)?.let { p ->
-            val k = if (fmt.miles) 2.236936f else 3.6f
-            Figures(
-                p, StatsCalculator.compute(p.segments, p.vehicle), series(p.segments) { s, i -> minOf(s.data.profile.speed(i), s.data.profile.vmax[i]) * k }, series(p.segments) { s, i -> s.data.profile.alt.getOrElse(i) { Float.NaN } * if (fmt.miles) 3.28084f else 1f },
-                series(p.segments) { s, i -> s.data.obd?.coolant?.getOrNull(i) ?: Float.NaN }, p.segments.first().data.profile.stepMs,
-            )
-        } ?: false
-    }
-    val f = read
-    if (f == null) { Loading(); return }
-    if (f !is Figures) { Nothing("This trip is not complete yet", "Its drive has not come in. Sync again."); return }
-    val t = f.page.row
-    val s = f.stats
-    val work = rememberCoroutineScope()
-    fun edit(change: (Library) -> Unit) = work.launch(Dispatchers.IO) { change(lib); desk.changed() }
-    val palette = LocalPalette.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), Arrangement.spacedBy(28.dp)) {
-        Column {
-            Text(title(t), style = MaterialTheme.typography.titleLarge)
-            Note("${dayOf(t.start).format(DAY)}, ${fmt.time(t.start)} to ${fmt.time(t.end)}  ·  ${f.page.vehicle.name.ifBlank { "Vehicle not named" }}${if (t.passenger) ", as a passenger" else ""}  ·  ${lib.deviceName(t.source)}")
-        }
-        TripMap(f.page.segments, tiles, Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(16.dp)))
-        f.page.twin?.let { other ->
-            Section(null) {
-                Text(if (t.twin != null) "Also recorded by ${lib.deviceName(other.source)}. That one counts in the totals; both are kept." else "Also recorded by ${lib.deviceName(other.source)}. This one counts in the totals; both are kept.", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { TextButton({ go(other.id) }) { Text("Show the other") }; TextButton({ edit { it.setSeparate(id, true) } }) { Text("Two different drives") } }
-            }
-        }
-        Stats(
-            "Distance" to fmt.distance(s.distanceM), "Total time" to fmt.duration(s.totalMs), "Moving" to fmt.duration(s.movingMs),
-            "Average" to fmt.speed(s.avgMovingSpeed), "Top speed" to fmt.speed(s.maxSpeed), "Stops" to s.stops.size.toString(),
-        )
-        Editing(desk, state, f.page, ::edit)
-        Section("Speed and height") {
-            LineChart("Speed", f.speed, f.step, fmt.speedUnit, palette.accent)
-            LineChart("Height", f.height, f.step, fmt.heightUnit, MaterialTheme.colorScheme.tertiary, zero = false)
-        }
-        f.page.obd?.let { o ->
-            Section("Engine") {
-                fun n(v: Float?, d: Int, unit: String) = if (v == null || v.isNaN()) "–" else "%.${d}f %s".format(v, unit).trim()
-                Stats(
-                    "Fuel" to n(o.fuel, 1, o.fuelUnit), "Economy" to (o.economy?.let { if (it.isNaN()) "–" else if (fmt.miles) "%.1f mi/%s".format(it * 0.621371f, o.fuelUnit) else "%.1f km/%s".format(it, o.fuelUnit) } ?: "–"),
-                    "Highest RPM" to n(o.rpmMax, 0, ""), "Idling" to (o.idleMs?.let(fmt::duration) ?: "–"), "Hottest" to n(o.coolantMax, 0, "°C"),
-                )
-                LineChart("RPM", o.rpmSeries, o.stepMs, "rpm", palette.brake)
-                LineChart("Coolant", f.coolant, f.step, "°C", palette.speedRamp[2], zero = false)
-                LineChart("Fuel per hour", o.fuelSeries, o.stepMs, "${o.fuelUnit}/h", palette.speedRamp[1])
-                if (o.mil) Note("The check engine light was on. ${o.codes.joinToString(", ")}", error = true)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Editing(desk: Desk, state: Desk.State, p: TripPage, edit: ((Library) -> Unit) -> Unit) {
-    val lib = desk.library
-    val t = p.row
-    val known by loaded(lib, state.version) { lib.tags() to lib.vehicles() }
-    var note by remember(t.id, t.note) { mutableStateOf(t.note) }
-    var from by remember(t.id, t.from) { mutableStateOf(t.from.orEmpty()) }
-    var to by remember(t.id, t.to) { mutableStateOf(t.to.orEmpty()) }
-    var tag by remember(t.id) { mutableStateOf("") }
-    Section("Tags and note") {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (x in (t.tags + known?.first.orEmpty()).distinctBy { it.lowercase() }) { val on = t.tags.any { it.equals(x, true) }; InputChip(on, { edit { it.setTag(t.id, x, !on) } }, { Text(x) }) }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            OutlinedTextField(tag, { tag = it }, Modifier.width(240.dp), label = { Text("New tag") }, singleLine = true)
-            TextButton({ val x = tag; tag = ""; edit { it.setTag(t.id, x, true) } }, enabled = tag.isNotBlank()) { Text("Add") }
-        }
-        OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Note") }, minLines = 2)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-            OutlinedTextField(from, { from = it }, Modifier.weight(1f), label = { Text("From") }, singleLine = true)
-            OutlinedTextField(to, { to = it }, Modifier.weight(1f), label = { Text("To") }, singleLine = true)
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-            Choice("Vehicle", t.vehicle ?: Vehicle.FIRST_ID, known?.second.orEmpty().map { it.id to it.name.ifBlank { "Vehicle ${it.id}" } }) { v -> if (v != null) edit { it.setVehicle(t.id, v, t.passenger) } }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(t.passenger, { on -> edit { it.setVehicle(t.id, t.vehicle, on) } }); Text("As a passenger", style = MaterialTheme.typography.bodyMedium) }
-        }
-        val changed = note != t.note || from != t.from.orEmpty() || to != t.to.orEmpty()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Button({ edit { l -> if (note != t.note) l.setNote(t.id, note); l.setPlaces(t.id, from, to) } }, enabled = changed) { Text("Save") }
-            TextButton({ note = t.note; from = t.from.orEmpty(); to = t.to.orEmpty() }, enabled = changed) { Text("Discard") }
-            TextButton({ edit { it.savePlace(null, BackupZone(t.to ?: "New place", t.endLat, t.endLon, 150.0, hide = false)) } }) { Text("Save the end as a place") }
-        }
-    }
 }

@@ -146,7 +146,7 @@ fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Mod
                     },
                 )
                 Text(
-                    formatter.duration(ms), Modifier.width(76.dp).padding(start = 10.dp),
+                    formatter.duration(ms), Modifier.width(92.dp).padding(start = 10.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                 )
             }

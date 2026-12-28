@@ -1,11 +1,13 @@
 package com.canis.hejje.desktop
 
+import com.canis.hejje.data.Codec
+import com.canis.hejje.data.db.TagEntity
+import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
-import com.canis.hejje.domain.Simplifier
-import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripRaw
 import com.canis.hejje.domain.TripSearch
 import com.canis.hejje.domain.Vehicle
@@ -30,14 +32,27 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** A trip in the list: worked out once, when its drive came in or was edited. */
-class TripRow(
-    val id: String, val start: Long, val end: Long, val distanceM: Double, val movingMs: Long, val maxSpeed: Double, val from: String?, val to: String?, val note: String,
-    val tags: List<String>, val vehicle: Long?, val passenger: Boolean, val source: String, val fuel: Double?, val hard: Int, /** The same drive from another device, which counts instead. */ val twin: String?,
-    val line: DoubleArray, val startLat: Double, val startLon: Double, val endLat: Double, val endLon: Double,
-)
+/** A trip in the list: worked out once, when its drive came in or was edited. [trip] is what the Android app's screens show. */
+class TripRow(val id: String, val trip: TripEntity, val tags: List<String>, val source: String, /** The same drive from another device, which counts instead. */ val twin: String?) {
+    val start get() = trip.startTime
+    val end get() = trip.endTime
+    val distanceM get() = trip.distanceM
+    val movingMs get() = trip.movingMs
+    val maxSpeed get() = trip.maxSpeed
+    val from get() = trip.startPlace
+    val to get() = trip.endPlace
+    val note get() = trip.note
+    val vehicle get() = trip.vehicleId
+    val passenger get() = trip.passenger
+    val fuel get() = trip.fuel?.takeIf { it > 0 && it.isFinite() }
+    val hard get() = trip.hardBrakes + trip.hardAccels
+    val item by lazy { TripWithTags(trip, tags.map { TagEntity(numberOf(Things.tagId(it)), it) }) }
+}
 
-data class Filter(val text: String = "", val device: String? = null, val from: LocalDate? = null, val to: LocalDate? = null, val tag: String? = null, val place: String? = null)
+/** The number the Android app's screens know a record by, made from its id: the same at every start. */
+fun numberOf(id: String): Long = ByteBuffer.wrap(java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray())).long and Long.MAX_VALUE
+
+data class Filter(val text: String = "", val device: String? = null, val from: LocalDate? = null, val to: LocalDate? = null, val tag: String? = null, val place: String? = null, /** Also the drives that another device recorded too, and which count there. */ val twins: Boolean = true)
 
 class Place(val id: String, val zone: BackupZone)
 class DeviceRow(val id: String, val name: String, val app: String, val trips: Int, val lastTrip: Long, val here: Boolean, val files: Int)
@@ -57,15 +72,17 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
 
     init {
         db.tx {
+            if (store.get(TABLE) != VERSION) db.run("DROP TABLE IF EXISTS list") // made again below, from the records
             db.run(
                 "CREATE TABLE IF NOT EXISTS list(id TEXT PRIMARY KEY, start INTEGER, stop INTEGER, distance REAL, moving INTEGER, top REAL, place_a TEXT, place_b TEXT, note TEXT, tags TEXT, vehicle INTEGER, " +
-                    "passenger INTEGER, source TEXT, fuel REAL, hard INTEGER, twin TEXT, line BLOB, lat_a REAL, lon_a REAL, lat_b REAL, lon_b REAL, words TEXT, month TEXT) WITHOUT ROWID",
+                    "passenger INTEGER, source TEXT, fuel REAL, hard INTEGER, twin TEXT, thumb BLOB, lat_a REAL, lon_a REAL, lat_b REAL, lon_b REAL, words TEXT, month TEXT, idle INTEGER, stopped INTEGER, stops INTEGER, stop_ms INTEGER, gain REAL, loss REAL, " +
+                    "low REAL, high REAL, accels INTEGER, smooth INTEGER, bands TEXT, night REAL, parts INTEGER, baro INTEGER, cruising REAL, circuity REAL, twist REAL, share REAL) WITHOUT ROWID",
             )
             db.run("CREATE INDEX IF NOT EXISTS list_start ON list(start DESC)")
             // Totals never read the wide rows.
             db.run("CREATE INDEX IF NOT EXISTS list_month ON list(month, twin, distance, moving, fuel, hard, vehicle, source)")
             db.run("CREATE INDEX IF NOT EXISTS list_source ON list(source, start DESC)")
-            if (store.get(TABLE) != VERSION) { db.run("DELETE FROM list"); db.run("UPDATE fields SET applied = NULL WHERE kind = 'trip'"); store.set(TABLE, VERSION) }
+            if (store.get(TABLE) != VERSION) { store.ids(Engine.TRIP).forEach(::list); store.set(TABLE, VERSION) }
         }
     }
 
@@ -118,25 +135,23 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         }
         val (vehicleId, passenger) = TripFields.vehicleOf(f[TripFields.VEHICLE]?.value)
         val vehicle = Garage.of(vehicles(), vehicleId)
-        val s = StatsCalculator.compute(segs, vehicle)
-        val obd = ObdStats.compute(segs)
+        val t = Codec.buildTrip(null, id, segs, vehicle, passenger)
         val tags = TripFields.tags(f)
         val a = f[TripFields.START]?.value
         val b = f[TripFields.END]?.value
         val note = f[TripFields.NOTE]?.value.orEmpty()
-        val first = segs.first().data.route
-        val last = segs.last().data.route
-        val date = Instant.ofEpochMilli(s.start).atZone(zone).toLocalDate()
+        val date = Instant.ofEpochMilli(t.startTime).atZone(zone).toLocalDate()
         db.run(
-            "INSERT OR REPLACE INTO list VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)",
-            id, s.start, s.end, s.distanceM, s.movingMs, s.maxSpeed.toDouble(), a, b, note, tags.joinToString("\n", "\n", "\n"), vehicleId, if (passenger) 1 else 0,
-            f[TripFields.SOURCE]?.value.orEmpty(), obd?.fuel?.toDouble()?.takeIf { it > 0 && it.isFinite() }, s.hardBrakes + s.hardAccels, pack(outline(segs)),
-            first.lat.firstOrNull() ?: 0.0, first.lon.firstOrNull() ?: 0.0, last.lat.lastOrNull() ?: 0.0, last.lon.lastOrNull() ?: 0.0,
+            "INSERT OR REPLACE INTO list VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            id, t.startTime, t.endTime, t.distanceM, t.movingMs, t.maxSpeed.toDouble(), a, b, note, tags.joinToString("\n", "\n", "\n"), vehicleId, if (passenger) 1 else 0,
+            f[TripFields.SOURCE]?.value.orEmpty(), t.fuel?.takeIf { it > 0 && it.isFinite() }, t.hardBrakes + t.hardAccels, t.thumb, t.startLat, t.startLon, t.endLat, t.endLon,
             TripSearch.normal(listOfNotNull(a, b, note, vehicle.name).plus(tags).joinToString(" ")), date.toString().take(7),
+            t.idleMs, t.stoppedMs, t.stopCount, t.stopMs, t.elevGain.toDouble(), t.elevLoss.toDouble(), t.altMin?.toDouble(), t.altMax?.toDouble(), t.hardAccels, t.smoothness, t.bands, t.nightShare.toDouble(),
+            t.segmentCount, if (t.baro) 1 else 0, t.cruising?.toDouble(), t.circuity, t.twistiness, t.obdShare,
         )
         // The same drive from another device: both stay, the better one counts.
-        for (o in db.list("SELECT id, start, stop FROM list WHERE id != ? AND start < ? AND stop > ? AND start > ?", id, s.end, s.start, s.start - DAY) { Triple(it.text(0)!!, it.long(1), it.long(2)) }) {
-            if (!SameDrive.shareTime(s.start, s.end, o.second, o.third)) continue
+        for (o in db.list("SELECT id, start, stop FROM list WHERE id != ? AND start < ? AND stop > ? AND start > ?", id, t.endTime, t.startTime, t.startTime - DAY) { Triple(it.text(0)!!, it.long(1), it.long(2)) }) {
+            if (!SameDrive.shareTime(t.startTime, t.endTime, o.second, o.third)) continue
             val g = store.fields(Engine.TRIP, o.first)
             if (f[TripFields.SEPARATE]?.value == "1" || g[TripFields.SEPARATE]?.value == "1") { db.run("UPDATE list SET twin = NULL WHERE id = ? AND twin = ?", o.first, id); continue }
             val other = drive(g)?.let { store.held(it.body) }?.let(Content::decode) ?: continue
@@ -147,21 +162,26 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         }
     }
 
-    /** At most [LINE] points: enough for the small picture in the list. */
-    private fun outline(segs: List<Segment>): DoubleArray {
-        val lat = segs.flatMap { it.data.route.lat.asList() }
-        val lon = segs.flatMap { it.data.route.lon.asList() }
-        val keep = Simplifier.thin(lat.size, LINE)
-        return DoubleArray(keep.size * 2) { if (it % 2 == 0) lat[keep[it / 2]] else lon[keep[it / 2]] }
-    }
-    private fun pack(d: DoubleArray): ByteArray = ByteBuffer.allocate(d.size * 8).also { b -> d.forEach(b::putDouble) }.array()
-    private fun unpack(b: ByteArray?): DoubleArray = b?.let { ByteBuffer.wrap(it).let { x -> DoubleArray(b.size / 8) { x.getDouble() } } } ?: DoubleArray(0)
-
     private fun real(r: Row, i: Int): Double? = if (r.isNull(i)) null else r.text(i)!!.toDouble()
-    private fun row(r: Row) = TripRow(
-        r.text(0)!!, r.long(1), r.long(2), real(r, 3)!!, r.long(4), real(r, 5)!!, r.text(6), r.text(7), r.text(8).orEmpty(), r.text(9).orEmpty().split('\n').filter { it.isNotEmpty() },
-        if (r.isNull(10)) null else r.long(10), r.long(11) == 1L, r.text(12).orEmpty(), real(r, 13), r.long(14).toInt(), r.text(15), unpack(r.bytes(16)), real(r, 17)!!, real(r, 18)!!, real(r, 19)!!, real(r, 20)!!,
-    )
+    private fun row(r: Row): TripRow {
+        val id = r.text(0)!!
+        fun float(i: Int) = real(r, i)?.toFloat()
+        val hard = r.long(14).toInt()
+        val accels = r.long(31).toInt()
+        val number = numberOf(id).also { ids[it] = id }
+        return TripRow(
+            id,
+            TripEntity(
+                number, id, r.long(1), r.long(2), real(r, 3)!!, r.long(4), r.long(23), r.long(24), float(5)!!, r.long(25).toInt(), r.long(26), float(27)!!, float(28)!!, float(29), float(30), hard - accels, accels,
+                r.long(32).toInt(), r.text(33).orEmpty(), float(34)!!, real(r, 17)!!, real(r, 18)!!, real(r, 19)!!, real(r, 20)!!, r.text(6), r.text(7), r.text(8).orEmpty(), r.bytes(16) ?: ByteArray(0), r.long(35).toInt(), r.long(36) == 1L,
+                float(37), real(r, 38), real(r, 39), real(r, 13), real(r, 40), if (r.isNull(10)) null else r.long(10), r.long(11) == 1L,
+            ),
+            r.text(9).orEmpty().split('\n').filter { it.isNotEmpty() }, r.text(12).orEmpty(), r.text(15),
+        )
+    }
+    /** Trips by the number the screens know them by. */
+    private val ids = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    fun idOf(number: Long): String? = ids[number]
 
     private fun where(f: Filter): Pair<String, List<Any?>> {
         val w = ArrayList<String>()
@@ -169,6 +189,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         fun add(sql: String, vararg v: Any?) { w += sql; a.addAll(v) }
         TripSearch.normal(f.text).split(' ').filter { it.isNotBlank() }.forEach { add("instr(words, ?) > 0", it) }
         f.device?.let { add("source = ?", it) }
+        if (!f.twins) add("twin IS NULL")
         f.from?.let { add("start >= ?", it.atStartOfDay(zone).toInstant().toEpochMilli()) }
         f.to?.let { add("start < ?", it.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()) }
         f.tag?.let { add("instr(tags, ?) > 0", "\n$it\n") }
@@ -181,7 +202,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         return (if (w.isEmpty()) "" else " WHERE " + w.joinToString(" AND ")) to a
     }
 
-    private fun near(z: BackupZone, t: TripRow) = Geo.distance(z.lat, z.lon, t.startLat, t.startLon) <= z.radiusM || Geo.distance(z.lat, z.lon, t.endLat, t.endLon) <= z.radiusM
+    private fun near(z: BackupZone, t: TripRow) = Geo.distance(z.lat, z.lon, t.trip.startLat, t.trip.startLon) <= z.radiusM || Geo.distance(z.lat, z.lon, t.trip.endLat, t.trip.endLon) <= z.radiusM
 
     fun trips(f: Filter, limit: Int = PAGE, offset: Int = 0): List<TripRow> {
         val (w, a) = where(f)
@@ -189,13 +210,19 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         return db.list("SELECT * FROM list$w ORDER BY start DESC LIMIT ? OFFSET ?", *a.toTypedArray(), limit, offset, read = ::row).filter { z == null || near(z, it) }
     }
 
+    /** Every trip that counts, for the figures over all of them. */
+    fun everything(): List<TripWithTags> = db.list("SELECT * FROM list WHERE twin IS NULL ORDER BY start DESC", read = ::row).map { it.item }
+
+    /** Its drive alone, as it is shown. */
+    fun segments(id: String): List<Segment> = drive(store.fields(Engine.TRIP, id))?.let { store.held(it.body) }?.let(Content::decode)?.filter { it.end > it.start }.orEmpty()
+
     fun count(f: Filter): Int { val (w, a) = where(f); return db.count("SELECT count(*) FROM list$w", *a.toTypedArray()).toInt() }
     fun trip(id: String): TripRow? = db.one("SELECT * FROM list WHERE id = ?", id, read = ::row)
 
     fun open(id: String): TripPage? {
         val row = trip(id) ?: return null
         val f = store.fields(Engine.TRIP, id)
-        val segs = drive(f)?.let { store.held(it.body) }?.let(Content::decode)?.filter { it.end > it.start } ?: return null
+        val segs = segments(id).ifEmpty { return null }
         val twin = (row.twin ?: db.one("SELECT id FROM list WHERE twin = ?", id) { it.text(0) })?.let(::trip)
         return TripPage(row, segs, Garage.of(vehicles(), row.vehicle), ObdStats.compute(segs), twin, f)
     }
@@ -223,6 +250,9 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
     fun vehicles(): List<Vehicle> = all(Things.VEHICLE, Vehicle.serializer()).map { it.second }.sortedBy { it.id }
     fun tags(): List<String> = (store.ids(Things.TAG).filter { store.field(Things.TAG, it, TripFields.DELETED)?.value != "1" }.mapNotNull { store.field(Things.TAG, it, "name")?.value } +
         db.list("SELECT DISTINCT tags FROM list") { it.text(0).orEmpty().split('\n') }.flatten()).filter { it.isNotEmpty() }.distinctBy(Things::tagId).sortedBy { it.lowercase() }
+
+    /** The tags on trips: the ones worth filtering by. */
+    fun usedTags(): List<String> = db.list("SELECT DISTINCT tags FROM list") { it.text(0).orEmpty().split('\n') }.flatten().filter { it.isNotEmpty() }.distinctBy(Things::tagId).sortedBy { it.lowercase() }
 
     fun devices(): List<DeviceRow> {
         val trips = db.list("SELECT source, count(*), max(start) FROM list GROUP BY source") { it.text(0).orEmpty() to (it.long(1).toInt() to it.long(2)) }.toMap()
@@ -279,11 +309,10 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
 
     companion object {
         const val PAGE = 60
-        private const val LINE = 60
         private const val DAY = 86_400_000L
         private const val TABLE = "listVersion"
         /** Raised when the list's columns, or how they are worked out, change: it is then made again. */
-        private const val VERSION = "1"
+        private const val VERSION = "2"
         val NAME: String get() = "Desktop (" + (runCatching { File("/etc/hostname").readText().trim() }.getOrNull()?.ifBlank { null } ?: "Linux") + ")"
     }
 }

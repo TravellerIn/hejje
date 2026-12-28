@@ -137,7 +137,7 @@ The next release then appears in internal testing.
 
 ## On the desktop (Linux)
 
-[`desktop/`](desktop) is an app of its own that syncs with the same private repository: search and filters, trips with their map, speed and engine charts, tags, notes, places and vehicles to edit, totals, restore, and export as CSV. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
+[`desktop/`](desktop) is the same app on a computer: the phone's own Trips, Insights and Settings pages, with the trip beside them in a wide window. It syncs with the same private repository. Tags, notes, places and vehicles can be edited; there is a search with filters, restore, and export as CSV. Recording, Ask Engine, segments, wildlife, Compared to usual, replay and sharing are on the phone only. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
 
 ```sh
 cd desktop

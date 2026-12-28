@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.canis.hejje.ui.theme.HejjeTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,9 +34,9 @@ fun open(desk: Desk, tiles: Tiles = Tiles(desk.http, File(System.getenv("XDG_CAC
         val keys = remember { Keys() }
         Window(
             onCloseRequest = { desk.set { it.copy(width = window.size.width.value.toInt(), height = window.size.height.value.toInt()) }; exitApplication() },
-            state = window, title = "Hejje", onPreviewKeyEvent = keys::on,
+            state = window, title = "Hejje", onPreviewKeyEvent = keys::on, onKeyEvent = keys::after,
         ) {
-            LaunchedEffect(Unit) { this@Window.window.minimumSize = java.awt.Dimension(900, 600) }
+            LaunchedEffect(Unit) { this@Window.window.minimumSize = java.awt.Dimension(400, 600) }
             HejjeTheme(prefs.theme) { App(desk, tiles, work, keys) }
         }
     }

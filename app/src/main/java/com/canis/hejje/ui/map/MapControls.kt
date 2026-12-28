@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,7 +63,6 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.components.HejjeIcons
-import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
@@ -125,19 +123,6 @@ internal fun RecentreButton(centre: MapCentre, modifier: Modifier = Modifier) {
     AnimatedVisibility(centre.moved, modifier, enter = fadeIn(), exit = fadeOut()) {
         OverlayButton(HejjeIcons.Recentre, stringResource(R.string.map_recentre)) { haptics.tick(); centre.recentre() }
     }
-}
-
-/** Light status bar icons over a dark map and dark ones over a bright map; [dark] null leaves them as the theme has them. */
-@Composable
-internal fun StatusIcons(dark: Boolean?) {
-    val window = androidx.activity.compose.LocalActivity.current?.window ?: return
-    if (dark == null) return
-    androidx.compose.runtime.DisposableEffect(window) {
-        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-        val before = bars.isAppearanceLightStatusBars
-        onDispose { bars.isAppearanceLightStatusBars = before }
-    }
-    androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark }
 }
 
 /** What a part of a drive is called: "Night 1 · 01:00–06:19". */

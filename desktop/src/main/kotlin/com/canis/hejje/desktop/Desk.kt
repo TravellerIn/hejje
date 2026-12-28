@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 
 /** What is remembered between starts. The token is not here: see [Vault]. */
 @Serializable
-data class Prefs(val repo: String = "", /** 0 as the system, 1 light, 2 dark. */ val theme: Int = 0, val miles: Boolean = false, val tiles: Boolean = true, val width: Int = 1280, val height: Int = 820)
+data class Prefs(val repo: String = "", /** 0 as the system, 1 light, 2 dark. */ val theme: Int = 0, val miles: Boolean = false, val tiles: Boolean = true, val width: Int = 1280, val height: Int = 860, val bySpeed: Boolean = true, val byFuel: Boolean = false, val engine: Boolean = true)
 
 /** The app without its window: the library, the repository and what is going on between them. */
 class Desk(

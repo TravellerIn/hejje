@@ -101,6 +101,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The device is the real copy; GitHub is where devices meet. Everything works offline. How it works: `docs/architecture/sync.md`. Rules and tests: `sync/`, `PhoneReplica`, `PhoneSyncTest`, `ContentTest`.
 - Each device writes only in its own folder (`hejje-v2/devices/<id>/`), and no file there is changed again but the manifest. `hejje/`, from before, is only read.
 - What a newer Hejje wrote is kept and passed on; a newer format stops the sync. Raise `Manifest.FORMAT` only when an older Hejje would do harm with it.
+- The desktop app shows the phone's own pages, built from the same files (`desktop/build.gradle.kts` lists them). After a change to one, run `cd desktop && ./gradlew test` and look at `desktop/build/screens`.
 - `sync/` knows nothing of Android: the desktop app is built from the same files. A new field in a drive goes into `Content` too.
 - `hejje.db` is copied and checked before an upgrade, and exchanged only before anything opens it (`SafeDb`).
 - Nothing may be lost: between saving space and keeping data, keep the data. No force push, no cleared history, older backups always open.

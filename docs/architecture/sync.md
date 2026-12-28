@@ -153,7 +153,10 @@ the next start shows a page that says so and starts nothing else. The copy stays
 ## The desktop
 
 A Gradle build of its own in `desktop/`, so that it cannot change how the Android app is built. It compiles the same source
-files for the sync rules, the drives and their figures; only the map, the pages and SQLite's driver are its own. Its library is one
+files for the sync rules, the drives, their figures, and the phone's pages, with its texts, icons and font. What those pages
+use of Android has small stand-ins in `desktop/.../standin`, under the same names; only the map, the frame around the pages,
+the backup page and SQLite's driver are its own. So a change to a shared page changes both apps: a file that is to be shared
+may use nothing of Android beyond the stand-ins, and `desktop.yml` runs when one changes. Its library is one
 SQLite file: the store above with every drive and raw piece in it, so it is also a complete second copy, plus one table for
 the list, made from the rest. A trip deleted on a phone is hidden there and its recording is kept.
 

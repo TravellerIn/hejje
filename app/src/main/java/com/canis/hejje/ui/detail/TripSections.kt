@@ -300,3 +300,9 @@ internal fun StatsSections(s: TripStats, baro: Boolean, f: Formatter, passenger:
         RouteSection(s.shape, f)
     }
 }
+
+@Composable
+internal fun Headline(text: String, note: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge)
+    Text(note, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
