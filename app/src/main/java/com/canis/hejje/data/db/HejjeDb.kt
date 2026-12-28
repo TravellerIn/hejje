@@ -6,12 +6,13 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.canis.hejje.domain.Extras
 
 @Database(
     entities = [
         TripEntity::class, SegmentEntity::class, TagEntity::class, TripTagEntity::class,
         ZoneEntity::class, PlaceEntity::class, RawPointEntity::class, LogEntity::class, StopAskEntity::class, ObdPointEntity::class, RoadSegmentEntity::class, SightingEntity::class,
-        TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class,
+        TripRawEntity::class, ChangeEntity::class, SavedViewEntity::class, TripExtraEntity::class,
     ],
     version = HejjeDb.VERSION,
     exportSchema = true,
@@ -29,9 +30,10 @@ abstract class HejjeDb : RoomDatabase() {
     abstract fun tripRaw(): TripRawDao
     abstract fun changes(): ChangeDao
     abstract fun savedViews(): SavedViewDao
+    abstract fun extras(): TripExtraDao
 
     companion object {
-        const val VERSION = 12
+        const val VERSION = 13
         const val NAME = "hejje.db"
 
         val PRESET_TAGS = listOf("Work", "Commute", "Road trip", "Errand")
@@ -159,6 +161,20 @@ abstract class HejjeDb : RoomDatabase() {
             }
         }
 
+        /** 1.52.0: what is worked out or fetched for a trip beyond its recording. Every trip there is waits for it; nothing else changes. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `trip_extras` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tripId` INTEGER NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`state` INTEGER NOT NULL DEFAULT 0, `source` TEXT NOT NULL DEFAULT '', `fetchedAt` INTEGER NOT NULL DEFAULT 0, `version` INTEGER NOT NULL DEFAULT 0, " +
+                        "`fromTime` INTEGER NOT NULL DEFAULT 0, `toTime` INTEGER NOT NULL DEFAULT 0, `again` INTEGER NOT NULL DEFAULT 0, `body` BLOB, " +
+                        "FOREIGN KEY(`tripId`) REFERENCES `trips`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_trip_extras_tripId_kind` ON `trip_extras` (`tripId`, `kind`)")
+                for (kind in Extras.KINDS) db.execSQL("INSERT OR IGNORE INTO trip_extras(tripId, kind) SELECT id, '$kind' FROM trips")
+            }
+        }
+
         /** Whatever part of the app changes a trip, the database notes it for the next backup. */
         private fun noteChanges(db: SupportSQLiteDatabase) {
             // Taken off and put back: "or replace" does not work inside a trigger, the outer statement's rule counts.
@@ -177,6 +193,9 @@ abstract class HejjeDb : RoomDatabase() {
             trigger("drive", "INSERT ON segments", "(SELECT uuid FROM trips WHERE id = NEW.tripId)")
             trigger("raw", "INSERT ON trip_raw", "(SELECT uuid FROM trips WHERE id = NEW.tripId)")
             trigger("tag_on", "INSERT ON trip_tags", "(SELECT uuid FROM trips WHERE id = NEW.tripId)")
+            // Every trip that comes in, from wherever, waits for what belongs to it.
+            val rows = Extras.KINDS.joinToString("; ") { "INSERT INTO trip_extras(tripId, kind) SELECT NEW.id, '$it' WHERE NOT EXISTS(SELECT 1 FROM trip_extras WHERE tripId = NEW.id AND kind = '$it')" }
+            db.execSQL("CREATE TRIGGER IF NOT EXISTS extras_new AFTER INSERT ON trips BEGIN $rows; END")
             trigger("tag_off", "DELETE ON trip_tags", "(SELECT uuid FROM trips WHERE id = OLD.tripId)")
         }
 
@@ -186,7 +205,7 @@ abstract class HejjeDb : RoomDatabase() {
             } else {
                 Room.databaseBuilder(context, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory())
             }
-            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).addCallback(object : Callback() {
+            return builder.addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).addCallback(object : Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) = insertPresetTags(db)
                 override fun onOpen(db: SupportSQLiteDatabase) = noteChanges(db)
             }).build()

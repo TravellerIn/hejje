@@ -8,6 +8,9 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.Replay
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.data.ExtraForm
+import com.canis.hejje.data.held
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.ui.formatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,7 +83,10 @@ object ReplayData {
         trip: Trip,
         from: Double = 0.0,
         to: Double = trip.lengthM,
-        weatherOf: suspend (List<Replay.Pt>) -> List<Weather.Hour>? = { Weather.hourly(container.http, it) },
+        weatherOf: suspend (List<Replay.Pt>) -> List<Weather.Hour>? = { pts ->
+            // As it is kept with the trip; asked for only while it is not.
+            container.trips.trip(trip.id)?.let { t -> container.extras.of(trip.id).associateBy { it.kind }.held(Extras.WEATHER, t.startTime, t.endTime, ExtraForm::hours) } ?: Weather.hourly(container.http, pts)
+        },
     ): Prepared = withContext(Dispatchers.Default) {
         val whole = from <= 1 && to >= trip.lengthM - 1
         val pts = if (whole) trip.pts else part(trip.pts, from, to)

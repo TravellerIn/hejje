@@ -5,7 +5,9 @@ import com.canis.hejje.data.db.TagEntity
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.BackupZone
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.TripRaw
@@ -15,6 +17,7 @@ import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.sync.Content
 import com.canis.hejje.sync.DriveRef
 import com.canis.hejje.sync.Engine
+import com.canis.hejje.sync.ExtraRef
 import com.canis.hejje.sync.Field
 import com.canis.hejje.sync.Replica
 import com.canis.hejje.sync.Row
@@ -89,7 +92,7 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
     // ---- As sync sees it ----
 
     override val keepsHeld get() = true
-    override val kinds = listOf(Things.DEVICE, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.ADAPTERS, Engine.TRIP)
+    override val kinds = listOf(Things.DEVICE, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.ADAPTERS, Engine.TRIP, Engine.EXTRA)
 
     override suspend fun notice(store: Store) = db.tx {
         store.edit(Things.DEVICE, store.device, "name", NAME)
@@ -106,11 +109,18 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
 
     /** Everything, also what is not shown: this is a whole backup of its own. */
     override suspend fun needs(store: Store, trip: String): Set<String> {
+        if ('/' in trip) return setOfNotNull(store.field(Engine.EXTRA, trip, ExtraRef.FIELD)?.value?.let(ExtraRef::of)?.body)
         val f = store.fields(Engine.TRIP, trip)
         return listOfNotNull(f[TripFields.DRIVE], f[TripFields.FIT]).mapNotNull { DriveRef.of(it.value)?.body }.toSet() + f[TripFields.RAW]?.value.orEmpty().split(' ').filter { it.isNotEmpty() }
     }
 
     override suspend fun take(store: Store, kind: String, id: String, content: (String) -> String?): Taken {
+        if (kind == Engine.EXTRA) {
+            // Also kinds that only a newer Hejje knows: this is a whole backup.
+            needs(store, id).forEach { blob -> if (!store.holds(blob)) store.hold(blob, content(blob) ?: return Taken.LATER) }
+            settled(kind, id)
+            return Taken.DONE
+        }
         if (kind != Engine.TRIP) { settled(kind, id); if (kind == Things.VEHICLE) relist(id); return Taken.DONE }
         needs(store, id).forEach { blob -> if (!store.holds(blob)) store.hold(blob, content(blob) ?: return Taken.LATER) }
         db.tx { list(id); settled(kind, id) }
@@ -226,6 +236,17 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         val twin = (row.twin ?: db.one("SELECT id FROM list WHERE twin = ?", id) { it.text(0) })?.let(::trip)
         return TripPage(row, segs, Garage.of(vehicles(), row.vehicle), ObdStats.compute(segs), twin, f)
     }
+
+    /** What a phone looked up for a trip and keeps with it, by kind; the bodies are read only when [body] asks for them. */
+    fun extras(id: String): Map<String, Saved> = Extras.KINDS.mapNotNull { kind ->
+        val ref = store.field(Engine.EXTRA, ExtraRef.id(id, kind), ExtraRef.FIELD)?.value?.let(ExtraRef::of) ?: return@mapNotNull null
+        kind to ref.saved(kind, ref.body?.let { store.held(it) ?: return@mapNotNull null })
+    }.toMap()
+
+    /** The same for all trips at once, without what they hold. */
+    fun extraRefs(): Map<String, Map<String, ExtraRef>> = db.list("SELECT id, value FROM fields WHERE kind = 'extra' AND field = 'v'") { it.text(0)!! to it.text(1)!! }
+        .mapNotNull { (id, v) -> ExtraRef.of(v)?.let { Triple(id.substringBefore('/'), id.substringAfter('/'), it) } }.groupBy { it.first }.mapValues { (_, l) -> l.associate { it.second to it.third } }
+    fun body(ref: ExtraRef): String? = ref.body?.let(store::held)
 
     fun raw(id: String): List<TripRaw> = store.field(Engine.TRIP, id, TripFields.RAW)?.value.orEmpty().split(' ').filter { it.isNotEmpty() }.mapNotNull { store.held(it)?.let(Content::decodeRaw) }
 

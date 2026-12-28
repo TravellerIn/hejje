@@ -65,7 +65,12 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
+import com.canis.hejje.domain.ExtraSums
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.LandCover
+import com.canis.hejje.ui.detail.RoadBars
+import com.canis.hejje.ui.detail.landName
+import kotlinx.coroutines.flow.runningFold
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
@@ -217,6 +222,10 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
 
     suspend fun roads(trips: List<TripWithTags>, ids: Set<Long>) = container.roadLines.roads(trips, ids)
 
+    /** Counts up when something was looked up for a trip. */
+    val extrasChanged = container.extras.changes.runningFold(0) { n, _ -> n + 1 }
+    suspend fun ground(trips: List<TripWithTags>): ExtraSums? = runCatching { container.extras.sums(trips.associate { it.trip.id to (it.trip.startTime to it.trip.endTime) }) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+
     /** RPM bands of each trip that has OBD data, worked out from its stored segments once. */
     private val rpm = MutableStateFlow<Map<Long, TripRpm>>(emptyMap())
     private val engine = MutableStateFlow<Map<Long, com.canis.hejje.engine.EngineTrip>>(emptyMap())
@@ -342,6 +351,10 @@ fun InsightsScreen(
         val ids = remember(state.summaries, period) { state.summaries.filter { Insights.dayOf(it.start, zone) in period }.mapTo(HashSet()) { it.id } }
         var driven by remember { mutableStateOf<Driven?>(null) }
         LaunchedEffect(all.trips, ids) { driven = vm.roads(all.trips, ids) }
+        // What is kept with those trips: again whenever more of it came in.
+        val came by vm.extrasChanged.collectAsStateWithLifecycle(0)
+        var ground by remember { mutableStateOf<ExtraSums?>(null) }
+        LaunchedEffect(all.trips, ids, came) { ground = vm.ground(state.trips.filter { it.trip.id in ids }) }
         val canGoBack = kind != PeriodKind.ALL && Period.of(kind, state.today, back + 1, first).to >= oldest
         fun tripsOf(ids: Collection<Long>) = state.trips.filter { it.trip.id in ids }
         fun toggle(key: String) { haptics.tick(); open = if (open == key) null else key }
@@ -477,6 +490,7 @@ fun InsightsScreen(
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         SectionTitle(stringResource(R.string.insights_where))
                         RoadsCard(driven, f) { haptics.tick(); onRoads(kind, back, who) }
+                        ground?.let { g -> GroundParts(g, f, open, ::toggle) { TripList(null, tripsOf(it), f, onTrip) } }
                         if (data.places.isNotEmpty()) {
                             Text(stringResource(R.string.insights_places), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                             val top = data.places.maxOf { it.ids.size }
@@ -713,6 +727,36 @@ private fun SegmentRow(name: String, drives: Int, typicalMs: Long?, bestMs: Long
         Icon(HejjeIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
     }
 }
+
+/** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */
+@Composable
+private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (String) -> Unit, trips: @Composable (Set<Long>) -> Unit) {
+    @Composable
+    fun head(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+
+    @Composable
+    fun rows(key: String, list: List<ExtraSums.Entry>, name: @Composable (ExtraSums.Entry) -> String) {
+        val top = max(1.0, list.maxOf { it.m })
+        list.take(MOST_ROWS).forEach { e ->
+            val id = "$key:${e.name}"
+            BarRow(name(e), pluralStringResource(R.plurals.trip_count, e.ids.size, e.ids.size) + "  ·  " + f.distance(e.m), (e.m / top).toFloat(), open == id) { toggle(id) }
+            if (open == id) trips(e.ids)
+        }
+    }
+    if (g.roads.values.sum() > 0) { head(R.string.insights_roads); RoadBars(g.roads, f) }
+    if (g.wild.isNotEmpty()) {
+        head(R.string.insights_wild)
+        rows("wild", g.wild) { e -> if (e.reserve) stringResource(R.string.wild_reserve, e.name) else landName(LandCover.Kind.entries.firstOrNull { it.name == e.name } ?: LandCover.Kind.MIXED) }
+    }
+    if (g.lands.isNotEmpty()) { head(R.string.insights_lands); rows("land", g.lands) { it.name } }
+    // Said as long as it is not all of them: the figures above are of the known ones only.
+    if (g.waiting > 0) Text(
+        pluralStringResource(R.plurals.insights_known, g.known + g.waiting, g.known, g.known + g.waiting), Modifier.padding(top = 16.dp),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+private const val MOST_ROWS = 6
 
 @Composable
 private fun BarRow(title: String, value: String, share: Float, expanded: Boolean, onClick: () -> Unit) {

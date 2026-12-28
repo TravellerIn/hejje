@@ -1,8 +1,10 @@
 package com.canis.hejje.domain
 
+import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.util.Base64
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.max
@@ -73,37 +75,68 @@ object LandCover {
     class Picture(val width: Int, val height: Int, val argb: IntArray, val box: DriveLight.Box)
 
     /**
-     * Draws [box] from the pixels of the tiles of [area]: [types], and [green] or null when there is no
-     * measurement, which then is the usual year's [usual] (0 to 1). With [soft] its edges fade out, to
-     * lie on a wider picture without a seam.
+     * What a picture over a box is drawn from, cut out of the map's tiles: for each dot its kind of land and how
+     * green it was. Small enough to keep with a trip for good. [left], [top], [wide], [high]: where the box lies in it, in dots.
      */
-    fun picture(box: DriveLight.Box, area: Area, types: IntArray, green: IntArray?, usual: Double, soft: Boolean): Picture {
-        val across = area.across * TILE
-        val down = area.down * TILE
+    @Serializable
+    class Cut(
+        val south: Double, val west: Double, val north: Double, val east: Double,
+        val left: Double, val top: Double, val wide: Double, val high: Double, val across: Int, val down: Int,
+        /** One byte for each dot, as Base64: the number of its [Kind], and of its colour among [greens]. */
+        val kinds: String, val green: String? = null,
+        /** How green the season usually is there (0 to 1), where nothing was measured. */
+        val usual: Double, /** Its edges fade out, to lie on a wider picture without a seam. */ val soft: Boolean,
+    )
+
+    private val shades = greens.keys.toList()
+    private val shadeOf = shades.withIndex().associate { it.value to it.index }
+
+    /** Cuts [box] out of the pixels of the tiles of [area]: [types], and [green] or null when there is no measurement. */
+    fun cut(box: DriveLight.Box, area: Area, types: IntArray, green: IntArray?, usual: Double, soft: Boolean): Cut {
         val scale = TILE * (1 shl area.z).toDouble()
         val left = x(box.west) * scale - area.x0 * TILE
         val top = y(box.north) * scale - area.y0 * TILE
         val wide = (x(box.east) - x(box.west)) * scale
         val high = (y(box.south) - y(box.north)) * scale
-        val w = wide.roundToInt().coerceIn(2, MAX_SIZE)
-        val h = high.roundToInt().coerceIn(2, MAX_SIZE)
+        val row = area.across * TILE
+        // One dot more on each side: the picture is smoothed with its neighbours.
+        fun range(from: Double, size: Double, all: Int) = (from.toInt() - 1).coerceIn(0, all - 1)..((from + size).toInt() + 1).coerceIn(0, all - 1)
+        val xs = range(left, wide, row)
+        val ys = range(top, high, area.down * TILE)
+        val w = xs.last - xs.first + 1
+        val h = ys.last - ys.first + 1
+        fun bytes(from: IntArray, of: (Int) -> Int) = Base64.getEncoder().encodeToString(ByteArray(w * h) { i -> of(from[(ys.first + i / w) * row + xs.first + i % w]).toByte() })
+        return Cut(
+            box.south, box.west, box.north, box.east, left - xs.first, top - ys.first, wide, high, w, h,
+            bytes(types) { kind(it)?.ordinal ?: NONE }, green?.let { g -> bytes(g) { c -> if (greenness(c) == null) NONE else shadeOf[c and 0xFFFFFF] ?: NONE } }, usual, soft,
+        )
+    }
+
+    /** Draws what was cut out. */
+    fun picture(c: Cut): Picture {
+        val across = c.across
+        val down = c.down
+        val types = Base64.getDecoder().decode(c.kinds)
+        val green = c.green?.let(Base64.getDecoder()::decode)
+        val w = c.wide.roundToInt().coerceIn(2, MAX_SIZE)
+        val h = c.high.roundToInt().coerceIn(2, MAX_SIZE)
         val rgb = Array(3) { FloatArray(w * h) }
         for (j in 0 until h) for (i in 0 until w) {
-            val sx = (left + (i + 0.5) * wide / w).toInt().coerceIn(0, across - 1)
-            val sy = (top + (j + 0.5) * high / h).toInt().coerceIn(0, down - 1)
-            val kind = kind(types[sy * across + sx]) ?: Kind.WATER
+            val sx = (c.left + (i + 0.5) * c.wide / w).toInt().coerceIn(0, across - 1)
+            val sy = (c.top + (j + 0.5) * c.high / h).toInt().coerceIn(0, down - 1)
+            val kind = Kind.entries.getOrNull(types[sy * across + sx].toInt() and 255) ?: Kind.WATER
             var sum = 0.0
             var n = 0
             // A little smoothing: single dots of the measurement are noisy, and clouds leave holes.
             if (green != null) for (dy in -1..1) for (dx in -1..1) {
                 val px = sx + dx; val py = sy + dy
-                if (px in 0 until across && py in 0 until down) greenness(green[py * across + px])?.let { sum += it; n++ }
+                if (px in 0 until across && py in 0 until down) shades.getOrNull(green[py * across + px].toInt() and 255)?.let { sum += greens.getValue(it); n++ }
             }
-            val f = (if (n > 0) (sum / n - BARE) / (LUSH - BARE) else if (kind.evergreen) max(usual, 0.9) else usual).coerceIn(0.0, 1.0)
-            for (c in 0..2) {
-                val s = 16 - 8 * c
+            val f = (if (n > 0) (sum / n - BARE) / (LUSH - BARE) else if (kind.evergreen) max(c.usual, 0.9) else c.usual).coerceIn(0.0, 1.0)
+            for (k in 0..2) {
+                val s = 16 - 8 * k
                 val dry = kind.dry shr s and 255
-                rgb[c][j * w + i] = (dry + ((kind.lush shr s and 255) - dry) * f).toFloat()
+                rgb[k][j * w + i] = (dry + ((kind.lush shr s and 255) - dry) * f).toFloat()
             }
         }
         val out = IntArray(w * h)
@@ -111,11 +144,14 @@ object LandCover {
         for (j in 0 until h) for (i in 0 until w) {
             val k = j * w + i
             val edge = min(min(i, w - 1 - i) / (w * FADE), min(j, h - 1 - j) / (h * FADE))
-            val a = if (soft) (edge.coerceIn(0.0, 1.0) * 255).roundToInt() else 255
+            val a = if (c.soft) (edge.coerceIn(0.0, 1.0) * 255).roundToInt() else 255
             out[k] = (a shl 24) or (blurred[0][k].roundToInt() shl 16) or (blurred[1][k].roundToInt() shl 8) or blurred[2][k].roundToInt()
         }
-        return Picture(w, h, out, box)
+        return Picture(w, h, out, DriveLight.Box(c.south, c.west, c.north, c.east))
     }
+
+    /** Draws [box] from the pixels of the tiles of [area], see [cut]. */
+    fun picture(box: DriveLight.Box, area: Area, types: IntArray, green: IntArray?, usual: Double, soft: Boolean): Picture = picture(cut(box, area, types, green, usual, soft))
 
     private fun blur(v: FloatArray, w: Int, h: Int): FloatArray {
         val a = FloatArray(v.size)
@@ -148,6 +184,8 @@ object LandCover {
     private fun y(lat: Double) = (1 - DriveLight.merc(lat) / PI) / 2
 
     const val TILE = 256
+    /** In a [Cut]: nothing known of this dot. */
+    private const val NONE = 255
     const val MAX_ZOOM = 8
     private const val NEWEST_YEAR = 2024
     private const val MAX_SIZE = 768

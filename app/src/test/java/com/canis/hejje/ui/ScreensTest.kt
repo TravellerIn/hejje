@@ -296,7 +296,12 @@ class ScreensTest {
     }
 
     private fun openDrive(segments: List<Segment>) {
-        runBlocking { app.container.trips.insertTrip("light", segments, "", "Sadashivanagar", "Yelahanka", emptyList()) }
+        runBlocking {
+            val c = app.container
+            val id = c.trips.insertTrip("light", segments, "", "Sadashivanagar", "Yelahanka", emptyList())
+            // What the worker does after a trip was saved; the page only shows what was kept.
+            if (c.settings.current.mapWildlife) c.trips.trip(id)!!.let { t -> assertTrue(c.extras.put(id, t.startTime, t.endTime, com.canis.hejje.data.ExtrasMaker(c).make(id, com.canis.hejje.domain.Extras.WILD, t.startTime, t.endTime)!!)) }
+        }
         awaitTrips()
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Yelahanka", substring = true))
         rule.onAllNodesWithText("Yelahanka", substring = true).onFirst().performClick()

@@ -228,7 +228,7 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
                     }
                 },
                 modifier = Modifier.fillMaxSize(), description = stringResource(R.string.roads_map_description), size = frame,
-                highlight = spot?.let { it.lat to it.lon },
+                highlight = spot?.let { it.lat to it.lon }, capped = true,
             )
             if (driven == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         },

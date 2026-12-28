@@ -8,6 +8,8 @@ import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.DriveSim
+import com.canis.hejje.domain.Extras
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.TripRaw
 import com.canis.hejje.sync.Content
@@ -42,6 +44,9 @@ class PhoneSyncTest {
     private val app: HejjeApp get() = ApplicationProvider.getApplicationContext()
     private val devices = ArrayList<Device>()
     private val hub = FakeGithub().apply { longList = true }
+    /** A second, empty repository. */
+    private val fresh = FakeGithub(name = "me/fresh").apply { longList = true }
+    private val hubs = okhttp3.Interceptor { c -> (if (c.request().url.encodedPath.startsWith("/repos/me/fresh")) fresh else hub).intercept(c) }
     private var real = T0
 
     /** A phone. [wrong]: how far its clock is off. */
@@ -59,7 +64,7 @@ class PhoneSyncTest {
         var free = Long.MAX_VALUE
         var sync = open()
         private fun open() = PhoneSync(context, db, trips, app.container.settings, backup, name, limits, { real + wrong }, { !recording }) { free }
-        val gh get() = GithubBackup(context, OkHttpClient.Builder().addInterceptor(hub).build(), backup, PlainVault, "https://api.github.test", sync = sync)
+        val gh get() = GithubBackup(context, OkHttpClient.Builder().addInterceptor(hubs).build(), backup, PlainVault, "https://api.github.test", sync = sync)
 
         init { devices += this; gh.save("me/backup", wifiOnly = true, token = "t") }
 
@@ -467,6 +472,90 @@ class PhoneSyncTest {
         b.note("b", "goes on"); b.gh.syncBoth(); a.gh.syncBoth(); assertEquals("goes on", a.note("b"))
         hub.change(mapOf(data to good)); b.gh.syncBoth()
         assertTrue(b.has("a"))
+    }
+
+    private suspend fun look(d: Device, uuid: String, mark: String = "m") {
+        val t = d.trips.byUuid(uuid)!!; val x = ExtrasStore(d.db)
+        for (k in Extras.KINDS) {
+            val body = when (k) {
+                Extras.WEATHER -> ExtraForm.hoursJson(listOf(com.canis.hejje.replay.Weather.Hour(t.startTime / 1000, 1.0, 2.0, 3.0, 4)))
+                Extras.GROUND -> ExtraForm.cutsJson(emptyList())
+                Extras.WILD -> ExtraForm.wildJson(com.canis.hejje.domain.SavedWild(5, emptyList()))
+                else -> ExtraForm.spansJson(listOf(Extras.Span(t.startTime, t.endTime, mark, 5.0)))
+            }
+            x.put(t.id, t.startTime, t.endTime, if (k == Extras.WILD) Saved(k, Extras.NOTHING, "s", real, Extras.VERSION, t.startTime, t.endTime) else Saved(k, Extras.DONE, "source of $mark", real, Extras.VERSION, t.startTime, t.endTime, 0, body))
+        }
+    }
+    private suspend fun looked(d: Device) = d.trips.all().associate { it.uuid to ExtrasStore(d.db).of(it.id).sortedBy { x -> x.kind } }
+
+    @Test fun whatOnePhoneLookedUp_theOthersNeedNotAskFor() = runBlocking {
+        val (a, b) = pair()
+        look(a, "a")
+        settled(a, b)
+        assertEquals(Extras.KINDS.size, looked(b).getValue("a").size); assertEquals(looked(a), looked(b))
+        assertEquals("only the other trip waits", listOf("b"), ExtrasStore(b.db).due(Extras.KINDS).map { b.trips.trip(it.tripId)!!.uuid }.distinct())
+        // Both looked the same up at the same time: no edit of anyone's, no message, no to and fro.
+        look(a, "b", "one"); look(b, "b", "two")
+        settled(a, b)
+        assertTrue(a.gh.status.value.kept.isEmpty() && b.gh.status.value.kept.isEmpty())
+        assertEquals(Extras.KINDS.size, looked(a).getValue("b").size); assertEquals(Extras.KINDS.size, looked(b).getValue("b").size)
+        // A new phone has it all at once, without asking any service.
+        val c = Device("new"); c.gh.syncBoth(); c.gh.syncBoth()
+        assertTrue(ExtrasStore(c.db).due(Extras.KINDS).isEmpty())
+        // Deleted with its trip.
+        a.trips.delete(a.id("a")); a.gh.syncBoth(); b.gh.syncBoth(); b.gh.confirmDeletes()
+        assertEquals(setOf("b"), looked(b).keys)
+    }
+
+    @Test fun lookedUpDetails_cutOffAnywhere_arriveWhole() = runBlocking {
+        val (a, b) = pair()
+        look(a, "a"); look(a, "b")
+        for (d in listOf(a, b)) { var n = 1; while (true) { hub.dropAfter = n++; val done = runCatching { d.gh.syncBoth() }.isSuccess; hub.dropAfter = -1; d.restart(); if (done) break; check(n < 100) } }
+        settled(a, b)
+        assertEquals(looked(a), looked(b)); assertEquals(5, looked(b).getValue("b").size)
+    }
+
+    /** 1.51.1 knows the format but not these details: it keeps what it does not know, and goes on. */
+    @Test fun aPhoneThatKnowsNothingOfThem_goesOn_andPassesNothingWrongOn() = runBlocking {
+        val (a, b) = pair()
+        look(a, "a"); a.gh.syncBoth()
+        val full = PhoneReplica(b.db, b.trips, app.container.settings, "old", "1.51.1")
+        val old = object : com.canis.hejje.sync.Replica by full { override val kinds = full.kinds - Engine.EXTRA }
+        val api = GithubApi(OkHttpClient.Builder().addInterceptor(hub).build(), "t", "https://api.github.test")
+        b.note("a", "from the older one")
+        suspend fun older() = Engine(b.sync.store, old, com.canis.hejje.sync.GithubRemote(api, "me/backup") {}, File(b.context.noBackupFilesDir, "old").apply { mkdirs() }, "old", limits = b.limits, now = { real }, goOn = { true }, space = { Long.MAX_VALUE }).run(send = true, take = true)
+        older(); older()
+        assertTrue(looked(b).getValue("a").isEmpty()); a.gh.syncBoth()
+        assertEquals("from the older one", a.note("a")); assertEquals(5, looked(a).getValue("a").size)
+        // Then it is updated: what was passed over comes in.
+        b.gh.syncBoth(); settled(a, b)
+        assertEquals(looked(a), looked(b))
+    }
+
+    @Test fun movedToANewRepository_everythingGoesThere_andTheOldOneStaysAsItWas() = runBlocking {
+        val (a, b) = pair()
+        look(a, "a"); a.trips.setTag(a.id("a"), "Work", true); a.db.zones().upsert(ZoneEntity(0, "Home", 1.9, 2.6, 200.0))
+        settled(a, b)
+        a.trips.delete(a.id("b")); a.gh.syncBoth(); b.gh.syncBoth(); b.gh.confirmDeletes()
+        settled(a, b)
+        val before = a.all(); val old = hub.files()
+        a.gh.save("me/fresh", wifiOnly = true, token = null)
+        assertEquals("nothing is said to be safe there yet", 0L, a.sync.state.value.verified)
+        // The connection drops again and again on the way.
+        var n = 1
+        while (true) { fresh.dropAfter = n; n += 2; val done = runCatching { a.gh.syncBoth() }.isSuccess; fresh.dropAfter = -1; a.restart(); if (done && a.sync.store.unsent == 0) break; check(n < 200) }
+        a.gh.syncBoth(); assertTrue(a.sync.state.value.verified > 0)
+        assertEquals("the old one is not touched", old, hub.files()); assertEquals(before, a.all())
+        // The second phone moves too, with something of its own.
+        b.drive("late", 30, raw = true)
+        b.gh.save("me/fresh", wifiOnly = true, token = null); b.gh.syncBoth(); a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals(a.all(), b.all()); assertTrue(a.has("late")); assertFalse("deleted stays deleted", a.has("b")); assertEquals(old, hub.files())
+        // All of it is there: a new phone that only knows the new one.
+        val c = Device("new"); c.gh.save("me/fresh", wifiOnly = true, token = "t"); c.gh.syncBoth(); c.gh.syncBoth()
+        assertEquals(a.all(), c.all()); assertEquals(5, looked(c).getValue("a").size)
+        // And back, by mistake.
+        a.gh.save("me/backup", wifiOnly = true, token = null); a.gh.syncBoth()
+        assertTrue(a.has("late") && a.has("a")); assertFalse(a.has("b"))
     }
 
     /** Three phones with wrong clocks, edits, deletions, and no network now and then, in any order. */

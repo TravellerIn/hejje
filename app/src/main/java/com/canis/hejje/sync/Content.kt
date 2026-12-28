@@ -2,6 +2,7 @@ package com.canis.hejje.sync
 
 import com.canis.hejje.domain.BackupSegment
 import com.canis.hejje.domain.HejjeJson
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import com.canis.hejje.domain.TripRaw
@@ -27,6 +28,21 @@ data class DriveRef(val gps: String, val body: String, val ver: Int) {
     }
 }
 
+/** What is kept with a trip, as the logs tell of it; what it holds is a blob, [body], when there is any. */
+data class ExtraRef(val state: Int, val version: Int, val from: Long, val to: Long, val again: Long, val fetchedAt: Long, val body: String?, val source: String) {
+    override fun toString() = "$state $version $from $to $again $fetchedAt ${body ?: "-"} $source"
+    fun saved(kind: String, json: String?) = Saved(kind, state, source, fetchedAt, version, from, to, again, json)
+
+    companion object {
+        const val FIELD = "v"
+        fun of(text: String): ExtraRef? = text.split(' ', limit = 8).takeIf { it.size == 8 }?.let { p ->
+            ExtraRef(p[0].toIntOrNull() ?: return null, p[1].toIntOrNull() ?: return null, p[2].toLongOrNull() ?: return null, p[3].toLongOrNull() ?: return null, p[4].toLongOrNull() ?: return null, p[5].toLongOrNull() ?: return null, p[6].takeIf { it != "-" }, p[7])
+        }
+        fun of(s: Saved) = ExtraRef(s.state, s.version, s.from, s.to, s.again, s.fetchedAt, s.body?.let(Content::extra), s.source.replace('\n', ' '))
+        fun id(trip: String, kind: String) = "$trip/$kind"
+    }
+}
+
 /**
  * The names of drives and raw pieces: a hash of the numbers themselves, not of their text, for the same number
  * is not written alike on every Android version. `ContentTest` fails when a part is added and forgotten here.
@@ -45,6 +61,9 @@ object Content {
         writeLong(r.start); writeLong(r.end); put(r.t); put(r.lat); put(r.lon); put(r.gps); put(r.state); put(r.obdT); put(r.obd); put(r.mil)
         writeInt(r.codes.size); r.codes.forEach { text(it) }
     }
+
+    /** Written once and passed on as it is, so its text names it. */
+    fun extra(json: String): String = hash("x") { write(json.toByteArray()) }
 
     private fun DataOutputStream.segment(d: SegmentData) {
         route(d.route)

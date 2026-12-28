@@ -34,8 +34,11 @@ import kotlinx.coroutines.flow.stateIn
 class AppContainer(val desk: Desk, val scope: CoroutineScope) {
     private val version = desk.state.map { it.version }.distinctUntilChanged()
 
+    /** The same for one who looks alone. */
+    internal fun <T> fresh(what: () -> T): Flow<T> = version.mapLatest { what() }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
     /** Read off the main thread, again whenever the library changed, once for all who look. */
-    internal fun <T> read(what: () -> T): Flow<T> = version.mapLatest { what() }.distinctUntilChanged().flowOn(Dispatchers.IO).shareIn(scope, SharingStarted.WhileSubscribed(5_000), 1)
+    internal fun <T> read(what: () -> T): Flow<T> = fresh(what).shareIn(scope, SharingStarted.WhileSubscribed(5_000), 1)
 
     val db = HejjeDb(this)
     val trips = TripRepository(this)
@@ -56,7 +59,11 @@ class AppContainer(val desk: Desk, val scope: CoroutineScope) {
     val weatherDir = File(Desk.cache(), "weather")
     val landTiles = LandTiles(http, File(Desk.cache(), "land"))
     val wildlife = WildlifeRecords(http, File(Desk.cache(), "wildlife"))
-    val reserves by lazy { Reserves.load { AppContainer::class.java.getResourceAsStream("/" + Reserves.FILE)!!.reader().use { it.readText() } } }
+    private fun asset(name: String) = AppContainer::class.java.getResourceAsStream("/$name")!!.reader().use { it.readText() }
+    val reserves by lazy { Reserves.load { asset(Reserves.FILE) } }
+    val landscapes by lazy { Reserves.landscapes { asset(Reserves.LANDSCAPES) } }
+    val faultCodes by lazy { com.canis.hejje.domain.FaultCodes.load { asset(com.canis.hejje.domain.FaultCodes.FILE) } }
+    val extras = com.canis.hejje.data.ExtrasStore(this)
     /** Whether what one keeps is also on GitHub. */
     class Backed(val on: Boolean)
     class Github(val config: kotlinx.coroutines.flow.StateFlow<Backed>)

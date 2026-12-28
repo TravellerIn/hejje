@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -95,6 +96,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             if (r != null) {
                 com.canis.hejje.work.PlaceWorker.enqueue(context)
                 com.canis.hejje.work.RoadWorker.enqueue(context)
+                com.canis.hejje.work.ExtrasWorker.enqueue(context)
                 com.canis.hejje.work.Work.scheduleBackup(context, container.settings.current.backupEvery)
                 HejjeWidget.refresh(context)
             }
@@ -153,9 +155,9 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.settings_theme), stringResource(themeLabels[s.theme.coerceIn(0, 2)])) { picker = Picker.THEME }
                 SwitchRow(stringResource(R.string.settings_route_speed), stringResource(R.string.settings_route_speed_summary), s.routeBySpeed) { v -> set { it.copy(routeBySpeed = v) } }
                 Header(R.string.settings_maps)
-                SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), s.mapWeather) { v -> set { it.copy(mapWeather = v) } }
-                SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), s.mapLand) { v -> set { it.copy(mapLand = v) } }
-                SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), s.mapWildlife) { v -> set { it.copy(mapWildlife = v) } }
+                SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), s.mapWeather) { v -> set { it.copy(mapWeather = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
+                SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), s.mapLand) { v -> set { it.copy(mapLand = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
+                SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), s.mapWildlife) { v -> set { it.copy(mapWildlife = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
                 SwitchRow(stringResource(R.string.settings_follow_roads), stringResource(R.string.settings_follow_roads_summary), s.followRoads) { v ->
                     set { it.copy(followRoads = v) }
                     com.canis.hejje.work.RoadWorker.enqueue(context, delaySec = 2)
@@ -219,7 +221,9 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
                     SettingRow(stringResource(R.string.settings_backup_keep), pluralStringResource(R.plurals.backup_count, s.backupKeep, s.backupKeep)) { picker = Picker.KEEP }
                     SettingRow(stringResource(R.string.settings_auto_backup_stop)) { set { it.copy(backupUri = null) } }
                 }
+                TripDetailsProgress()
                 Header(R.string.settings_data)
+                SettingRow(stringResource(R.string.db_title), stringResource(R.string.db_summary), chevron = true) { onOpen(Routes.DB_HEALTH) }
                 SettingRow(stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_summary)) { confirmDelete = true }
             }
         }
@@ -318,3 +322,29 @@ internal val sensitivityLabels = listOf(R.string.settings_sensitivity_low, R.str
 private val themeLabels = listOf(R.string.settings_theme_system, R.string.settings_theme_light, R.string.settings_theme_dark)
 private val reminderLabels = listOf(R.string.settings_reminders_off, R.string.settings_reminders_notify, R.string.settings_reminders_voice)
 private val summaryLabels = listOf(R.string.settings_summary_now, R.string.settings_summary_5, R.string.settings_summary_final, R.string.settings_summary_off)
+
+/** How many trips have what belongs to them, see [com.canis.hejje.domain.Extras]. */
+@Composable
+private fun TripDetailsProgress() {
+    val container = LocalContainer.current
+    val s by container.settings.data.collectAsStateWithLifecycle()
+    val kinds = remember(s.followRoads, s.mapLand, s.mapWildlife, s.mapWeather) { com.canis.hejje.data.ExtrasMaker(container).kinds() }
+    val p by remember(kinds) { container.extras.progress(kinds) }.collectAsStateWithLifecycle(null)
+    TripDetailsRow(p ?: return)
+}
+
+@Composable
+internal fun TripDetailsRow(p: com.canis.hejje.data.db.ExtraProgress) {
+    if (p.trips == 0) return
+    Header(R.string.extras_title)
+    val done = p.trips - p.waiting
+    Column(Modifier.fillMaxWidth().padding(horizontal = com.canis.hejje.ui.components.ScreenPadding).padding(bottom = 8.dp)) {
+        Text(if (p.waiting == 0) stringResource(R.string.extras_all, p.trips) else stringResource(R.string.extras_done, done, p.trips), style = MaterialTheme.typography.bodyLarge)
+        if (p.waiting > 0) androidx.compose.material3.LinearProgressIndicator(
+            progress = { done / p.trips.toFloat() }, Modifier.fillMaxWidth().padding(vertical = 8.dp), drawStopIndicator = {},
+            color = com.canis.hejje.ui.theme.LocalPalette.current.accent, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
+        val unread = if (p.unreadable > 0) " " + pluralStringResource(R.plurals.extras_unreadable, p.unreadable, p.unreadable) else ""
+        Text(stringResource(R.string.extras_note) + unread, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

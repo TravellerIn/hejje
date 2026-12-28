@@ -42,6 +42,8 @@ import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.domain.Extras
+import kotlinx.coroutines.flow.collectLatest
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.SectionTitle
@@ -53,6 +55,7 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ChartSeries
 import com.canis.hejje.ui.detail.ObdSections
+import com.canis.hejje.ui.detail.faultCodes
 import com.canis.hejje.ui.detail.StatsSections
 import com.canis.hejje.ui.detail.TimelineNames
 import com.canis.hejje.ui.detail.TripTimeline
@@ -140,7 +143,11 @@ class SectionViewModel(container: AppContainer, tripId: Long, from: Long, to: Lo
         viewModelScope.launch {
             val loaded = loadSection(container, tripId, from, to)
             _state.value = loaded.state
-            DriveSky.of(container, loaded.part, loaded.hidden, loaded.state.settings.mapWeather, loaded.state.settings.mapLand, container.weatherDir).collect { _sky.value = it }
+            val s = loaded.state.settings
+            val trip = loaded.state.trip
+            container.extras.observe(tripId, listOf(Extras.WEATHER, Extras.GROUND)).collectLatest { known ->
+                DriveSky.of(loaded.part, loaded.hidden, known, trip?.startTime ?: from, trip?.endTime ?: to, s.mapWeather, s.mapLand).collect { _sky.value = it }
+            }
         }
     }
 }
@@ -248,5 +255,5 @@ internal fun LazyListScope.sectionItems(
     item(key = "stats") {
         StatsSections(stats, state.baro, f, passenger = state.trip?.passenger == true, unset = state.trip?.vehicleId == Vehicle.UNSET_ID)
     }
-    state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f) } }
+    state.obd?.let { obd -> item(key = "obd") { ObdSections(obd, f, faultCodes(obd)) } }
 }

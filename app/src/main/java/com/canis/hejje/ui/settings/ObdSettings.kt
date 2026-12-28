@@ -184,6 +184,7 @@ fun fuelLabel(f: FuelType) = when (f) {
     FuelType.PETROL -> R.string.obd_fuel_petrol
     FuelType.DIESEL -> R.string.obd_fuel_diesel
     FuelType.CNG -> R.string.obd_fuel_cng
+    FuelType.OTHER -> R.string.obd_fuel_other
 }
 
 

@@ -220,7 +220,7 @@ class GithubBackup(
     private val http = http.newBuilder().cache(null).callTimeout(60, TimeUnit.SECONDS).build()
     private val lock = Mutex()
 
-    private val _config = MutableStateFlow(readConfig())
+    private val _config = MutableStateFlow(readConfig().also { sync?.chosen = it.repo })
     val config: StateFlow<Config> = _config
     private val _status = MutableStateFlow(readStatus())
     val status: StateFlow<Status> = _status
@@ -295,12 +295,14 @@ class GithubBackup(
     fun save(repo: String, wifiOnly: Boolean, token: String?): Reason? {
         val sealed = if (token.isNullOrBlank()) null else runCatching { vault.seal(token.trim()) }.getOrNull() ?: return Reason.NO_VAULT
         // Another repository: what was in step with the old one says nothing about it.
-        if (_config.value.repo.isNotEmpty() && normalize(repo) != _config.value.repo) forget()
+        val moved = _config.value.repo.isNotEmpty() && normalize(repo) != _config.value.repo
+        if (moved) forget()
         prefs.edit {
             putString(REPO, normalize(repo)).putBoolean(WIFI, wifiOnly)
             if (sealed != null) putString(TOKEN, sealed)
         }
         _config.value = readConfig()
+        sync?.let { it.chosen = _config.value.repo; if (moved) it.refresh() }
         schedulePeriodic()
         return null
     }
@@ -475,12 +477,15 @@ class GithubBackup(
         // ever sent, by choice, goes on so.
         val first = !prefs.getBoolean(APART, false) && readBase().files.isEmpty()
         val pull = pullAsked || first
+        // Another one may be chosen while this runs: nothing of this run is said of that one.
+        var repo = _config.value.repo
+        fun still() = _config.value.repo == repo
         val r = plain {
-            sync.run(api, _config.value.repo, push, pull, prefs.getBoolean(DELETE_OK, false), known = { readBase().files }, renamed = { name ->
-                prefs.edit { putString(REPO, name) }
-                _config.value = readConfig()
+            sync.run(api, repo, push, pull, prefs.getBoolean(DELETE_OK, false), known = { readBase().files }, renamed = { name ->
+                if (still()) { prefs.edit { putString(REPO, name) }; repo = name; sync.chosen = name; _config.value = readConfig() }
             })
         }
+        if (!still()) { sync.refresh(); schedule(); return }
         prefs.edit { putBoolean(APART, true) }
         t.trips = backup.uuids().size
         t.changed = r.sent

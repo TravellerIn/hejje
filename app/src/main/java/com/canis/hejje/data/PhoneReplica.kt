@@ -10,7 +10,9 @@ import com.canis.hejje.domain.BackupRoadSegment
 import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.BackupZone
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SyncMeta
@@ -21,6 +23,7 @@ import com.canis.hejje.sync.Clock
 import com.canis.hejje.sync.Content
 import com.canis.hejje.sync.DriveRef
 import com.canis.hejje.sync.Engine
+import com.canis.hejje.sync.ExtraRef
 import com.canis.hejje.sync.Field
 import com.canis.hejje.sync.Replica
 import com.canis.hejje.sync.SameDrive
@@ -52,7 +55,8 @@ class PhoneReplica(
     /** Many deletions at once have been confirmed. */
     private val manyAllowed: () -> Boolean = { false },
 ) : Replica {
-    override val kinds = listOf(Things.ADAPTERS, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.DEVICE, Engine.TRIP)
+    override val kinds = listOf(Things.ADAPTERS, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.DEVICE, Engine.TRIP, Engine.EXTRA)
+    private val extras = ExtrasStore(db)
 
     // ---- Noticing ----
 
@@ -61,6 +65,7 @@ class PhoneReplica(
         rewound(store)
         val joining = store.get(JOINED) == null
         noticeTrips(store, joining)
+        noticeExtras(store, joining)
         if ((store.get(HELD_BACK)?.toInt() ?: 0) == 0) noticeThings(store, joining)
         store.set(JOINED, "1")
     }
@@ -169,6 +174,56 @@ class PhoneReplica(
             val kept = Mark(mark.light, if (was?.segments != mark.segments && drive == null) UNREAD else mark.segments, if (rawFailed) UNREAD else mark.raw)
             store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('trip', ?, ?)", uuid, kept.toString())
         }
+    }
+
+    // ---- What is kept with the trips ----
+
+    /** Nobody edits these: another device's with the same worth is as good as the one here, and is not sent again. */
+    private fun asGood(a: String, b: String): Boolean {
+        val x = ExtraRef.of(a) ?: return false
+        val y = ExtraRef.of(b) ?: return false
+        return x.state == y.state && x.version == y.version && x.from == y.from && x.to == y.to && (x.again == 0L) == (y.again == 0L)
+    }
+
+    private suspend fun noticeExtras(store: Store, joining: Boolean) {
+        val had = store.db.list("SELECT id, mark FROM marks WHERE kind = 'extra'") { it.text(0)!! to it.text(1)!! }.toMap(HashMap())
+        for (m in extras.marks()) {
+            val id = ExtraRef.id(m.uuid, m.kind)
+            val mark = m.id.toString()
+            // A drive this phone cannot read says nothing to the others.
+            if (had.remove(id) == mark || m.state == Extras.UNREADABLE) continue
+            val ref = runCatching { extras.row(m.id) }.getOrNull()?.let { ExtraRef.of(it) } ?: continue
+            store.db.tx {
+                store.note(Engine.EXTRA, id, ExtraRef.FIELD, ref.toString(), if (joining) m.fetchedAt else null, ref.toString(), ::asGood)
+                store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('extra', ?, ?)", id, mark)
+            }
+        }
+        // Gone with their trip, whose deletion is told by itself.
+        store.db.tx { had.keys.forEach { store.db.run("DELETE FROM marks WHERE kind = 'extra' AND id = ?", it) } }
+    }
+
+    private suspend fun takeExtra(store: Store, id: String, content: (String) -> String?): Taken {
+        val (uuid, kind) = id.split('/', limit = 2).takeIf { it.size == 2 } ?: return Taken.LATER
+        val field = store.field(Engine.EXTRA, id, ExtraRef.FIELD) ?: return Taken.LATER
+        // Not known to this version, or its trip is not here (yet): it stays where it is.
+        val ref = ExtraRef.of(field.value)?.takeIf { kind in Extras.KINDS } ?: return Taken.LATER
+        val trip = trips.byUuid(uuid) ?: return Taken.LATER
+        if (wanted(trip, kind, ref)) {
+            val json = ref.body?.let { content(it) ?: return Taken.LATER }
+            json?.let { ExtraForm.check(kind, it) }
+            extras.take(trip.id, listOf(ref.saved(kind, json)))
+        }
+        val row = db.extras().one(trip.id, kind)
+        store.db.tx {
+            store.seen(Engine.EXTRA, id, ExtraRef.FIELD, field.value, field.clock)
+            if (row != null && row.state != Extras.WAITING) store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('extra', ?, ?)", id, row.id.toString())
+        }
+        return Taken.DONE
+    }
+
+    private suspend fun wanted(trip: com.canis.hejje.data.db.TripEntity, kind: String, ref: ExtraRef): Boolean {
+        val here = db.extras().one(trip.id, kind)?.let { Saved(it.kind, it.state, it.source, it.fetchedAt, it.version, it.fromTime, it.toTime, it.again) }
+        return Extras.better(ref.saved(kind, null), here, trip.startTime, trip.endTime)
     }
 
     // ---- Places, vehicles and the like ----
@@ -312,6 +367,10 @@ class PhoneReplica(
     private var lastRaw: Pair<String, List<TripRaw>>? = null
 
     override suspend fun content(store: Store, trip: String, blob: String): String? {
+        if ('/' in trip) {
+            val (uuid, kind) = trip.split('/', limit = 2)
+            return runCatching { trips.byUuid(uuid)?.let { t -> db.extras().one(t.id, kind) }?.let { extras.row(it.id) }?.body?.takeIf { Content.extra(it) == blob } }.getOrNull()
+        }
         val id = trips.byUuid(trip)?.id ?: return null
         return runCatching {
             if (blob.startsWith("r")) {
@@ -369,6 +428,12 @@ class PhoneReplica(
     }
 
     override suspend fun needs(store: Store, trip: String): Set<String> {
+        if ('/' in trip) {
+            val (uuid, kind) = trip.split('/', limit = 2)
+            val ref = store.field(Engine.EXTRA, trip, ExtraRef.FIELD)?.value?.let(ExtraRef::of) ?: return emptySet()
+            val here = trips.byUuid(uuid) ?: return emptySet()
+            return if (kind in Extras.KINDS && wanted(here, kind, ref)) setOfNotNull(ref.body) else emptySet()
+        }
         val f = store.fields(Engine.TRIP, trip)
         if (f[TripFields.DELETED]?.value == "1") return emptySet()
         val w = want(f)
@@ -382,6 +447,7 @@ class PhoneReplica(
         shelves.firstOrNull { it.kind == kind }?.let { return it.take(store, id) }
         return when (kind) {
             Engine.TRIP -> takeTrip(store, id, content)
+            Engine.EXTRA -> takeExtra(store, id, content)
             Things.TAG -> { store.field(kind, id, "name")?.let { if (store.field(kind, id, TripFields.DELETED)?.value != "1") trips.createTag(it.value) }; settled(store, kind, id); Taken.DONE }
             Things.ADAPTERS -> {
                 // Kept when this phone already has some.

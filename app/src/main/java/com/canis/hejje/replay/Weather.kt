@@ -3,6 +3,7 @@ package com.canis.hejje.replay
 import com.canis.hejje.domain.Replay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -27,10 +28,11 @@ import kotlin.math.roundToInt
  * when it cannot be had, and the video then shows no weather rather than guessing.
  */
 object Weather {
+    @Serializable
     class Hour(val time: Long, val cloud: Double, val rain: Double, val visibility: Double, val code: Int)
 
     private const val RECENT_DAYS = 80L
-    private const val SETTLED_MS = 3 * 3_600_000L
+    const val SETTLED_MS = 3 * 3_600_000L
     private const val MAX_PLACES = 30
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -57,6 +59,20 @@ object Weather {
             }
         }.getOrNull()
     }
+
+    /** As [hourly], but throws when it cannot be had now: null then means that there is none for this time. */
+    suspend fun ask(http: OkHttpClient, pts: List<Replay.Pt>, at: (String) -> String = { it }): List<Hour>? = withContext(Dispatchers.IO) {
+        val (url, perHour) = plan(pts) ?: return@withContext null
+        val body = http.newCall(Request.Builder().url(at(url)).build()).execute().use { r ->
+            if (r.code == 400) return@withContext null // a day the service does not know
+            if (!r.isSuccessful) throw java.io.IOException("Weather: HTTP ${r.code}")
+            r.body?.string() ?: throw java.io.IOException("Weather: nothing came")
+        }
+        parse(body, perHour)
+    }
+
+    /** Whether the hours of a drive that ended at [end] are measured by now, not forecast. */
+    fun settled(end: Long, now: Long) = now - end > SETTLED_MS
 
     private fun get(http: OkHttpClient, url: String): String? =
         http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }

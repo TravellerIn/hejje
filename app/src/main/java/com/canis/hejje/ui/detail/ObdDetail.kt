@@ -1,5 +1,12 @@
 package com.canis.hejje.ui.detail
 
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.semantics
+import com.canis.hejje.domain.FaultCodes
+import com.canis.hejje.ui.components.LocalContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,7 +34,7 @@ import kotlin.math.roundToInt
 
 /** The trip's car figures from the OBD adapter: engine, time by RPM, and the car's health. */
 @Composable
-internal fun ObdSections(s: ObdStats, f: Formatter, intake: @Composable () -> Unit = {}) {
+internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, intake: @Composable () -> Unit = {}) {
     val est = stringResource(R.string.obd_est)
     Column {
         SectionTitle(stringResource(R.string.obd_engine_section))
@@ -72,16 +79,40 @@ internal fun ObdSections(s: ObdStats, f: Formatter, intake: @Composable () -> Un
             StatTile(stringResource(R.string.obd_fault_lamp), stringResource(if (s.mil) R.string.obd_lamp_on else R.string.obd_lamp_off), Modifier.weight(1f))
             StatTile(
                 stringResource(R.string.obd_codes),
-                if (s.codes.isEmpty()) stringResource(R.string.obd_codes_none) else s.codes.joinToString(", "),
+                if (s.codes.isEmpty()) stringResource(R.string.obd_codes_none) else s.codes.size.toString(),
                 Modifier.weight(1f),
             )
         }
+        s.codes.forEach { CodeRow(it, codes) }
         val obdPct = (s.share * 100).roundToInt()
         Text(
             stringResource(R.string.obd_source_share, obdPct, 100 - obdPct),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp),
         )
+    }
+}
+
+/** What the fault codes of [s] mean, read once and only when there are any. */
+@Composable
+internal fun faultCodes(s: ObdStats): FaultCodes? {
+    val container = LocalContainer.current
+    return produceState<FaultCodes?>(null, s.codes.isEmpty()) { if (s.codes.isNotEmpty()) value = withContext(Dispatchers.IO) { runCatching { container.faultCodes }.getOrNull() } }.value
+}
+
+/** A fault code, its name and what it means in plain words. */
+@Composable
+private fun CodeRow(code: String, codes: FaultCodes?) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
+        Text(code, style = MaterialTheme.typography.titleSmall)
+        if (codes == null) return@Column
+        val known = codes.of(code)
+        if (known == null) Text(stringResource(if (FaultCodes.ofMaker(code)) R.string.obd_code_maker else R.string.obd_code_unknown), style = MaterialTheme.typography.bodyMedium, color = muted)
+        else {
+            Text(known.title, style = MaterialTheme.typography.bodyMedium)
+            known.plain?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
+        }
     }
 }
 

@@ -13,6 +13,10 @@ private const val MARK = "SELECT t.id, t.uuid, t.note, t.startPlace, t.endPlace,
     "(SELECT group_concat(id) FROM (SELECT id FROM trip_raw WHERE tripId = t.id ORDER BY id)) AS raw, " +
     "(SELECT group_concat(name, char(10)) FROM (SELECT g.name FROM tags g JOIN trip_tags x ON x.tagId = g.id WHERE x.tripId = t.id ORDER BY g.name)) AS tags FROM trips t"
 
+private const val EXTRAS = "SELECT x.tripId, x.kind, t.startTime, t.endTime FROM trip_extras x JOIN trips t ON t.id = x.tripId"
+/** The same as [com.canis.hejje.domain.Saved.due]; `ExtrasTest` holds the two together. */
+private const val DUE = "(x.state = 0 OR x.version < :version OR (x.again > 0 AND x.again <= :now) OR (x.kind = 'wild' AND (x.fromTime != t.startTime OR x.toTime != t.endTime)) OR x.fromTime > t.startTime OR x.toTime < t.endTime)"
+
 @Dao
 interface TripDao {
     @Transaction
@@ -358,4 +362,57 @@ interface SavedViewDao {
 
     @Query("DELETE FROM saved_views")
     suspend fun deleteAll()
+}
+
+/** A row of trip_extras without what it holds: enough to tell whether it changed. */
+data class ExtraMark(
+    val id: Long, val uuid: String, val kind: String, val state: Int, val source: String, val fetchedAt: Long, val version: Int, val fromTime: Long, val toTime: Long, val again: Long,
+)
+
+data class ExtraLight(val id: Long, val tripId: Long, val kind: String, val fromTime: Long, val toTime: Long)
+
+/** What waits to be worked out. */
+data class ExtraDue(val tripId: Long, val kind: String, val startTime: Long, val endTime: Long)
+
+data class ExtraProgress(val trips: Int, val waiting: Int, val unreadable: Int)
+
+@Dao
+interface TripExtraDao {
+    @Query("SELECT * FROM trip_extras WHERE tripId = :tripId")
+    suspend fun of(tripId: Long): List<TripExtraEntity>
+
+    @Query("SELECT * FROM trip_extras WHERE tripId = :tripId AND kind = :kind")
+    suspend fun one(tripId: Long, kind: String): TripExtraEntity?
+
+    @Query("SELECT * FROM trip_extras WHERE tripId = :tripId AND kind IN (:kinds)")
+    fun observe(tripId: Long, kinds: List<String>): Flow<List<TripExtraEntity>>
+
+    /** Every row of these kinds that holds something, light enough for all trips at once. */
+    @Query("SELECT x.id, t.uuid, x.kind, x.state, x.source, x.fetchedAt, x.version, x.fromTime, x.toTime, x.again FROM trip_extras x JOIN trips t ON t.id = x.tripId WHERE x.state != 0")
+    suspend fun marks(): List<ExtraMark>
+
+    @Query("SELECT id, tripId, kind, fromTime, toTime FROM trip_extras WHERE kind IN (:kinds) AND state != 0")
+    suspend fun light(kinds: List<String>): List<ExtraLight>
+
+    @Query("SELECT * FROM trip_extras WHERE id = :id")
+    suspend fun row(id: Long): TripExtraEntity?
+
+    @Query("SELECT id FROM trip_extras WHERE kind IN (:kinds)")
+    fun observeIds(kinds: List<String>): Flow<List<Long>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(row: TripExtraEntity)
+
+    @Query("$EXTRAS WHERE x.kind IN (:kinds) AND t.endTime >= :since AND $DUE ORDER BY t.startTime DESC, x.id")
+    suspend fun due(kinds: List<String>, since: Long, now: Long, version: Int): List<ExtraDue>
+
+    @Query(
+        "SELECT (SELECT count(*) FROM trips) AS trips, count(DISTINCT CASE WHEN $DUE THEN t.id END) AS waiting, count(DISTINCT CASE WHEN x.state = 3 THEN t.id END) AS unreadable " +
+            "FROM trip_extras x JOIN trips t ON t.id = x.tripId WHERE x.kind IN (:kinds)",
+    )
+    fun progress(kinds: List<String>, now: Long, version: Int): Flow<ExtraProgress>
+
+    /** The wild parts found while the land was not to be looked at: only reserves were known then. */
+    @Query("UPDATE trip_extras SET again = 1 WHERE kind = 'wild' AND source = :without")
+    suspend fun redoWild(without: String)
 }

@@ -39,6 +39,7 @@ import com.canis.hejje.domain.Forest
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.LandCover
+import com.canis.hejje.domain.SavedWild
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.domain.Zone
@@ -50,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import java.io.IOException
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
@@ -66,9 +68,12 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
     companion object {
         /**
          * What others recorded along [segments]. Private places are left out of everything asked for. What
-         * was looked up before is there at once; the rest comes place by place.
+         * was looked up before is there at once; the rest comes place by place. [whole]: it is to be kept, so it
+         * throws when any of it cannot be had now.
          */
-        fun of(container: AppContainer, segments: List<Segment>, land: Boolean): Flow<WildState> = flow {
+        fun of(container: AppContainer, segments: List<Segment>, land: Boolean, whole: Boolean = false): Flow<WildState> = flow {
+            suspend fun look(places: List<Pair<Double, Double>>, time: Long): ((Double, Double) -> LandCover.Kind?)? =
+                if (!land) null else if (whole) container.landTiles.land(places, time)::at else container.landTiles.kinds(places, time)
             val hidden = container.db.zones().all().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) }
             val pieces = Gpx.pointsOf(segments, hidden).map { p -> p.map { DriveLight.At(it.lat, it.lon, it.time) } }.filter { it.isNotEmpty() }
             if (pieces.isEmpty()) return@flow
@@ -76,15 +81,18 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
             val time = all[all.size / 2].time
             val month = Wildlife.month(time)
             // Without the land only the reserves are known to be wild.
-            val kind = (if (land) container.landTiles.kinds(all.map { it.lat to it.lon }, time) else null) ?: { _, _ -> null }
+            val kind = look(all.map { it.lat to it.lon }, time) ?: { _, _ -> null }
             val stretches = Wildlife.stretches(pieces, container.reserves, kind)
             // The land around the wild parts too, for what the forests cover.
-            val around = (if (land && stretches.isNotEmpty()) container.landTiles.kinds(stretches.flatMap(Forest::reach), time) else null) ?: { _, _ -> null }
+            val around = (if (stretches.isNotEmpty()) look(stretches.flatMap(Forest::reach), time) else null) ?: { _, _ -> null }
             val forests = HashMap<Wildlife.Stretch, Forest?>()
             val records = LinkedHashMap<Wildlife.Cell, List<Wildlife.Record>>()
             val names = HashMap<Int, String?>()
             for (i in stretches.indices) {
-                for (c in Wildlife.cells(stretches[i])) if (c !in records) container.wildlife.of(c, month)?.let { records[c] = it }
+                for (c in Wildlife.cells(stretches[i])) if (c !in records) {
+                    val found = container.wildlife.of(c, month)
+                    if (found != null) records[c] = found else if (whole) throw IOException("No records now")
+                }
                 if (stretches[i].reserve == null) names[i] = runCatching { container.places.name(stretches[i].lat, stretches[i].lon) }.getOrNull()?.substringBefore(',')
                 val done = stretches.take(i + 1)
                 val taken = ArrayList<Pair<Double, Double>>()
@@ -96,6 +104,34 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
                 }, month))
             }
         }.flowOn(Dispatchers.Default)
+
+        /** As it was kept with the trip, of which now only [from] to [to] is left. */
+        fun of(saved: SavedWild?, from: Long, to: Long): WildState {
+            if (saved == null) return WildState()
+            fun animal(name: String) = Animal.entries.firstOrNull { it.name == name } ?: Animal.PAW
+            fun kinds(l: List<SavedWild.Kind>) = l.map { Wildlife.Species(it.name, it.sci, animal(it.animal), it.count) }
+            return WildState(
+                saved.places.filter { it.t.isNotEmpty() && it.t.first() < to && it.t.last() > from }.map { p ->
+                    val points = p.t.indices.map { DriveLight.At(p.lat[it], p.lon[it], p.t[it]) }
+                    val land = LandCover.Kind.entries.firstOrNull { it.name == p.land } ?: LandCover.Kind.MIXED
+                    val found = Wildlife.Found(Wildlife.Stretch(points, p.km, land, p.reserve), kinds(p.near), kinds(p.hidden), if (p.years.size == 2) p.years[0]..p.years[1] else IntRange.EMPTY, p.mark?.let(::animal))
+                    WildPlace(found, p.name, p.spotLat.zip(p.spotLon))
+                }, saved.month,
+            )
+        }
+    }
+
+    /** To be kept with the trip. */
+    fun saved(): SavedWild {
+        fun kinds(l: List<Wildlife.Species>) = l.map { SavedWild.Kind(it.name, it.sci, it.animal.name, it.count) }
+        fun short(v: Double) = Math.round(v * 1e5) / 1e5
+        return SavedWild(month, places.map { p ->
+            val s = p.found.stretch
+            SavedWild.Place(
+                s.points.map { it.time }, s.points.map { short(it.lat) }, s.points.map { short(it.lon) }, s.km, s.kind.name, s.reserve, kinds(p.found.near), kinds(p.found.hidden),
+                if (p.found.years.isEmpty()) emptyList() else listOf(p.found.years.first, p.found.years.last), p.found.mark?.name, p.near, p.spots.map { short(it.first) }, p.spots.map { short(it.second) },
+            )
+        })
     }
 }
 
@@ -133,8 +169,15 @@ private fun monthsText(month: Int) = Wildlife.months(month).let { stringResource
 @Composable
 internal fun WildPlace.title(): String {
     found.stretch.reserve?.let { return stringResource(R.string.wild_reserve, it) }
-    val kind = stringResource(
-        when (found.stretch.kind) {
+    val kind = landName(found.stretch.kind)
+    return near?.let { stringResource(R.string.wild_near, kind, it) } ?: kind
+}
+
+/** "Forest", "Grassland". */
+@Composable
+internal fun landName(land: LandCover.Kind): String =
+    stringResource(
+        when (land) {
             LandCover.Kind.SHRUB -> R.string.wild_scrub
             LandCover.Kind.GRASS -> R.string.wild_grassland
             LandCover.Kind.WETLAND -> R.string.wild_wetland
@@ -142,8 +185,6 @@ internal fun WildPlace.title(): String {
             else -> R.string.wild_forest
         },
     )
-    return near?.let { stringResource(R.string.wild_near, kind, it) } ?: kind
-}
 
 /** What lives along the wild parts of the drive, the tiger reserves it went through, and what the user saw. */
 @Composable

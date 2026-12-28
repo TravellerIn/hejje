@@ -54,11 +54,11 @@ class SafeDbTest {
     private fun trips(f: File) = read(f) { db -> db.rawQuery("SELECT group_concat(uuid || distanceM || note) FROM trips", null).use { it.moveToFirst(); it.getString(0) } }
 
     @Test fun everyVersion_isCopiedChecked_andOpens() {
-        for (v in 1..11) {
+        for (v in 1 until HejjeDb.VERSION) {
             old(v)
             val before = trips(file)
             open().run { assertEquals("from $v", 30L, openHelper.writableDatabase.query("SELECT count(*) FROM trips").use { it.moveToFirst(); it.getLong(0) }); close() }
-            assertEquals(12, SafeDb.version(file)); assertEquals(before, trips(file))
+            assertEquals(HejjeDb.VERSION, SafeDb.version(file)); assertEquals(before, trips(file))
             val copy = File(file.path + SafeDb.COPY)
             assertEquals("the copy is the old one", v, SafeDb.version(copy)); assertEquals(before, trips(copy))
             // Kept until a later start, and a backup after it.
@@ -82,7 +82,7 @@ class SafeDbTest {
     }
 
     @Test fun cutOffAtAnyStep_itStartsAgainFromTheSame() {
-        for (v in 1..11) for (cut in v until 12) {
+        for (v in 1 until HejjeDb.VERSION) for (cut in v until HejjeDb.VERSION) {
             old(v, trips = 5)
             val before = trips(file)
             // Killed inside the upgrade: some steps are done and nothing was committed.
@@ -99,17 +99,17 @@ class SafeDbTest {
     }
 
     @Test fun lostRows_putTheOldOneBack() {
-        old(11)
+        old(12)
         val before = trips(file)
         // A step that loses something.
-        val bad = object : androidx.room.migration.Migration(11, 12) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_11_12.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
+        val bad = object : androidx.room.migration.Migration(12, 13) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_12_13.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
         }
         val db = androidx.room.Room.databaseBuilder(app, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory()).addMigrations(bad).allowMainThreadQueries().build()
         val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
         assertEquals(SafeDb.Problem.DIFFERENT, (stop as UpgradeStop).why)
         runCatching { db.close() }
-        assertEquals(11, SafeDb.version(file)); assertEquals(before, trips(file))
+        assertEquals(12, SafeDb.version(file)); assertEquals(before, trips(file))
         assertEquals("told on the first screen", SafeDb.Problem.DIFFERENT, SafeDb.problem(app, name))
         SafeDb.again(app, name); assertNull(SafeDb.problem(app, name))
         open().run { openHelper.writableDatabase; close() }
@@ -118,7 +118,7 @@ class SafeDbTest {
 
     @Test fun cutOffBeforeItCompared_theNextStartDoes() {
         for ((lost, more) in listOf(false to false, true to false, false to true)) {
-            old(11)
+            old(12)
             val before = trips(file)
             open().run { openHelper.writableDatabase; close() }
             val counted = File(file.path + SafeDb.COUNTED)
@@ -133,7 +133,7 @@ class SafeDbTest {
             runCatching { db.close() }
             assertEquals("kept, whatever it is", lost, File(file.path + SafeDb.WANTING).exists())
             assertEquals(lost, stop is UpgradeStop); assertFalse(counted.exists())
-            assertEquals(if (lost) 11 else 12, SafeDb.version(file)); assertEquals(before, trips(file))
+            assertEquals(if (lost) 12 else 13, SafeDb.version(file)); assertEquals(before, trips(file))
         }
     }
 
@@ -149,7 +149,7 @@ class SafeDbTest {
     private fun fingerprint(f: File) = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READWRITE).use { SafeDb.fingerprint(it) }
 
     @Test fun aRestoredOne_takesItsPlace_unlessSomethingChangedHere() {
-        old(11); open().run { openHelper.writableDatabase; close() }
+        old(12); open().run { openHelper.writableDatabase; close() }
         val restored = File(file.path + SafeDb.RESTORED)
         fun prepare() { file.copyTo(restored, overwrite = true); SQLiteDatabase.openDatabase(restored.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE trips SET note = 'restored'") }; SafeDb.ready(file, fingerprint(file)) }
         val before = trips(file)
@@ -179,7 +179,7 @@ class SafeDbTest {
     /** Killed between the last step of an upgrade and folding the log into the file: the file itself still says it is the old version. */
     @Test fun killedBeforeItCompared_withTheUpgradeOnlyInTheLog_theNextStartCompares() {
         for (lost in listOf(true, false)) {
-            old(11)
+            old(12)
             val before = trips(file)
             val copy = File(file.path + SafeDb.COPY)
             file.copyTo(copy, overwrite = true)
@@ -187,24 +187,24 @@ class SafeDbTest {
             // The same file as a whole upgrade leaves it, put in by way of the log.
             val steps = HejjeDb.create(app, name = "safe-steps.db").run {
                 fun ask(sql: String) = openHelper.writableDatabase.query(sql).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
-                (ask("SELECT sql FROM sqlite_master WHERE tbl_name = 'saved_views' AND type <> 'trigger' ORDER BY type DESC") +
+                (ask("SELECT sql FROM sqlite_master WHERE tbl_name = 'trip_extras' AND type <> 'trigger' ORDER BY type DESC") +
                     ask("SELECT identity_hash FROM room_master_table").map { "UPDATE room_master_table SET identity_hash = '$it'" }).also { close() }
             }
             val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
             db.beginTransactionNonExclusive()
-            steps.forEach(db::execSQL); if (lost) db.execSQL("DELETE FROM trips WHERE id = 3"); db.version = 12
+            steps.forEach(db::execSQL); if (lost) db.execSQL("DELETE FROM trips WHERE id = 3"); db.version = 13
             db.setTransactionSuccessful(); db.endTransaction()
             val dead = file.parentFile!!.listFiles()!!.filter { it.name.startsWith("safe.db") }.associate { it.name to it.readBytes() }
             db.close()
             dead.forEach { (n, b) -> File(file.parentFile, n).writeBytes(b) }
-            assertEquals("only in the log", 11, SafeDb.version(file)); assertTrue(File(file.path + "-wal").length() > 0)
+            assertEquals("only in the log", 12, SafeDb.version(file)); assertTrue(File(file.path + "-wal").length() > 0)
 
             val next = open()
             val stop = runCatching { next.openHelper.writableDatabase }.exceptionOrNull()
             runCatching { next.close() }
             assertEquals(if (lost) SafeDb.Problem.DIFFERENT else null, (stop as? UpgradeStop)?.why)
-            assertEquals(before, trips(file)); assertEquals(if (lost) 11 else 12, SafeDb.version(file))
-            assertEquals("the copy is still the one from before", 11, SafeDb.version(copy)); assertEquals(before, trips(copy))
+            assertEquals(before, trips(file)); assertEquals(if (lost) 12 else 13, SafeDb.version(file))
+            assertEquals("the copy is still the one from before", 12, SafeDb.version(copy)); assertEquals(before, trips(copy))
         }
     }
 
@@ -238,5 +238,56 @@ class SafeDbTest {
         cut(broken = false)
         open().run { openHelper.writableDatabase; close() }
         assertTrue("restored" in trips(file)); assertTrue("sync is told", swapped.exists())
+    }
+
+    /** All that is in [f] but what the upgrade adds, column by column as version [columns] knew them. */
+    private fun everything(f: File, columns: Map<String, List<String>>): Map<String, List<List<Any?>>> = read(f) { db ->
+        columns.mapValues { (t, c) ->
+            db.rawQuery("SELECT ${c.joinToString { "`$it`" }} FROM `$t` ORDER BY rowid", null).use { r ->
+                buildList { while (r.moveToNext()) add(c.indices.map { i -> when (r.getType(i)) { android.database.Cursor.FIELD_TYPE_BLOB -> r.getBlob(i).toList(); android.database.Cursor.FIELD_TYPE_NULL -> null; android.database.Cursor.FIELD_TYPE_INTEGER -> r.getLong(i); android.database.Cursor.FIELD_TYPE_FLOAT -> r.getDouble(i); else -> r.getString(i) } }) }
+            }
+        }
+    }
+    private fun columns(f: File): Map<String, List<String>> = read(f) { db ->
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata', 'room_master_table')", null).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
+            .associateWith { t -> db.rawQuery("PRAGMA table_info(`$t`)", null).use { buildList { while (it.moveToNext()) add(it.getString(1)) } } }
+    }
+
+    /** Rows with real values in every table and every column, blobs included. */
+    private fun fill(v: Int) {
+        old(v, trips = 8)
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("DELETE FROM segments"); db.execSQL("DELETE FROM trips")
+            val r = kotlin.random.Random(v)
+            fun fill(table: String, rows: Int, fixed: Map<String, (Int) -> Any?> = emptyMap()) {
+                val c = db.rawQuery("PRAGMA table_info(`$table`)", null).use { q -> buildList { while (q.moveToNext()) add(Triple(q.getString(1), q.getString(2), q.getInt(5) > 0)) } }
+                for (n in 1..rows) {
+                    val values = c.map { (name, type, key) -> fixed[name]?.invoke(n) ?: if (key && type == "INTEGER") n else when (type) { "INTEGER" -> r.nextInt(2); "REAL" -> r.nextDouble() * 1e4; "BLOB" -> r.nextBytes(r.nextInt(1, 4000)); else -> "$name $n ಹೆಜ್ಜೆ" } }
+                    db.execSQL("INSERT INTO `$table` (${c.joinToString { "`${it.first}`" }}) VALUES (${c.joinToString { "?" }})", values.toTypedArray())
+                }
+            }
+            fill("trips", 40, mapOf("startTime" to { n -> n * 1_000_000L }, "endTime" to { n -> n * 1_000_000L + 900_000 }))
+            fill("segments", 55, mapOf("tripId" to { n -> (n - 1) % 40 + 1 }))
+            for (t in columns(file).keys - setOf("trips", "segments", "sqlite_sequence")) runCatching {
+                fill(t, 12, mapOf("tripId" to { n -> n }, "tagId" to { n -> n }, "startTime" to { n -> n * 1_000_000L }))
+            }
+        }
+    }
+
+    /** What the person asked for: every trip and every recording is the same afterwards, to the byte, from every version there ever was. */
+    @Test fun everyRowOfEveryVersion_isTheSameAfterwards_toTheByte() {
+        for (v in 1 until HejjeDb.VERSION) {
+            fill(v)
+            val columns = columns(file) - "changes" // the list of what to send, which grows by the upgrade's own bookkeeping
+            val before = everything(file, columns)
+            assertTrue("version $v has trips and drives", before.getValue("trips").size == 40 && before.getValue("segments").size == 55)
+            open().run {
+                assertEquals("from $v: every trip waits for each kind", 40L * com.canis.hejje.domain.Extras.KINDS.size, openHelper.writableDatabase.query("SELECT count(*) FROM trip_extras WHERE state = 0 AND body IS NULL").use { it.moveToFirst(); it.getLong(0) })
+                close()
+            }
+            val after = everything(file, columns)
+            for (t in columns.keys) assertEquals("from $v: $t", before[t], after[t])
+            assertNotNull(SafeDb.upgradedAt(app, name))
+        }
     }
 }

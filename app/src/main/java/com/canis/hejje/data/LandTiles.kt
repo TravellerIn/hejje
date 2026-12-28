@@ -27,46 +27,61 @@ class LandTiles(private val http: OkHttpClient, private val dir: File, private v
      * The land around a drive: a wide picture over all of [light], and a sharper one over the drive itself
      * when that shows more. Null when the kind of land cannot be had; the map then keeps the usual season.
      */
-    suspend fun around(drive: DriveLight.Box, light: DriveLight.Box, time: Long): List<LandCover.Picture>? = withContext(Dispatchers.IO) {
+    suspend fun around(drive: DriveLight.Box, light: DriveLight.Box, time: Long): List<LandCover.Picture>? =
+        runCatching { ground(drive, light, time).cuts.map(LandCover::picture) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+    /** [final]: it shows the drive's own 16 days; false while those are not published yet. */
+    class Ground(val cuts: List<LandCover.Cut>, val final: Boolean, /** The greenness could not be asked for: it may be there. */ val failed: Boolean)
+
+    /** What [around] is drawn from, to be kept with the trip. Throws when it cannot be had now. */
+    suspend fun ground(drive: DriveLight.Box, light: DriveLight.Box, time: Long): Ground = withContext(Dispatchers.IO) {
         val usual = Season.green((drive.south + drive.north) / 2, time)
-        runCatching {
-            val wide = LandCover.area(light, WIDE)
-            val near = LandCover.area(drive, NEAR).takeIf { it.z > wide.z }
-            val out = listOfNotNull(draw(light, wide, time, usual, false), near?.let { draw(drive, it, time, usual, true) })
-            trim()
-            out
-        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+        val wide = LandCover.area(light, WIDE)
+        val near = LandCover.area(drive, NEAR).takeIf { it.z > wide.z }
+        val out = listOfNotNull(draw(light, wide, time, usual, false), near?.let { draw(drive, it, time, usual, true) })
+        trim()
+        Ground(out.map { it.cut }, out.all { it.own }, out.any { it.failed })
     }
 
     /**
      * What grows at each place of a drive in the year of [time], by lat and lon: null for places of which
      * nothing is known, and for those within a dot (600 m) of a town. Null when it cannot be had.
      */
-    suspend fun kinds(places: List<Pair<Double, Double>>, time: Long): ((Double, Double) -> LandCover.Kind?)? = withContext(Dispatchers.IO) {
+    suspend fun kinds(places: List<Pair<Double, Double>>, time: Long): ((Double, Double) -> LandCover.Kind?)? =
+        runCatching { land(places, time).let { land -> { lat: Double, lon: Double -> land.at(lat, lon) } } }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+
+    /** The kinds of land around the places asked for. */
+    class Land(private val dot: (Int, Int) -> LandCover.Kind?) {
+        /** Null within a dot (600 m) of a town: what grows there is not wild. */
+        fun at(lat: Double, lon: Double): LandCover.Kind? {
+            val (x, y) = LandCover.dot(lat, lon, LandCover.MAX_ZOOM)
+            return if ((-1..1).any { dx -> (-1..1).any { dy -> dot(x + dx, y + dy) == LandCover.Kind.TOWN } }) null else dot(x, y)
+        }
+        fun town(lat: Double, lon: Double) = LandCover.dot(lat, lon, LandCover.MAX_ZOOM).let { (x, y) -> dot(x, y) == LandCover.Kind.TOWN }
+    }
+
+    /** As [kinds]. Throws when it cannot be had now. */
+    suspend fun land(places: List<Pair<Double, Double>>, time: Long): Land = withContext(Dispatchers.IO) {
         val z = LandCover.MAX_ZOOM
         val n = LandCover.TILE
         val day = LocalDate.of(LandCover.year(time), 1, 1)
-        fun dot(lat: Double, lon: Double) = LandCover.dot(lat, lon, z)
-        runCatching {
-            val tiles = places.map { (lat, lon) -> dot(lat, lon).let { (x, y) -> x / n to y / n } }.toSet().associateWith { (x, y) ->
-                tile(TYPES, day, 8, z, x, y)?.let { BitmapFactory.decodeByteArray(it, 0, it.size, exact) }?.let { b -> IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n); b.recycle() } }
-            }
-            val at = { x: Int, y: Int -> tiles[x / n to y / n]?.let { LandCover.kind(it[y % n * n + x % n]) } }
-            return@runCatching { lat: Double, lon: Double ->
-                val (x, y) = dot(lat, lon)
-                val town = (-1..1).any { dx -> (-1..1).any { dy -> at(x + dx, y + dy) == LandCover.Kind.TOWN } }
-                if (town) null else at(x, y)
-            }
-        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+        val tiles = places.map { (lat, lon) -> LandCover.dot(lat, lon, z).let { (x, y) -> x / n to y / n } }.toSet().associateWith { (x, y) ->
+            tile(TYPES, day, 8, z, x, y)?.let { BitmapFactory.decodeByteArray(it, 0, it.size, exact) }?.let { b -> IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n); b.recycle() } }
+        }
+        Land { x, y -> tiles[x / n to y / n]?.let { LandCover.kind(it[y % n * n + x % n]) } }
     }
 
-    private suspend fun draw(box: DriveLight.Box, a: LandCover.Area, time: Long, usual: Double, soft: Boolean): LandCover.Picture {
+    private class Drawn(val cut: LandCover.Cut, val own: Boolean, val failed: Boolean)
+
+    private suspend fun draw(box: DriveLight.Box, a: LandCover.Area, time: Long, usual: Double, soft: Boolean): Drawn {
         val types = pixels(TYPES, LocalDate.of(LandCover.year(time), 1, 1), 8, a) ?: throw IOException("No land cover")
         // The drive's own 16 days, or the newest ones already published before them.
-        val green = LandCover.periods(time).firstNotNullOfOrNull { day ->
-            try { pixels(GREEN, day, 9, a) } catch (_: IOException) { null }
+        val days = LandCover.periods(time)
+        var failed = false
+        val green = days.firstNotNullOfOrNull { day ->
+            try { pixels(GREEN, day, 9, a)?.let { day to it } } catch (_: IOException) { failed = true; null }
         }
-        return LandCover.picture(box, a, types, green, usual, soft)
+        return LandCover.cut(box, a, types, green?.second, usual, soft).let { Drawn(it, green?.first == days.first(), failed) }
     }
 
     /** All pixels of the tiles of [a] as one picture, or null when that day is not published. */

@@ -60,6 +60,8 @@ class BackupManager(
     private val trips: TripRepository,
     private val settings: SettingsStore,
 ) {
+    private val extras = ExtrasStore(db)
+
     private class Known(val uuid: String, val start: Long, val end: Long)
 
     private suspend fun sightings() = db.sightings().all().map { BackupSighting(it.kind, it.name, it.count, it.lat, it.lon, it.time, it.createdAt) }
@@ -100,7 +102,7 @@ class BackupManager(
 
     private suspend fun packed(t: TripEntity) = BackupTrip(
         t.uuid, t.note, t.startPlace, t.endPlace, trips.tagNames(t.id),
-        trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger, t.editedAt, trips.raw(t.id),
+        trips.segments(t.id).map { BackupSegment(it.start, it.end, it.data) }, t.vehicleId, t.passenger, t.editedAt, trips.raw(t.id), extras.of(t.id),
     )
 
     /** One trip with all that belongs to it; null when it is gone, or cannot be read. */
@@ -200,7 +202,7 @@ class BackupManager(
             if (db.changes().of(t.uuid)?.id != change?.id) return@withTransaction Applied.BUSY
             // The same drive already here under another id (an earlier import) is not added twice.
             if (trips.byUuid(t.uuid) == null && known(t.uuid, segs)) return@withTransaction Applied.DUPLICATE
-            trips.applyFromBackup(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw)
+            extras.take(trips.applyFromBackup(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw), t.extras)
             db.changes().forget(t.uuid)
             Applied.DONE
         }
@@ -326,9 +328,13 @@ class BackupManager(
     suspend fun restoreTrip(t: BackupTrip): ImportResult {
         val segs = t.segments.map { Segment(it.start, it.end, it.data) }.filter { it.end > it.start }
         if (segs.isEmpty()) return ImportResult(failed = 1)
-        if (known(t.uuid, segs)) return ImportResult(duplicates = 1)
+        if (known(t.uuid, segs)) {
+            // The trip is here; what belongs to it may still be waiting.
+            if (t.extras.isNotEmpty()) trips.byUuid(t.uuid)?.let { extras.take(it.id, t.extras) }
+            return ImportResult(duplicates = 1)
+        }
         return try {
-            trips.insertTrip(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw)
+            db.withTransaction { extras.take(trips.insertTrip(t.uuid, segs, t.note, t.startPlace, t.endPlace, t.tags, t.vehicleId, t.passenger, t.editedAt, t.raw), t.extras) }
             ImportResult(added = 1)
         } catch (e: CancellationException) {
             throw e

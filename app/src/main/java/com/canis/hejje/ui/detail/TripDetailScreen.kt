@@ -90,6 +90,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.HardEvents
@@ -278,6 +279,7 @@ fun TripDetailScreen(
     // The map can fill the screen; it shows the drive's own light, the whole of it or one day or night at a time.
     val usual by vm.usual.collectAsStateWithLifecycle()
     val wild by vm.wild.collectAsStateWithLifecycle()
+    val ground by vm.ground.collectAsStateWithLifecycle()
     val mine by vm.mine.collectAsStateWithLifecycle()
     val hiding by vm.hiding.collectAsStateWithLifecycle()
     var wildPlace by rememberSaveable { mutableIntStateOf(-1) }
@@ -577,6 +579,8 @@ fun TripDetailScreen(
                     item(key = "elevation") {
                         TripElevation(stats, chart, selected, pick, trip.baro, f)
                     }
+                    if (ground.roads.isNotEmpty()) item(key = "roads") { RoadSection(ground.roads, f) }
+                    if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, f) }
                     item(key = "style") {
                         val vehicle = state.settings.vehicle(trip.vehicleId)
                         val events = remember(state.segments, vehicle) { if (trip.passenger || vehicle.unset) emptyList() else HardEvents.of(state.segments, vehicle) }
@@ -597,7 +601,8 @@ fun TripDetailScreen(
                     }
                     if (obdStats != null) item(key = "obd") {
                         val intake by vm.intake.collectAsStateWithLifecycle()
-                        ObdSections(obdStats, f) { IntakeSection(intake, selected, pick) }
+                        val codes by vm.codes.collectAsStateWithLifecycle()
+                        ObdSections(obdStats, f, codes) { IntakeSection(intake, selected, pick) }
                     }
                     item(key = "route") { RouteSection(stats.shape, f) }
                     // The engine rests here, past everything else; only when the adapter saw the drive.

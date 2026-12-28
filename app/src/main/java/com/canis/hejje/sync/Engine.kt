@@ -259,9 +259,15 @@ class Engine(
     // ---- Taking over ----
 
     private suspend fun takeOver(tree: Tree, r: Report) {
-        for (kind in replica.kinds) if (kind != TRIP) for (id in store.waiting(kind)) if (!store.unpacked(kind, id) && replica.take(store, kind, id) { null } == Taken.DONE) r.taken++
-        // Trips by data file, so each file is fetched once and never many at a time.
-        val waiting = if (TRIP in replica.kinds) store.waiting(TRIP).filter { !store.unpacked(TRIP, it) } else emptyList()
+        for (kind in replica.kinds) if (kind != TRIP && kind != EXTRA) for (id in store.waiting(kind)) if (!store.unpacked(kind, id) && replica.take(store, kind, id) { null } == Taken.DONE) r.taken++
+        // The trips first: what belongs to them needs them here.
+        takeFiled(tree, r, TRIP)
+        takeFiled(tree, r, EXTRA)
+    }
+
+    /** Those of [kind] by data file, so each file is fetched once and never many at a time. */
+    private suspend fun takeFiled(tree: Tree, r: Report, kind: String) {
+        val waiting = if (kind in replica.kinds) store.waiting(kind).filter { !store.unpacked(kind, it) } else emptyList()
         val needs = LinkedHashMap<String, Set<String>>()
         val full = HashMap<String, Set<String>>()
         fun drop(id: String) { if (!replica.keepsHeld) full.getValue(id).forEach(store::drop) }
@@ -289,7 +295,7 @@ class Engine(
                 pause()
                 if (needs.getValue(id).any { !store.holds(it) }) continue // its file is missing or damaged: later
                 val taken = try {
-                    replica.take(store, TRIP, id, store::held)
+                    replica.take(store, kind, id, store::held)
                 } catch (e: IllegalArgumentException) {
                     // This version cannot read it. It stays where it is and is fetched anew next time; the others go on.
                     r.damaged++
@@ -297,7 +303,7 @@ class Engine(
                     continue
                 }
                 when (taken) {
-                    Taken.DONE -> { r.taken++; r.takenTrips++; drop(id) }
+                    Taken.DONE -> { r.taken++; if (kind == TRIP) r.takenTrips++; drop(id) }
                     Taken.LATER -> drop(id)
                     Taken.ASIDE -> aside += id // held here: it comes in when the other one goes
                 }
@@ -458,11 +464,13 @@ class Engine(
 
     companion object {
         const val TRIP = "trip"
+        /** What is kept with a trip beyond its recording: the id is the trip's, a stroke and the kind, see [ExtraRef]. */
+        const val EXTRA = "extra"
         private const val BATCH = 8
         private const val TRIES = 6
 
         /** The drives and raw pieces a change speaks of. */
-        fun blobs(c: Change): List<String> = if (c.kind != TRIP) emptyList() else when (c.field) {
+        fun blobs(c: Change): List<String> = if (c.kind == EXTRA) listOfNotNull(ExtraRef.of(c.value)?.body) else if (c.kind != TRIP) emptyList() else when (c.field) {
             "drive", "fit" -> listOfNotNull(DriveRef.of(c.value)?.body)
             "raw" -> c.value.split(' ').filter { it.isNotEmpty() }
             else -> emptyList()

@@ -25,5 +25,10 @@ object Reserves {
 
     fun load(read: () -> String): List<Reserve> = known ?: Json.decodeFromString<List<Reserve>>(read()).also { known = it }
 
+    /** The landscapes of the world (Natural Earth, `tools/data/landscapes.py`), the smallest first: a range within a plateau is the range. */
+    const val LANDSCAPES = "landscapes.json"
+    @Volatile private var lands: List<Reserve>? = null
+    fun landscapes(read: () -> String): List<Reserve> = lands ?: Json.decodeFromString<List<Reserve>>(read()).also { lands = it }
+
     fun at(lat: Double, lon: Double, all: List<Reserve>): Reserve? = all.firstOrNull { it.contains(lat, lon) }
 }

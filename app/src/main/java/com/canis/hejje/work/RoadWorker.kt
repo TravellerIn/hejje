@@ -41,6 +41,7 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 val prefs = applicationContext.getSharedPreferences("roads", Context.MODE_PRIVATE)
                 val done = prefs.getString("done${RoadSnap.VER}", "").orEmpty().split(',').mapNotNullTo(HashSet()) { it.toLongOrNull() }
                 val need = trips.needingRoads(done) { now -> if (now != done) prefs.edit { clear().putString("done${RoadSnap.VER}", now.joinToString(",")) } }
+                val hidden = c.db.zones().all().filter { it.hide }.map { com.canis.hejje.domain.Zone(it.lat, it.lon, it.radiusM) }
                 for (id in need) {
                     if (isStopped) return Result.retry()
                     if (!c.settings.current.followRoads) return Result.success()
@@ -54,7 +55,8 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                             val keys = RoadSnap.tiles(s)
                             // An extremely long drive (over ~1,000 km of new ground) is left as recorded.
                             if (keys.size > MAX_TILES) return@map RoadSnap.apply(s, RoadNet(0.0, 0.0, emptyList(), emptyList()))
-                            val tiles = c.roadTiles.get(keys)
+                            // Nothing is asked for around private places: there the GPS line stays.
+                            val tiles = c.roadTiles.get(keys, hidden)
                             withContext(Dispatchers.Default) {
                                 val r = RoadSnap.gps(s).data.route
                                 val net = RoadNet.build(tiles, r.lat.average(), r.lon.average(), bicycle)
@@ -74,6 +76,8 @@ class RoadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: IOException) {
             return Result.retry()
         }
+        // The kinds of road are worked out from the drive on its roads.
+        ExtrasWorker.enqueue(applicationContext)
         if (changed > 0) {
             // Back up the trips as they are now (they changed), whatever the backup timing.
             runCatching { c.github.schedule() }

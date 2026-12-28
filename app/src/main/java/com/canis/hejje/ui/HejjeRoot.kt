@@ -231,6 +231,7 @@ object Routes {
     const val PARKED = "parked"
     const val SEARCH = "search"
     const val HEALTH = "health"
+    const val DB_HEALTH = "db-health"
     const val ZONES = "zones"
     const val GITHUB = "github"
     const val GARAGE = "garage"
@@ -578,6 +579,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                     }
                     composable(Routes.SEARCH) { ScreenBackground { com.canis.hejje.ui.search.SearchScreen(onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
                     composable(Routes.PARKED) { ScreenBackground { ParkedScreen(onBack = { nav.popBackStack() }) } }
+                    composable(Routes.DB_HEALTH) { ScreenBackground { com.canis.hejje.ui.settings.DbHealthScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.GARAGE) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
                     composable(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
                     composable(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }) } }

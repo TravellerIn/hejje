@@ -71,9 +71,9 @@ class TripFinalizer(
             return@withContext null
         }
         val segment = withObd(processed, session, s, vehicle.id)
-        val tripId = trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join)
         // Every reading stays with the trip; only then does the recording's own copy go.
-        if (tripId != null) trips.addRaw(tripId, com.canis.hejje.domain.TripRaw.pieces(raw, obd?.points(session).orEmpty()))
+        val pieces = com.canis.hejje.domain.TripRaw.pieces(raw, obd?.points(session).orEmpty())
+        val tripId = trips.keep({ trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join) }, { pieces }) { rawDao.delete(session); obd?.delete(session) }
         val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
         when {
             tripId == null -> log?.add(LogKind.TRIP_SHORT, distance)
@@ -84,8 +84,6 @@ class TripFinalizer(
             val share = StatsCalculator.compute(listOf(segment), vehicle).sensorShare
             log?.add(LogKind.SENSORS, (share * 100).roundToInt().toString(), tripId)
         }
-        rawDao.delete(session) // only after the trip is safely stored
-        obd?.delete(session)
         val route = segment.data.route
         // A passenger did not park anything; nor did an unknown vehicle (until you say which it was).
         if (route.size > 0 && !passenger && !vehicle.unset) {

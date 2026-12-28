@@ -50,10 +50,18 @@ class PhoneSync(
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state
 
-    fun refresh() { _state.value = State(store.unsent, store.get(Store.VERIFIED)?.toLongOrNull() ?: 0, PhoneReplica.twins(store), PhoneReplica.unreadable(store)) }
+    /** The repository chosen now. What was seen in another one says nothing about it. */
+    @Volatile var chosen: String = ""
+
+    private fun verified(): Long = if (chosen.isNotEmpty() && store.get(Store.REPO)?.equals(chosen, ignoreCase = true) == false) 0 else store.get(Store.VERIFIED)?.toLongOrNull() ?: 0
+
+    fun refresh() { _state.value = State(store.unsent, verified(), PhoneReplica.twins(store), PhoneReplica.unreadable(store)) }
 
     /** When things were edited, as the format before kept it. */
     private fun editTimes(): Map<String, Long> = runCatching { GithubBackup.editTimes(File(context.filesDir, GithubBackup.STAMPS)) }.getOrDefault(emptyMap())
+
+    /** Whether the drive of this trip is on GitHub, as far as is known here: it was sent, and not only packed. */
+    fun onGithub(uuid: String): Boolean = _state.value.verified > 0 && store.field(Engine.TRIP, uuid, TripFields.DRIVE)?.value?.let(com.canis.hejje.sync.DriveRef::of)?.let { store.pathOf(it.body) }?.let { p -> store.staged().none { s -> s.files.any { it.path == p } } } == true
 
     /** Notes what was edited: soon after, so that its time is right also when it is sent much later. */
     suspend fun notice() { replica.notice(store); refresh() }

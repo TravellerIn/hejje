@@ -41,6 +41,9 @@ class Formatter(val miles: Boolean = false, val labels: Labels = Labels(), priva
         return if (v >= 100) String.format(locale, "%d", v.roundToLong()) else String.format(locale, "%.1f", v)
     }
 
+    /** Whole kilometres or miles, without the unit: for the ends of a stretch. */
+    fun whole(metres: Double): String = String.format(locale, "%d", (metres / if (miles) 1609.344 else 1000.0).roundToLong())
+
     fun distance(metres: Double): String = "${distanceValue(metres)} $distanceUnit"
 
     /** Short distance for the status-bar chip, which shows text only up to about 7 characters: "7.4 km", "12 km". */

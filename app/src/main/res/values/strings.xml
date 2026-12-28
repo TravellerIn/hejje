@@ -440,6 +440,8 @@
     <string name="upgrade_no_space">This version of Hejje first makes a copy of your trips, and there is too little space for it. Free some space, then try again. Nothing was changed.</string>
     <string name="upgrade_no_copy">This version of Hejje first makes a copy of your trips and checks it, and that did not work. Nothing was changed. Try again, or install the version you had before.</string>
     <string name="upgrade_different">After the update not everything was there, so Hejje put your trips back as they were and stopped. Try again, or install the version you had before.</string>
+    <string name="upgrade_damaged">The file with your trips is damaged and cannot be opened. Hejje has kept it as it is. Don’t uninstall Hejje: the file would be deleted with it. Your backups are not affected.</string>
+    <string name="upgrade_damaged_title">Your trips cannot be opened</string>
     <string name="upgrade_again">Try again</string>
     <string name="github_help_newer">Another device uses a newer Hejje. Nothing was changed.</string>
     <plurals name="github_safe_here">
@@ -749,7 +751,7 @@
     <string name="about_privacy_title">Your data</string>
     <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
-    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps and replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
+    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps and replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
     <string name="about_link_ofm">OpenFreeMap</string>
     <string name="about_licence">Hejje is free software under the GNU General Public License v3 or later. It will always be free: no ads, no paid features.</string>
@@ -855,9 +857,11 @@
     <string name="obd_auto_summary">When the car\'s Bluetooth connects, find this adapter and connect</string>
     <string name="obd_fuel">Fuel</string>
     <string name="obd_fuel_summary">%1$s · used for fuel estimates</string>
+    <string name="obd_fuel_summary_none">%1$s · no fuel figures</string>
     <string name="obd_fuel_petrol">Petrol</string>
     <string name="obd_fuel_diesel">Diesel</string>
     <string name="obd_fuel_cng">CNG</string>
+    <string name="obd_fuel_other">LPG, electric or other</string>
     <string name="obd_engine">Engine size</string>
     <string name="obd_engine_summary">%1$d cc · the engine has no air flow sensor, so fuel is estimated from this</string>
     <string name="obd_engine_cc">%1$d cc</string>
@@ -1506,4 +1510,79 @@
         <item>coolant_c=coolant</item><item>rpm=average</item><item>rpm_moving=while moving</item><item>rpm_sec=moving time with RPM</item><item>volts=battery</item><item>fuel_ml=fuel used, estimate</item><item>idle_fuel_ml=standing, engine on</item><item>fuel_sec=with a fuel figure</item><item>obd_sec=the adapter was reading</item>
         <item>minutes=how long</item><item>engine_on_min=with the engine on</item><item>place=your place there</item><item>kind=brake or accelerate</item><item>g=how hard</item><item>tag=its name</item><item>name=its name</item><item>radius_m=how far around</item>
     </string-array>
+
+    <string name="road_title">Road details</string>
+    <string name="road_note">From the road under each part of the drive on OpenStreetMap. City is wherever the satellite sees a built-up area, on any kind of road. Elsewhere, highways are motorways, national and state highways; main roads join towns; the rest are small roads.</string>
+    <string name="road_city">City</string>
+    <string name="road_highway">Highway</string>
+    <string name="road_main">Main road</string>
+    <string name="road_small">Small road</string>
+    <string name="road_unknown">%1$s not known: in private places, off the road, or not on the map.</string>
+    <string name="percent_under">&lt;%1$d%%</string>
+    <string name="land_title">The land you crossed</string>
+    <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, nothing is shown.</string>
+    <string name="land_range">%1$s–%2$s %3$s</string>
+    <string name="obd_code_maker">A code of the car’s maker. Its meaning differs from maker to maker, so it is not explained here.</string>
+    <string name="obd_code_unknown">Not in Hejje’s list of standard codes.</string>
+    <string name="insights_roads">Kinds of road</string>
+    <string name="insights_wild">Wild land</string>
+    <string name="insights_lands">Landscapes</string>
+    <plurals name="insights_known">
+        <item quantity="one">Known for %1$d of %2$d trip. The rest is still waiting to be looked up.</item>
+        <item quantity="other">Known for %1$d of %2$d trips. The rest are still waiting to be looked up.</item>
+    </plurals>
+    <string name="extras_title">Trip details</string>
+    <string name="extras_done">%1$d of %2$d trips done</string>
+    <string name="extras_all">All %1$d trips done</string>
+    <string name="extras_note">Roads, landscapes, wildlife, weather and land colours, kept with each trip for good. Newest first, by itself: older trips on Wi-Fi, never during a drive.</string>
+    <plurals name="extras_unreadable">
+        <item quantity="one">%d trip cannot be read, so nothing can be looked up for it.</item>
+        <item quantity="other">%d trips cannot be read, so nothing can be looked up for them.</item>
+    </plurals>
+    <string name="db_title">Database health</string>
+    <string name="db_summary">Whether every trip can be read, and where copies are</string>
+    <string name="db_fine">No damage found</string>
+    <plurals name="db_attention">
+        <item quantity="one">%d thing needs attention</item>
+        <item quantity="other">%d things need attention</item>
+    </plurals>
+    <string name="db_checking">Checking…</string>
+    <string name="db_checking_trip">Trip %1$d of %2$d</string>
+    <string name="db_checked">%1$s · took %2$d s · changed nothing</string>
+    <string name="db_driving">A drive is being recorded. The check waits until it is over, so nothing disturbs the recording.</string>
+    <string name="db_here">On this device</string>
+    <string name="db_file">Database file</string>
+    <string name="db_file_ok">Every page read, no damage</string>
+    <string name="db_file_bad">Damaged. Don’t uninstall Hejje: export what can still be read, then restore a backup.</string>
+    <string name="db_trips">Trips</string>
+    <string name="db_trips_ok">%1$d of %2$d can be opened</string>
+    <string name="db_trips_none">No trips yet</string>
+    <string name="db_trips_bad">%1$d of %2$d can be opened. These cannot: %3$s.</string>
+    <string name="db_trips_github">Whole on GitHub: %1$d of them.</string>
+    <string name="db_recordings">Recordings</string>
+    <string name="db_recordings_ok">%1$d trips with everything the sensors recorded, all readable</string>
+    <string name="db_recordings_without">%1$d without: imported, or older than Hejje’s keeping of them</string>
+    <string name="db_recordings_bad">Cannot be read for: %1$s. The trips themselves are listed above.</string>
+    <string name="db_links">Tags and links</string>
+    <string name="db_links_ok">All belong to something that exists</string>
+    <string name="db_links_bad">%1$d belong to nothing any more</string>
+    <string name="db_upgrade">Last upgrade</string>
+    <string name="db_upgrade_ok">%1$s: counted before and after, nothing missing</string>
+    <string name="db_upgrade_none">None since Hejje keeps note of them</string>
+    <string name="db_copies">Copies elsewhere</string>
+    <string name="db_github">GitHub</string>
+    <string name="db_off">Off</string>
+    <string name="db_github_ok">Everything was there: %1$s</string>
+    <plurals name="db_github_waiting">
+        <item quantity="one">%1$d change is only on this device. Everything was there last: %2$s.</item>
+        <item quantity="other">%1$d changes are only on this device. Everything was there last: %2$s.</item>
+    </plurals>
+    <string name="db_github_never">Not everything has been there yet</string>
+    <string name="db_folder">Folder</string>
+    <string name="db_folder_ok">Written: %1$s. Not opened again since</string>
+    <string name="db_folder_failed">The last backup could not be written</string>
+    <string name="db_folder_never">Nothing written yet</string>
+    <string name="db_not_checked">Not checked</string>
+    <string name="db_not_checked_note">Whether the GPS or the car told the truth, whether a backup file can be restored, and anything on your other devices.</string>
+    <string name="db_again">Check again</string>
 </resources>

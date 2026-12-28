@@ -1,7 +1,10 @@
 package com.canis.hejje.data.db
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -20,7 +23,7 @@ class UpgradeStop(val why: SafeDb.Problem) : IOException(why.name)
  * anything missing, the copy goes back. The same care when a restored database takes its place.
  */
 object SafeDb {
-    enum class Problem { NO_SPACE, NO_COPY, DIFFERENT }
+    enum class Problem { NO_SPACE, NO_COPY, DIFFERENT, DAMAGED }
 
     const val COPY = ".before-upgrade"
     const val RESTORED = ".restored"
@@ -30,8 +33,12 @@ object SafeDb {
     /** The upgraded one that was found wanting: something may have been recorded in it. */
     const val WANTING = ".after-upgrade"
     private const val FAILED = ".upgrade-failed"
+    /** It could not even be opened. Still there, as it is. */
+    private const val DAMAGED = ".damaged"
     /** What was counted before; gone once it was compared. */
     const val COUNTED = ".before-upgrade.count"
+    /** When it was last upgraded, and found whole after: for the Database health page. */
+    private const val UPGRADED = ".upgraded"
     private const val SPARE = 50L * 1024 * 1024
     private val EXTRA = listOf("-wal", "-journal", "-shm")
 
@@ -47,17 +54,33 @@ object SafeDb {
     /** What keeps this version from opening the trips, before anything is opened. Quick: for the first screen. */
     fun problem(context: Context, name: String = HejjeDb.NAME, space: (File) -> Long = { it.usableSpace }): Problem? {
         val file = context.getDatabasePath(name)
+        if (with(file, DAMAGED).exists()) return Problem.DAMAGED
         if (version(file) !in 1 until HejjeDb.VERSION) return null
         with(file, FAILED).let { f -> if (f.exists()) return if (runCatching { f.readText() }.getOrNull() == Problem.NO_COPY.name) Problem.NO_COPY else Problem.DIFFERENT }
         return if (space(file.parentFile!!) < needed(file)) Problem.NO_SPACE else null
     }
 
+    /** When the last upgrade was compared and nothing was missing; null when none was. */
+    fun upgradedAt(context: Context, name: String = HejjeDb.NAME): Long? = runCatching { with(context.getDatabasePath(name), UPGRADED).takeIf { it.exists() }?.readText()?.toLongOrNull() }.getOrNull()
+
     /** The person wants to try once more. */
-    fun again(context: Context, name: String = HejjeDb.NAME) { with(context.getDatabasePath(name), FAILED).delete() }
+    fun again(context: Context, name: String = HejjeDb.NAME) { context.getDatabasePath(name).let { with(it, FAILED).delete(); with(it, DAMAGED).delete() } }
 
     private fun needed(file: File) = 3 * (file.length() + with(file, "-wal").length()) + SPARE
 
-    private fun open(file: File) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
+    private fun open(file: File) = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS, KEEP)
+
+    /** Android deletes a database in which it meets a damaged page, all of it. Most trips can still be read from such a file: it stays. */
+    private val KEEP = DatabaseErrorHandler { Log.e("SafeDb", "Damaged: ${it.path}") }
+
+    private class Keeping(private val of: SupportSQLiteOpenHelper.Callback) : SupportSQLiteOpenHelper.Callback(of.version) {
+        override fun onConfigure(db: SupportSQLiteDatabase) = of.onConfigure(db)
+        override fun onCreate(db: SupportSQLiteDatabase) = of.onCreate(db)
+        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = of.onUpgrade(db, oldVersion, newVersion)
+        override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = of.onDowngrade(db, oldVersion, newVersion)
+        override fun onOpen(db: SupportSQLiteDatabase) = of.onOpen(db)
+        override fun onCorruption(db: SupportSQLiteDatabase) { Log.e("SafeDb", "Damaged: ${db.path}") }
+    }
 
     private fun SQLiteDatabase.sound(): Boolean = rawQuery("PRAGMA quick_check(1)", null).use { it.moveToFirst() && it.getString(0) == "ok" }
 
@@ -219,7 +242,8 @@ object SafeDb {
     class Factory(private val from: SupportSQLiteOpenHelper.Factory = FrameworkSQLiteOpenHelperFactory()) : SupportSQLiteOpenHelper.Factory {
         override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
             val name = configuration.name ?: return from.create(configuration)
-            return Guarded(from.create(configuration), configuration.context.getDatabasePath(name), configuration.callback.version)
+            val keeping = SupportSQLiteOpenHelper.Configuration(configuration.context, name, Keeping(configuration.callback), configuration.useNoBackupDirectory, configuration.allowDataLossOnRecovery)
+            return Guarded(from.create(keeping), configuration.context.getDatabasePath(name), configuration.callback.version)
         }
     }
 
@@ -241,6 +265,12 @@ object SafeDb {
                     throw UpgradeStop(Problem.DIFFERENT)
                 }
                 with(file, COUNTED).delete()
+                runCatching { with(file, UPGRADED).writeText(System.currentTimeMillis().toString()) }
+            }
+            // Found now, it is said at the next start; found later, only what lies on the damaged pages is missing.
+            try { helper.writableDatabase } catch (e: SQLiteDatabaseCorruptException) {
+                runCatching { with(file, DAMAGED).writeText("") }
+                throw UpgradeStop(Problem.DAMAGED)
             }
             checked = true
         }

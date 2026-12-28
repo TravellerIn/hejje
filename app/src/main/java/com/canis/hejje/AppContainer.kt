@@ -19,7 +19,10 @@ import com.canis.hejje.work.Work
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -57,8 +60,26 @@ class AppContainer(val app: Application) {
     val wildlife = com.canis.hejje.data.WildlifeRecords(http.newBuilder().cache(null).build(), File(app.filesDir, "wildlife"))
     val reserves by lazy { com.canis.hejje.domain.Reserves.load { app.assets.open(com.canis.hejje.domain.Reserves.FILE).bufferedReader().use { it.readText() } } }
 
-    /** The weather trips had, once looked up; the phone may clear it. */
-    val weatherDir = File(app.cacheDir, "weather")
+    /** The landscapes of the world, and what the fault codes mean: both come with the app. */
+    val landscapes by lazy { com.canis.hejje.domain.Reserves.landscapes { asset(com.canis.hejje.domain.Reserves.LANDSCAPES) } }
+    val faultCodes by lazy { com.canis.hejje.domain.FaultCodes.load { asset(com.canis.hejje.domain.FaultCodes.FILE) } }
+    private fun asset(name: String) = app.assets.open(name).bufferedReader().use { it.readText() }
+
+    /** What is kept with each trip beyond its recording. */
+    val extras = com.canis.hejje.data.ExtrasStore(db)
+
+    /** Reads everything once and tells what it found. A trip counts as whole on GitHub when its drive was sent there. */
+    val dbHealth by lazy {
+        com.canis.hejje.data.DbHealth(db, trips, { com.canis.hejje.data.db.SafeDb.upgradedAt(app) }) { uuid -> github.config.value.on && github.sync?.onGithub(uuid) == true }
+    }
+
+    /** Looks up now what still waits for the trip that is being looked at. */
+    suspend fun lookUp(tripId: Long) {
+        if (extras.due(com.canis.hejje.data.ExtrasMaker(this).kinds()).any { it.tripId == tripId }) com.canis.hejje.work.ExtrasWorker.now(app, tripId)
+    }
+
+    /** Where the weather was kept before trips kept their own (until 1.51). */
+    private val weatherDir = File(app.cacheDir, "weather")
 
     val similar = com.canis.hejje.data.SimilarDrives(trips)
     val places = PlaceRepository(db.places(), http, trips, settings, java.io.File(app.filesDir, "via-names.json")) {
@@ -147,7 +168,15 @@ class AppContainer(val app: Application) {
     fun scheduleWork() {
         runCatching { Work.schedule(app, settings.current.backupEvery) }
         // New and edited trips are put on the roads; older ones too, once.
+        // What belongs to them is worked out after that.
         trips.afterEdit = { com.canis.hejje.work.RoadWorker.enqueue(app) }
         com.canis.hejje.work.RoadWorker.enqueue(app, delaySec = 30)
+        // What belongs to a trip is looked up when the app starts, and whenever one comes in, from wherever.
+        scope.launch {
+            trips.trips.map { l -> l.map { it.trip.id } }.distinctUntilChanged().collectLatest {
+                kotlinx.coroutines.delay(3_000)
+                com.canis.hejje.work.ExtrasWorker.enqueue(app)
+            }
+        }
     }
 }

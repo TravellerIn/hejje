@@ -62,6 +62,13 @@ import com.canis.hejje.domain.StartGap
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.ui.map.DriveSky
+import com.canis.hejje.data.ExtraForm
+import com.canis.hejje.data.held
+import com.canis.hejje.domain.Extras
+import com.canis.hejje.ui.detail.GroundState
+import com.canis.hejje.ui.detail.LandSection
+import com.canis.hejje.ui.detail.RoadSection
+import com.canis.hejje.ui.detail.faultCodes
 import com.canis.hejje.ui.detail.MySighting
 import com.canis.hejje.ui.detail.UsualSection
 import com.canis.hejje.ui.detail.UsualState
@@ -73,8 +80,7 @@ import com.canis.hejje.ui.map.PartSlider
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WildMark
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -234,7 +240,10 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     // What the phone works out once the page has settled: the light and the land, the drives like it, the animals.
     val number = remember(id) { numberOf(id) }
     val drive = remember(id, o.page.segments.map { it.start to it.end }) { o.page.segments }
-    val sky by remember(drive, hidden, settings.mapWeather, settings.mapLand) { DriveSky.of(container, drive, hidden, settings.mapWeather, settings.mapLand, container.weatherDir) }.collectAsState(DriveSky())
+    val sky by remember(drive, hidden, settings.mapWeather, settings.mapLand) {
+        container.extras.observe(number, listOf(Extras.WEATHER, Extras.GROUND)).flatMapLatest { DriveSky.of(drive, hidden, it, trip.startTime, trip.endTime, settings.mapWeather, settings.mapLand) }
+    }.collectAsState(DriveSky())
+    val ground by remember(drive) { container.extras.observe(number, listOf(Extras.ROAD, Extras.LAND)).map { GroundState.of(it, trip.startTime, trip.endTime) }.flowOn(Dispatchers.Default) }.collectAsState(GroundState())
     val saved by remember { container.db.roadSegments().observe() }.collectAsState(null)
     val usual by produceState(UsualState(), number, saved, trip.vehicleId, trip.passenger) {
         val roads = saved ?: return@produceState
@@ -244,7 +253,8 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         if (whole != null && roads.isNotEmpty()) value = UsualState(whole.usual, runCatching { container.similar.segments(number, roads) }.getOrDefault(emptyList()))
     }
     val wild by remember(drive, settings.mapWildlife, settings.mapLand, zones) {
-        if (settings.mapWildlife) flow { delay(900); emitAll(WildState.of(container, drive, settings.mapLand)) } else flowOf(WildState())
+        if (settings.mapWildlife) container.extras.observe(number, listOf(Extras.WILD)).map { WildState.of(it.held(Extras.WILD, trip.startTime, trip.endTime, ExtraForm::wild), trip.startTime, trip.endTime) }.flowOn(Dispatchers.Default)
+        else flowOf(WildState())
     }.collectAsState(WildState())
     val mine by remember(drive) { container.db.sightings().observe().map { MySighting.on(it, drive) }.flowOn(Dispatchers.Default) }.collectAsState(emptyList())
     val marks = remember(wild, mine, hidden) {
@@ -379,6 +389,8 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         }
         item(key = "speed") { TripSpeed(o.stats, chart, selected, pick, f, stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed))) }
         item(key = "elevation") { TripElevation(o.stats, chart, selected, pick, trip.baro, f) }
+        if (ground.roads.isNotEmpty()) item(key = "roads") { RoadSection(ground.roads, f) }
+        if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, f) }
         item(key = "style") {
             StyleSection(
                 o.stats, f, o.events, picked,
@@ -389,7 +401,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset,
             )
         }
-        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f) { IntakeSection(o.intake, selected, pick) } }
+        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd)) { IntakeSection(o.intake, selected, pick) } }
         item(key = "route") { RouteSection(o.stats.shape, f) }
         if (o.engine != null && o.obd != null && settings.showEngine) item(key = "engine") {
             val context = LocalContext.current

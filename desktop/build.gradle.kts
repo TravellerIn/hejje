@@ -42,8 +42,8 @@ val words = tasks.register("phoneWords") {
 }
 val phoneFiles = tasks.register<Copy>("phoneFiles") {
     from(phoneRes) { include("values/strings.xml", "values/brand.xml", "font/*", "drawable/ic_footsteps.xml", "drawable/ic_database.xml", "drawable-nodpi/*") }
-    // The letters of the names on its maps, and the borders of the tiger reserves.
-    from("../app/src/main/assets") { include("glyphs/**", "reserves.json") }
+    // The letters of the names on its maps, the borders of the tiger reserves and landscapes, and what fault codes mean.
+    from("../app/src/main/assets") { include("glyphs/**", "reserves.json", "landscapes.json", "codes.txt") }
     into(layout.buildDirectory.dir("generated/phone"))
 }
 
@@ -61,7 +61,7 @@ sourceSets.main {
         "com/canis/hejje/data/db/Entities.kt",
         "com/canis/hejje/engine/EngineMood.kt", "com/canis/hejje/engine/EngineDiary.kt", "com/canis/hejje/engine/EngineVoice.kt",
         "com/canis/hejje/data/AnalyseDb.kt", "com/canis/hejje/data/LandTiles.kt", "com/canis/hejje/data/SimilarDrives.kt", "com/canis/hejje/data/WildlifeRecords.kt", "com/canis/hejje/replay/Weather.kt",
-        "com/canis/hejje/data/Codec.kt", "com/canis/hejje/data/SettingsData.kt", "com/canis/hejje/data/PlaceMapping.kt",
+        "com/canis/hejje/data/Codec.kt", "com/canis/hejje/data/ExtraForm.kt", "com/canis/hejje/data/SettingsData.kt", "com/canis/hejje/data/PlaceMapping.kt",
         "com/canis/hejje/obd/ObdTrack.kt", "com/canis/hejje/obd/ObdRows.kt", "com/canis/hejje/obd/ObdCalibration.kt", "com/canis/hejje/obd/FuelScale.kt",
         "com/canis/hejje/obd/IntakeTrend.kt", "com/canis/hejje/obd/EngineLimits.kt", "com/canis/hejje/obd/ObdPoller.kt", "com/canis/hejje/obd/Elm.kt", "com/canis/hejje/obd/ElmSession.kt",
         "com/canis/hejje/obd/ObdHandshake.kt", "com/canis/hejje/obd/ObdAdapters.kt",
@@ -69,7 +69,7 @@ sourceSets.main {
         *listOf(
             "Formatters", "ObdFormat", "theme/Theme", "theme/Wordmark",
             "components/Icons", "components/PullSheet", "components/InfoTitle", "components/Charts", "components/VehicleUi", "components/VehicleChooser", "components/Common", "components/SheetPage", "components/AnimalIcons",
-            "trips/TripCard", "trips/Dash", "map/MapControls", "map/MapRoute", "map/MapStyle", "map/TripMap", "map/DriveMap", "map/WildMarks", "map/Flags", "detail/ChartSeries", "detail/TripSections", "detail/TripTimeline", "detail/HardEventsChart", "detail/ObdDetail", "detail/UsualSection", "detail/WildlifeSection", "detail/SimilarScreen", "detail/SightingScreen",
+            "trips/TripCard", "trips/Dash", "map/MapControls", "map/MapRoute", "map/MapStyle", "map/TripMap", "map/DriveMap", "map/WildMarks", "map/Flags", "detail/ChartSeries", "detail/TripSections", "detail/TripTimeline", "detail/HardEventsChart", "detail/ObdDetail", "detail/GroundSections", "detail/UsualSection", "detail/WildlifeSection", "detail/SimilarScreen", "detail/SightingScreen",
             "insights/InsightsScreen", "insights/RoadsScreen", "settings/SettingsParts", "settings/ZonesScreen", "stretch/SegmentNames", "stretch/StretchMap", "stretch/StretchScreen", "stretch/StretchViewModel", "stretch/SectionScreen", "engine/EngineRest", "analyse/AskScreen", "analyse/Answer", "analyse/AnalyseCharts", "analyse/AnalyseTable", "analyse/AnalyseViewModel", "analyse/EngineTalk", "analyse/PinnedScreen",
             "analyse/ResultMap", "analyse/SchemaSheet", "analyse/Sheets", "analyse/SpotScreen", "analyse/SqlEditor",
         ).map { "com/canis/hejje/ui/$it.kt" }.toTypedArray(),

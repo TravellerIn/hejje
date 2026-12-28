@@ -1,5 +1,6 @@
 package com.canis.hejje.data
 
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Vehicle
 import androidx.room.withTransaction
@@ -7,6 +8,7 @@ import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.SegmentEntity
 import com.canis.hejje.data.db.TagEntity
 import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.data.db.TripExtraEntity
 import com.canis.hejje.data.db.TripRawEntity
 import com.canis.hejje.data.db.TripTagEntity
 import com.canis.hejje.data.db.TripWithTags
@@ -23,7 +25,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /** Everything needed to put a trip back exactly as it was. */
-class TripBundle(val trip: TripEntity, val segments: List<SegmentEntity>, val tagIds: List<Long>, val raw: List<TripRawEntity> = emptyList())
+class TripBundle(val trip: TripEntity, val segments: List<SegmentEntity>, val tagIds: List<Long>, val raw: List<TripRawEntity> = emptyList(), val extras: List<TripExtraEntity> = emptyList())
 
 /** How to reverse an edit: remove what it created and restore what it changed. */
 class Undo(val restore: List<TripBundle>, val remove: List<Long> = emptyList())
@@ -33,6 +35,8 @@ class Undo(val restore: List<TripBundle>, val remove: List<Long> = emptyList())
  *   (speed bands, hard-event thresholds).
  */
 class TripRepository(
+    // Whoever changes a trip reads and writes it in one transaction: a note, the places found for a trip and the
+    // roads it was put on may all be saved at the same moment, and none may undo another.
     private val db: HejjeDb,
     private val garage: () -> List<Vehicle> = { listOf(Vehicle.DEFAULT) },
 ) {
@@ -63,12 +67,12 @@ class TripRepository(
      * Replaces a trip's segments with ones put on (or taken off) the roads; its stats are worked
      * out again. Notes, tags, places and vehicle stay. False when the trip changed meanwhile.
      */
-    suspend fun replaceSegments(id: Long, segments: List<Segment>): Boolean {
-        val before = bundle(id) ?: return false
-        if (before.segments.size != segments.size || before.segments.zip(segments).any { (a, b) -> a.startTime != b.start || a.endTime != b.end }) return false
+    suspend fun replaceSegments(id: Long, segments: List<Segment>): Boolean = db.withTransaction {
+        val before = bundle(id) ?: return@withTransaction false
+        if (before.segments.size != segments.size || before.segments.zip(segments).any { (a, b) -> a.startTime != b.start || a.endTime != b.end }) return@withTransaction false
         save(before.trip, before.trip.uuid, segments)
         dao.trip(id)?.let { dao.update(it.copy(startPlace = before.trip.startPlace, endPlace = before.trip.endPlace)) }
-        return true
+        true
     }
 
     /**
@@ -142,7 +146,7 @@ class TripRepository(
 
     private suspend fun bundle(id: Long): TripBundle? {
         val trip = dao.trip(id) ?: return null
-        return TripBundle(trip, dao.segments(id), dao.tagIds(id), db.tripRaw().of(id))
+        return TripBundle(trip, dao.segments(id), dao.tagIds(id), db.tripRaw().of(id), db.extras().of(id))
     }
 
     /** All that was recorded on a trip, as it came. */
@@ -151,8 +155,12 @@ class TripRepository(
     /** Keeps all that was recorded with the trip it became. */
     suspend fun addRaw(id: Long, raw: List<TripRaw>) = withContext(Dispatchers.Default) { db.tripRaw().insert(raw.map { Codec.toEntity(id, it) }) }
 
-    private suspend fun edited(id: Long, at: Long = System.currentTimeMillis()) {
-        dao.trip(id)?.let { dao.update(it.copy(editedAt = at)) }
+    private suspend fun edited(id: Long, at: Long = System.currentTimeMillis()) = change(id) { it.copy(editedAt = at) }
+
+    /** Changes a trip's own row, and nothing another has written to it meanwhile. */
+    private suspend fun change(id: Long, how: (TripEntity) -> TripEntity) = db.withTransaction {
+        dao.trip(id)?.let { t -> how(t).let { if (it != t) dao.update(it) } }
+        Unit
     }
 
     /** The vehicle a trip was made in. */
@@ -198,11 +206,11 @@ class TripRepository(
         vehicleId: Long? = null,
         passenger: Boolean = false,
         join: Boolean = false,
-    ): Long? {
+    ): Long? = db.withTransaction {
         val last = dao.latest()
         // You said it is the same drive.
         if (join && last != null && TripEditor.continuesTrip(last.endTime, segment.start, JOIN_MS)) {
-            return save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
+            return@withTransaction save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
         }
         // Only the same vehicle (and the same driver) continues a trip: a car drive and a bike
         // ride half an hour later are two trips.
@@ -210,20 +218,31 @@ class TripRepository(
         val sameRide = last != null && vehicleOf(last.vehicleId).id == vehicleOf(vehicleId).id && last.passenger == passenger &&
             !vehicleOf(vehicleId).unset
         if (last != null && sameRide && TripEditor.continuesTrip(last.endTime, segment.start, mergeGapMs)) {
-            return save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
+            return@withTransaction save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
         }
-        if (minTripM > 0 && StatsCalculator.compute(listOf(segment)).distanceM < minTripM) return null
-        return save(null, UUID.randomUUID().toString(), listOf(segment), vehicleId, passenger)
+        if (minTripM > 0 && StatsCalculator.compute(listOf(segment)).distanceM < minTripM) return@withTransaction null
+        save(null, UUID.randomUUID().toString(), listOf(segment), vehicleId, passenger)
+    }
+
+    /**
+     * A finished recording becomes a trip, or part of one, in one step: cut off anywhere, either all of it is a trip or
+     * the recording is still there for the next start. Never both, or the drive would be there twice.
+     */
+    suspend fun keep(save: suspend () -> Long?, raw: suspend () -> List<TripRaw>, clear: suspend () -> Unit): Long? = db.withTransaction {
+        val id = save()
+        if (id != null) addRaw(id, raw())
+        clear()
+        id
     }
 
     /** Moves a trip to another vehicle, or marks who drove; its stats are worked out again for it. */
-    suspend fun setVehicle(id: Long, vehicleId: Long, passenger: Boolean): Undo? {
-        val before = bundle(id) ?: return null
+    suspend fun setVehicle(id: Long, vehicleId: Long, passenger: Boolean): Undo? = db.withTransaction {
+        val before = bundle(id) ?: return@withTransaction null
         val segments = segments(id)
-        if (segments.isEmpty()) return null
+        if (segments.isEmpty()) return@withTransaction null
         save(before.trip, before.trip.uuid, segments, vehicleId, passenger)
         dao.trip(id)?.let { dao.update(it.copy(startPlace = before.trip.startPlace, endPlace = before.trip.endPlace, editedAt = System.currentTimeMillis())) }
-        return Undo(listOf(before))
+        Undo(listOf(before))
     }
 
     /** Inserts a complete trip (import). */
@@ -286,80 +305,80 @@ class TripRepository(
         dao.trip(id)?.let { dao.update(it.copy(note = note, startPlace = startPlace, endPlace = endPlace, editedAt = editedAt)) }
     }
 
-    suspend fun delete(id: Long): Undo? {
-        val before = bundle(id) ?: return null
+    suspend fun delete(id: Long): Undo? = db.withTransaction {
+        val before = bundle(id) ?: return@withTransaction null
         dao.delete(id)
-        return Undo(listOf(before))
+        Undo(listOf(before))
     }
 
-    suspend fun trim(id: Long, newStart: Long, newEnd: Long): Undo? {
-        val before = bundle(id) ?: return null
+    suspend fun trim(id: Long, newStart: Long, newEnd: Long): Undo? = db.withTransaction {
+        val before = bundle(id) ?: return@withTransaction null
         val kept = TripEditor.trim(gpsSegments(id), newStart, newEnd)
-        if (kept.isEmpty()) return null
+        if (kept.isEmpty()) return@withTransaction null
         save(before.trip, before.trip.uuid, kept)
         edited(id) // all that was recorded stays in the backups
-        afterEdit?.invoke()
-        return Undo(listOf(before))
-    }
+        Undo(listOf(before))
+    }?.also { afterEdit?.invoke() }
 
     /** Splits a trip in two at [at]. The second part becomes a new trip with the same tags. */
-    suspend fun split(id: Long, at: Long): Undo? {
-        val before = bundle(id) ?: return null
-        val (a, b) = TripEditor.split(gpsSegments(id), at)
-        if (a.isEmpty() || b.isEmpty()) return null
+    suspend fun split(id: Long, at: Long): Undo? = db.withTransaction {
         // All or nothing: a split cut short must not leave the first half saved and the second lost.
-        val newId = db.withTransaction {
-            save(before.trip, before.trip.uuid, a)
-            save(null, UUID.randomUUID().toString(), b, before.trip.vehicleId, before.trip.passenger).also { second ->
-                before.tagIds.forEach { dao.addTripTag(TripTagEntity(second, it)) }
-                val parts = raw(id).map { it.cut(at) }
-                db.tripRaw().delete(id)
-                addRaw(id, parts.mapNotNull { it.first })
-                addRaw(second, parts.mapNotNull { it.second })
-                edited(id)
-                edited(second)
-            }
-        }
-        afterEdit?.invoke()
-        return Undo(listOf(before), listOf(newId))
-    }
+        val before = bundle(id) ?: return@withTransaction null
+        val (a, b) = TripEditor.split(gpsSegments(id), at)
+        if (a.isEmpty() || b.isEmpty()) return@withTransaction null
+        save(before.trip, before.trip.uuid, a)
+        val second = save(null, UUID.randomUUID().toString(), b, before.trip.vehicleId, before.trip.passenger)
+        before.tagIds.forEach { dao.addTripTag(TripTagEntity(second, it)) }
+        val parts = raw(id).map { it.cut(at) }
+        db.tripRaw().delete(id)
+        addRaw(id, parts.mapNotNull { it.first })
+        addRaw(second, parts.mapNotNull { it.second })
+        // Both parts keep what is known: each shows its own part of it until it is worked out anew.
+        before.extras.filter { it.state != Extras.WAITING }.forEach { db.extras().put(it.of(second)) }
+        edited(id)
+        edited(second)
+        Undo(listOf(before), listOf(second))
+    }?.also { afterEdit?.invoke() }
 
     /**
      * Joins two trips. The time between them becomes a stop. Trips that overlap in time are not
      * joined (null): their minutes would be counted twice.
      */
-    suspend fun merge(idA: Long, idB: Long): Undo? {
-        val a = bundle(idA) ?: return null
-        val b = bundle(idB) ?: return null
+    suspend fun merge(idA: Long, idB: Long): Undo? = db.withTransaction {
+        val a = bundle(idA) ?: return@withTransaction null
+        val b = bundle(idB) ?: return@withTransaction null
         val (first, second) = if (a.trip.startTime <= b.trip.startTime) a to b else b to a
-        if (second.trip.startTime < first.trip.endTime) return null
+        if (second.trip.startTime < first.trip.endTime) return@withTransaction null
         val merged = TripEditor.merge(segments(first.trip.id), segments(second.trip.id))
         val note = listOf(first.trip.note, second.trip.note).filter { it.isNotBlank() }.joinToString("\n")
-        db.withTransaction {
-            save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
-            second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
-            db.tripRaw().insert(second.raw.map { TripRawEntity(0, first.trip.id, it.startTime, it.data) })
-            edited(first.trip.id)
-            dao.delete(second.trip.id)
-        }
-        return Undo(listOf(a, b))
-    }
+        save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
+        second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
+        db.tripRaw().insert(second.raw.map { TripRawEntity(0, first.trip.id, it.startTime, it.data) })
+        for (kind in Extras.KINDS) ExtrasStore.joined(first.extras.firstOrNull { it.kind == kind }, second.extras.firstOrNull { it.kind == kind })?.let { db.extras().put(it.of(first.trip.id)) }
+        edited(first.trip.id)
+        dao.delete(second.trip.id)
+        Undo(listOf(a, b))
+    }?.also { afterEdit?.invoke() }
 
-    suspend fun undo(undo: Undo) = db.withTransaction {
+    suspend fun undo(undo: Undo) { putBack(undo); afterEdit?.invoke() }
+
+    private suspend fun putBack(undo: Undo) = db.withTransaction {
         undo.remove.forEach { dao.delete(it) }
         undo.restore.forEach { b ->
             dao.insert(b.trip.copy(editedAt = System.currentTimeMillis())) // replaces the edited row; its segments and tags go with it
             dao.insertSegments(b.segments.map { SegmentEntity(0, b.trip.id, it.startTime, it.endTime, it.data) })
             b.tagIds.forEach { dao.addTripTag(TripTagEntity(b.trip.id, it)) }
             db.tripRaw().insert(b.raw.map { TripRawEntity(0, b.trip.id, it.startTime, it.data) })
+            b.extras.forEach { db.extras().put(it.of(b.trip.id)) }
         }
     }
 
     /** Recalculates the stored stats of every trip, e.g. after the scoring changed. Keeps notes, tags and places. */
     suspend fun recomputeAll() {
-        for (t in dao.all()) {
-            val segments = segments(t.id)
-            if (segments.isEmpty()) continue
+        for (id in dao.all().map { it.id }) db.withTransaction {
+            val t = dao.trip(id) ?: return@withTransaction
+            val segments = segments(id)
+            if (segments.isEmpty()) return@withTransaction
             val rebuilt = withContext(Dispatchers.Default) { Codec.buildTrip(t, t.uuid, segments, vehicleOf(t.vehicleId)) }
                 .copy(vehicleId = t.vehicleId, editedAt = t.editedAt)
             dao.update(rebuilt.copy(startPlace = t.startPlace, endPlace = t.endPlace))
@@ -373,21 +392,21 @@ class TripRepository(
     }
 
     suspend fun setNote(id: Long, note: String) {
-        dao.trip(id)?.let { if (it.note != note) dao.update(it.copy(note = note, editedAt = System.currentTimeMillis())) }
+        change(id) { if (it.note == note) it else it.copy(note = note, editedAt = System.currentTimeMillis()) }
     }
 
     suspend fun setPlaces(id: Long, start: String?, end: String?) {
-        dao.trip(id)?.let { dao.update(it.copy(startPlace = start ?: it.startPlace, endPlace = end ?: it.endPlace)) }
+        change(id) { it.copy(startPlace = start ?: it.startPlace, endPlace = end ?: it.endPlace) }
     }
 
     suspend fun withoutPlaces(limit: Int): List<TripEntity> = dao.withoutPlaces(limit)
 
-    suspend fun setTag(tripId: Long, name: String, on: Boolean) {
+    suspend fun setTag(tripId: Long, name: String, on: Boolean) = db.withTransaction {
         val clean = name.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty() || dao.trip(tripId) == null) return@withTransaction
         val tag = dao.tagByName(clean) ?: run {
             dao.insertTag(TagEntity(name = clean))
-            dao.tagByName(clean) ?: return
+            dao.tagByName(clean) ?: return@withTransaction
         }
         if (on) dao.addTripTag(TripTagEntity(tripId, tag.id)) else dao.removeTripTag(tripId, tag.id)
         edited(tripId)

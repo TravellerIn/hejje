@@ -12,6 +12,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -174,9 +176,12 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     val current: SettingsData get() = data.value
 
+    private val one = Mutex()
+
     suspend fun update(change: (SettingsData) -> SettingsData) {
-        // Publish the saved result right away, so code that reads settings next sees the change.
-        state.value = read(store.edit { p -> write(p, change(read(p))) })
+        // Publish the saved result right away, so code that reads settings next sees the change. One after the other:
+        // the later of two changes must not be hidden by the earlier.
+        one.withLock { state.value = read(store.edit { p -> write(p, change(read(p))) }) }
     }
 
     /** Portable settings for the backup file (nothing tied to this phone's folders or state). */
@@ -228,6 +233,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
     }
 
     suspend fun reset() {
-        state.value = read(store.edit { it.clear() })
+        one.withLock { state.value = read(store.edit { it.clear() }) }
     }
 }

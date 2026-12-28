@@ -1,5 +1,7 @@
 package com.canis.hejje.data
 
+import com.canis.hejje.domain.Extras
+import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.TileKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,21 +23,24 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
     private fun file(k: TileKey) = File(dir, "${k.x}-${k.y}.pbf")
 
     /** The tile from the phone, if it was downloaded before (empty: a tile with nothing in it). */
-    fun cached(k: TileKey): ByteArray? = file(k).takeIf { it.exists() }?.readBytes()
+    fun cached(k: TileKey): ByteArray? = file(k).takeIf { it.exists() }?.let { f -> try { f.readBytes() } catch (_: java.io.FileNotFoundException) { null } }
 
     /**
      * Every tile asked for, downloading the missing ones.
+     * Those that hold one of the [hidden] places are not asked for: they are left out, unless they are here already.
      * @throws IOException when one cannot be downloaded now (offline, server trouble).
      */
-    suspend fun get(keys: Collection<TileKey>): Map<TileKey, ByteArray> = withContext(Dispatchers.IO) {
+    suspend fun get(keys: Collection<TileKey>, hidden: List<Zone> = emptyList()): Map<TileKey, ByteArray> = withContext(Dispatchers.IO) {
         val out = LinkedHashMap<TileKey, ByteArray>()
         var downloaded = false
         for (k in keys) {
             val have = cached(k)
             if (have != null) { out[k] = have; continue }
+            if (Extras.isPrivate(k, hidden)) continue
             val bytes = download(k)
             dir.mkdirs()
-            val tmp = File(dir, "${k.x}-${k.y}.tmp")
+            // A name of its own: two may ask for the same one at once.
+            val tmp = File.createTempFile("${k.x}-${k.y}-", ".tmp", dir)
             tmp.writeBytes(bytes)
             tmp.renameTo(file(k))
             out[k] = bytes

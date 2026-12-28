@@ -13,6 +13,8 @@ enum class FuelType(val afr: Float, val gramsPerUnit: Float, val unit: String) {
     PETROL(14.7f, 745f, "L"),
     DIESEL(14.5f, 832f, "L"),
     CNG(17.2f, 1000f, "kg"),
+    /** LPG, electric and anything else: what it burns cannot be worked out, so nothing is said about it. Only add below: the place in this list is what is saved. */
+    OTHER(Float.NaN, Float.NaN, "L"),
 }
 
 /** Fuel flow estimates from what the car reports. */
@@ -27,6 +29,7 @@ object ObdFuel {
      * light load, so its ratio is widened by load.
      */
     fun perHour(s: ObdSample, fuel: FuelType, engineCc: Int): Float {
+        if (fuel == FuelType.OTHER) return Float.NaN
         if (!s.rpm.isNaN() && s.rpm < ENGINE_ON_RPM) return 0f
         if (!s.fuelRate.isNaN() && fuel != FuelType.CNG) return s.fuelRate
         val air = airGs(s, engineCc)

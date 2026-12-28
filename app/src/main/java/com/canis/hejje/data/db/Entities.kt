@@ -266,6 +266,32 @@ data class RoadSegmentEntity(
     val createdAt: Long,
 )
 
+/**
+ * What was worked out or fetched for a trip beyond its recording, one row for each kind, see [com.canis.hejje.domain.Extras].
+ * It is never part of the recording, and a saved one stays until a new one has fully arrived. [body]: its JSON, gzipped.
+ */
+@Entity(
+    tableName = "trip_extras",
+    foreignKeys = [ForeignKey(entity = TripEntity::class, parentColumns = ["id"], childColumns = ["tripId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["tripId", "kind"], unique = true)],
+)
+class TripExtraEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tripId: Long,
+    val kind: String,
+    /** 0: not looked at yet, 1: there is something, 2: there is nothing, 3: the drive cannot be read. */
+    @ColumnInfo(defaultValue = "0") val state: Int = 0,
+    @ColumnInfo(defaultValue = "") val source: String = "",
+    @ColumnInfo(defaultValue = "0") val fetchedAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val version: Int = 0,
+    /** The times of the drive it was worked out for. */
+    @ColumnInfo(defaultValue = "0") val fromTime: Long = 0,
+    @ColumnInfo(defaultValue = "0") val toTime: Long = 0,
+    /** When to look once more; 0: never. */
+    @ColumnInfo(defaultValue = "0") val again: Long = 0,
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val body: ByteArray? = null,
+)
+
 /** A view of Analyse, or a query, that was kept. [body] is an [com.canis.hejje.domain.AnalyseView] as JSON, or the SQL; [uuid] is the same on every device. */
 @Entity(tableName = "saved_views", indices = [Index("uuid", unique = true)])
 data class SavedViewEntity(

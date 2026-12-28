@@ -131,7 +131,8 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         if (had == null) { put(c, null, null); return true }
         if (had.clock == c.clock && had.value == c.value) return false
         val wins = Clock.wins(c.value, c.clock, had.value, had.clock)
-        if (clash != null && had.value != c.value && Clock.device(had.clock) == device && Clock.device(c.clock).isNotEmpty()) {
+        // Two devices looked the same things up: nothing of anyone's was edited.
+        if (clash != null && c.kind != Engine.EXTRA && had.value != c.value && Clock.device(had.clock) == device && Clock.device(c.clock).isNotEmpty()) {
             val unknown = if (wins) had.clock > c.prev.orEmpty() else c.clock > had.prev.orEmpty()
             if (unknown) clash(Clash(c.kind, c.id, c.field, !wins))
         }
@@ -168,7 +169,7 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
     fun lost(paths: Collection<String>) = db.tx {
         val ids = HashSet<String>()
         for (p in paths) ids += db.list("SELECT id FROM blobs WHERE path = ?", p) { it.text(0)!! }
-        db.list("SELECT kind, id, field, value, clock, prev FROM fields WHERE kind = 'trip' AND field IN ('drive', 'fit', 'raw')") { Change(it.text(0)!!, it.text(1)!!, it.text(2)!!, it.text(3)!!, it.text(4)!!, it.text(5)) }
+        db.list("SELECT kind, id, field, value, clock, prev FROM fields WHERE kind = 'trip' AND field IN ('drive', 'fit', 'raw') OR kind = 'extra'") { Change(it.text(0)!!, it.text(1)!!, it.text(2)!!, it.text(3)!!, it.text(4)!!, it.text(5)) }
             .filter { c -> Engine.blobs(c).any { it in ids } }
             .forEach { db.run("INSERT OR IGNORE INTO ops(kind, id, field, value, clock, prev) VALUES(?, ?, ?, ?, ?, ?)", it.kind, it.id, it.field, it.value, it.clock, it.prev) }
     }
@@ -201,7 +202,7 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         }
         db.run("DELETE FROM outbox"); db.run("DELETE FROM files"); db.run("DELETE FROM ops")
         db.run("INSERT INTO ops(kind, id, field, value, clock, prev) SELECT kind, id, field, value, clock, prev FROM fields")
-        set(STAGED, null); set(SENT, null); set(CHECKED, null)
+        set(STAGED, null); set(SENT, null); set(CHECKED, null); set(VERIFIED, null)
         set(DEVICE, newDevice())
     }
 

@@ -66,6 +66,8 @@ data class BackupTrip(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val editedAt: Long = 0,
     /** Everything the phone and the adapter reported (since 1.45.0). */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val raw: List<TripRaw> = emptyList(),
+    /** What was worked out or fetched for it (since 1.52.0), see [Extras]. An older Hejje passes over it. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val extras: List<Saved> = emptyList(),
 )
 
 /** Reads a backup's trips as a list or, with [each] set, hands them over one at a time: years of drives do not fit in memory at once. */

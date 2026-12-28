@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
@@ -126,18 +127,23 @@ fun SpeedChart(
 /** Time spent in each speed band (or other bands, with their own [label]), as rounded bars in accent shades. */
 @Composable
 fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Modifier, label: (Int) -> String = { "${formatter.band(it)} ${formatter.speedUnit}" }) {
+    val total = bandsMs.sum().coerceAtLeast(1)
+    ShareBars(bandsMs.map { it.toFloat() / total }, { formatter.duration(bandsMs[it]) }, { label(it) }, modifier)
+}
+
+/** Parts of a whole as rounded bars in accent shades, each with its [label] before and its [value] after it. */
+@Composable
+fun ShareBars(shares: List<Float>, value: @Composable (Int) -> String, label: @Composable (Int) -> String, modifier: Modifier = Modifier, valueWidth: Dp = 92.dp) {
     val palette = LocalPalette.current
     val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    val total = bandsMs.sum().coerceAtLeast(1)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        bandsMs.forEachIndexed { i, ms ->
+        shares.forEachIndexed { i, share ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     label(i), Modifier.width(maxOf(112f, 100 * LocalDensity.current.fontScale + 8).dp).padding(end = 8.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                 )
-                val share = ms.toFloat() / total
-                val color = palette.accentShade(0.25f + 0.75f * i / (bandsMs.size - 1).coerceAtLeast(1))
+                val color = palette.accentShade(0.25f + 0.75f * i / (shares.size - 1).coerceAtLeast(1))
                 Box(
                     Modifier.weight(1f).height(10.dp).drawBehind {
                         val r = CornerRadius(size.height / 2)
@@ -146,7 +152,7 @@ fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Mod
                     },
                 )
                 Text(
-                    formatter.duration(ms), Modifier.width(92.dp).padding(start = 10.dp),
+                    value(i), Modifier.width(valueWidth).padding(start = 10.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                 )
             }

@@ -113,6 +113,8 @@ fun StretchMap(
     centre: MapCentre = remember { MapCentre() },
     /** Single positions. */
     dots: List<Pair<Double, Double>> = emptyList(),
+    /** Zoomed out as far as it goes, the map shows just [lines]: not a country around them. */
+    capped: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val context = LocalContext.current
@@ -217,13 +219,14 @@ fun StretchMap(
     }
 
     // The middle of the map stays around the roads driven; the whole of them fits when zoomed out.
-    LaunchedEffect(map, lines, frame) {
+    LaunchedEffect(map, lines, frame, if (capped) size else null) {
         val m = map ?: return@LaunchedEffect
         val points = withContext(Dispatchers.Default) { (lines + frame).flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } } }
         bounds(points)?.let { box ->
             runCatching {
                 m.setMinZoomPreference(0.0)
-                m.getCameraForLatLngBounds(box)?.let { holdArea(m, box, it.zoom) }
+                if (!capped) m.getCameraForLatLngBounds(box)?.let { holdArea(m, box, it.zoom) }
+                else m.getCameraForLatLngBounds(box, framePads(density, size))?.let { m.setLatLngBoundsForCameraTarget(cappedArea(box)); m.setMinZoomPreference(it.zoom.coerceIn(0.0, MOST_CAP)) }
             }
         }
     }
@@ -243,10 +246,7 @@ fun StretchMap(
         if (!again && (hold || (fresh && !first && stretch == null))) { framed = target; centre.moved = true; return@LaunchedEffect }
         if (!again && !fresh && centre.moved) return@LaunchedEffect
         val box = bounds((stretch?.let(::listOf) ?: frame).flatMap { r -> (0 until r.size).mapNotNull { latLngOrNull(r.lat[it], r.lon[it]) } }) ?: return@LaunchedEffect
-        val pad = with(density) { 44.dp.roundToPx() }
-        val under = (size?.cover ?: 0.dp) / 2
-        val top = with(density) { (maxOf(44.dp + FLAG_ROOM, (size?.top ?: 0.dp) + 16.dp) + under).roundToPx() }
-        val bottom = with(density) { (64.dp + under).roundToPx() }
+        val (pad, top, _, bottom) = framePads(density, size)
         runCatching {
             val update = CameraUpdateFactory.newLatLngBounds(box, pad, top, pad, bottom)
             if (first || reduceMotion) m.moveCamera(update) else if (fresh) m.animateCamera(update, 600) else m.easeCamera(update, 320)
@@ -512,3 +512,23 @@ private fun StretchCanvas(
         }
     }
 }
+
+/** The room left around what a map frames: left, top, right, bottom. */
+private fun framePads(density: androidx.compose.ui.unit.Density, size: MapFrame?): IntArray = with(density) {
+    val pad = 44.dp.roundToPx()
+    val under = (size?.cover ?: 0.dp) / 2
+    intArrayOf(pad, (maxOf(44.dp + FLAG_ROOM, (size?.top ?: 0.dp) + 16.dp) + under).roundToPx(), pad, (64.dp + under).roundToPx())
+}
+
+/** Any road can still be dragged to the middle: a tenth of the area beyond it, at least some 500 m. */
+internal fun cappedArea(box: LatLngBounds): LatLngBounds {
+    val lat = maxOf(box.latitudeSpan * 0.1, 0.005)
+    val lon = maxOf(box.longitudeSpan * 0.1, 0.005)
+    return LatLngBounds.from(
+        (box.latitudeNorth + lat).coerceAtMost(85.0), (box.longitudeEast + lon).coerceAtMost(180.0),
+        (box.latitudeSouth - lat).coerceAtLeast(-85.0), (box.longitudeWest - lon).coerceAtLeast(-180.0),
+    )
+}
+
+/** A single short road must not hold the map this close: the streets around it say where it is. */
+private const val MOST_CAP = 14.0

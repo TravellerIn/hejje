@@ -23,7 +23,7 @@ import okio.source
 import org.junit.After
 
 /** Just enough of GitHub's REST API: a repository, its default branch, blobs, trees and commits. */
-internal class FakeGithub(var private: Boolean = true, /** Where its files are kept when there are too many for the memory. */ private val disk: java.io.File? = null) : Interceptor {
+internal class FakeGithub(var private: Boolean = true, /** Where its files are kept when there are too many for the memory. */ private val disk: java.io.File? = null, private val name: String = "me/backup") : Interceptor {
     /** Answers new files the way GitHub does when its rate limit is reached. */
     var limited = false
     /** Cuts every file list short that is asked for whole. */
@@ -54,7 +54,7 @@ internal class FakeGithub(var private: Boolean = true, /** Where its files are k
         calls++
         if (dropAfter == 0) throw java.io.IOException("no connection") else if (dropAfter > 0) dropAfter--
         val req = chain.request()
-        val path = req.url.encodedPath.removePrefix("/repos/me/backup")
+        val path = req.url.encodedPath.removePrefix("/repos/$name")
         val body = req.body?.let { b -> Buffer().also { b.writeTo(it) }.readUtf8() }?.let { Json.parseToJsonElement(it).jsonObject }
         fun ok(json: Any, code: Int = 200) = Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(code).message("")
             .body(json.toString().toResponseBody("application/json".toMediaType())).build()

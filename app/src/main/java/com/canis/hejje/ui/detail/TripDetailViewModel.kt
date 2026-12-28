@@ -16,6 +16,9 @@ import com.canis.hejje.domain.Timeline
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.data.ExtraForm
+import com.canis.hejje.data.held
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapMarker
@@ -78,7 +81,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
     private val trips = container.trips
 
     private class Loaded(
-        val segments: List<Segment>, val stats: TripStats?, val chart: ChartSeries, val previous: TripEntity?, val next: TripEntity?,
+        val start: Long, val end: Long, val segments: List<Segment>, val stats: TripStats?, val chart: ChartSeries, val previous: TripEntity?, val next: TripEntity?,
         val timeline: List<TimelineEntry>,
         val obd: com.canis.hejje.obd.ObdStats?,
         /** Fuel economy around each window, per segment (null without OBD fuel figures), for the map. */
@@ -118,7 +121,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
                 val stats = if (segments.isEmpty()) null else StatsCalculator.compute(segments, vehicle)
                 val obd = com.canis.hejje.obd.ObdStats.compute(segments, car.rpmLimit, car.rpmTop)
                 Loaded(
-                    segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops),
+                    t.trip.startTime, t.trip.endTime, segments, stats, ChartSeries.of(segments), previous, next, if (stats == null) emptyList() else Timeline.of(segments, stats.stops),
                     obd,
                     segments.map { s -> s.data.obd?.takeIf { it.hasFuel }?.economyAround(s.data.profile) },
                     segments.flatMap { it.data.profile.alt.asList() }.toFloatArray(),
@@ -188,10 +191,12 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
 
     /** The light of the drive for its map: worked out again only when the trip, the hidden places or the weather switch change. */
     val sky: StateFlow<DriveSky> = combine(
-        loaded, container.settings.data.map { Triple(it.zonesInApp, it.mapWeather, it.mapLand) }.distinctUntilChanged(), container.db.zones().observe(),
-    ) { loaded, (hide, weather, land), zones -> Triple(loaded, if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList(), weather to land) }
-        .transformLatest { (loaded, hidden, online) ->
-            if (loaded != null) emitAll(DriveSky.of(container, loaded.segments, hidden, online.first, online.second, container.weatherDir))
+        combine(loaded, container.extras.observe(tripId, listOf(Extras.WEATHER, Extras.GROUND))) { l, x -> l to x }, container.settings.data.map { Triple(it.zonesInApp, it.mapWeather, it.mapLand) }.distinctUntilChanged(), container.db.zones().observe(),
+    ) { (loaded, known), (hide, weather, land), zones -> Triple(loaded to known, if (hide) zones.filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList(), weather to land) }
+        .transformLatest { (trip, hidden, online) ->
+            val (loaded, known) = trip
+            if (loaded != null && loaded.segments.isNotEmpty()) emitAll(DriveSky.of(loaded.segments, hidden, known, loaded.start, loaded.end, online.first, online.second))
+            else if (loaded != null) emit(DriveSky(true))
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DriveSky())
 
     /** How the drive compares with the similar ones before it; looked up once the page has settled. */
@@ -217,14 +222,26 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         emit(runCatching { com.canis.hejje.obd.IntakeTrend.of(trips.raw(tripId), l.chart.times, l.chart.spanMs) }.getOrDefault(FloatArray(0)))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FloatArray(0))
 
-    /** What others recorded along the wild parts of the drive; looked up after everything else. */
-    val wild: StateFlow<WildState> = combine(loaded, container.settings.data.map { it.mapWildlife to it.mapLand }.distinctUntilChanged(), container.db.zones().observe()) { l, on, _ -> l to on }
-        .transformLatest { (loaded, on) ->
-            if (loaded == null) return@transformLatest
-            if (!on.first) { emit(WildState()); return@transformLatest }
-            kotlinx.coroutines.delay(900)
-            emitAll(WildState.of(container, loaded.segments, on.second))
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WildState())
+    /** What others recorded along the wild parts of the drive, as it is kept with the trip. */
+    val wild: StateFlow<WildState> = combine(loaded, container.settings.data.map { it.mapWildlife }.distinctUntilChanged(), container.extras.observe(tripId, listOf(Extras.WILD))) { l, on, known ->
+        if (l == null || !on) WildState() else WildState.of(known.held(Extras.WILD, l.start, l.end, ExtraForm::wild), l.start, l.end)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WildState())
+
+    /** The kinds of road and the landscapes, as they are kept with the trip. */
+    val ground: StateFlow<GroundState> = combine(loaded, container.extras.observe(tripId, listOf(Extras.ROAD, Extras.LAND))) { l, known -> if (l == null) GroundState() else GroundState.of(known, l.start, l.end) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroundState())
+
+    /** What the car's fault codes mean, read only for a trip that has some. */
+    val codes: StateFlow<com.canis.hejje.domain.FaultCodes?> = loaded.mapLatest { l -> if (l?.obd?.codes.isNullOrEmpty()) null else runCatching { container.faultCodes }.getOrNull() }
+        .flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        // What still waits for this trip is looked up now, not when its turn comes.
+        viewModelScope.launch(Dispatchers.Default) {
+            kotlinx.coroutines.delay(1_500)
+            runCatching { container.lookUp(tripId) }
+        }
+    }
 
     /** The user's own sightings: on this drive, and from others through the same places. */
     val mine: StateFlow<List<MySighting>> = combine(loaded, container.db.sightings().observe()) { l, all -> l?.let { MySighting.on(all, it.segments) }.orEmpty() }
