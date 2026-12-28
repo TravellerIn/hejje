@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -43,7 +44,10 @@ class PlaceRepository(
     suspend fun cached(lat: Double, lon: Double): String? = dao.get(key(lat, lon))?.name?.takeIf { it.isNotEmpty() }
 
     /** Cached name, or a fresh lookup when allowed. Null when unknown or offline. */
-    suspend fun name(lat: Double, lon: Double): String? {
+    suspend fun name(lat: Double, lon: Double): String? = try { nameOrFail(lat, lon) } catch (_: IOException) { null }
+
+    /** As [name], but throws when it cannot be had now: null then means that there is none, or that it is not to be asked for. */
+    suspend fun nameOrFail(lat: Double, lon: Double): String? {
         if (lat == 0.0 && lon == 0.0) return null
         val k = key(lat, lon)
         dao.get(k)?.let { hit ->
@@ -59,7 +63,7 @@ class PlaceRepository(
             asked++
             val name = fetch(lat, lon)
             lastFailed = name == null
-            if (name == null) return@withLock null
+            if (name == null) throw IOException("No place name now")
             dao.put(PlaceEntity(k, name, System.currentTimeMillis()))
             name.takeIf { it.isNotEmpty() }
         }
@@ -73,7 +77,8 @@ class PlaceRepository(
             val request = Request.Builder().url(url).header("Accept-Language", Locale.getDefault().toLanguageTag()).build()
             http.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                response.body?.string()?.let(::parse)
+                // A page instead of an answer does not mean that there is no name.
+                response.body?.string()?.takeIf { runCatching { Json.parseToJsonElement(it).jsonObject }.isSuccess }?.let(::parse)
             }
         }.getOrNull()
     }

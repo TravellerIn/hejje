@@ -149,6 +149,7 @@ class PhoneReplica(
         val rawFailed = raw == null && was?.raw != mark.raw && mark.raw.isNotEmpty()
         store.db.tx {
             val had = store.fields(Engine.TRIP, uuid)
+            if (was != null && was.segments != mark.segments) again(store, uuid)
             fun note(field: String, value: String, seen: String = value, same: (String, String) -> Boolean = { a, b -> a == b }) = store.note(Engine.TRIP, uuid, field, value, at, seen, same)
             if (drive != null) {
                 note(TripFields.DRIVE, drive.toString(), drive.gps) { a, b -> DriveRef.of(a)?.gps == DriveRef.of(b)?.gps }
@@ -185,6 +186,9 @@ class PhoneReplica(
         return x.state == y.state && x.version == y.version && x.from == y.from && x.to == y.to && (x.again == 0L) == (y.again == 0L)
     }
 
+    /** The trip was cut or put back: what another device knows of it, passed over when it did not fit, may fit now. */
+    private fun again(store: Store, uuid: String) = Extras.KINDS.forEach { store.db.run("UPDATE fields SET applied = NULL WHERE kind = ? AND id = ?", Engine.EXTRA, ExtraRef.id(uuid, it)) }
+
     private suspend fun noticeExtras(store: Store, joining: Boolean) {
         val had = store.db.list("SELECT id, mark FROM marks WHERE kind = 'extra'") { it.text(0)!! to it.text(1)!! }.toMap(HashMap())
         for (m in extras.marks()) {
@@ -217,6 +221,9 @@ class PhoneReplica(
         store.db.tx {
             store.seen(Engine.EXTRA, id, ExtraRef.FIELD, field.value, field.clock)
             if (row != null && row.state != Extras.WAITING) store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('extra', ?, ?)", id, row.id.toString())
+            // What is known of the trip as it was cut for a while came last, and says less than what is here: told again.
+            val mine = row?.let { runCatching { ExtrasStore.saved(it) }.getOrNull() }?.takeIf { it.state == Extras.DONE || it.state == Extras.NOTHING }
+            if (mine != null && mine.fits(trip.startTime, trip.endTime) && !ref.saved(kind, null).fits(trip.startTime, trip.endTime)) store.edit(Engine.EXTRA, id, ExtraRef.FIELD, ExtraRef.of(mine).toString())
         }
         return Taken.DONE
     }
@@ -422,7 +429,7 @@ class PhoneReplica(
         val drive = f[TripFields.DRIVE]
         val fit = f[TripFields.FIT]
         val newDrive = w.drive != null && drive != null && drive.waiting && drive.seen != w.drive.gps ||
-            w.drive != null && fit?.waiting == true && w.drive.ver > 0 && trips.segments(id).let { s -> s.isNotEmpty() && s.minOf { it.data.roads?.ver ?: 0 } < w.drive.ver }
+            w.drive != null && (fit?.waiting == true || drive?.waiting == true) && w.drive.ver > 0 && trips.segments(id).let { s -> s.isNotEmpty() && s.minOf { it.data.roads?.ver ?: 0 } < w.drive.ver }
         val raw = f[TripFields.RAW]
         return newDrive to (raw?.waiting == true && raw.seen?.split(' ')?.toSet() != w.raw.toSet())
     }
@@ -504,9 +511,12 @@ class PhoneReplica(
         val row = db.trips().mark(uuid) ?: return Taken.LATER
         // Still not readable, as long as nothing took its place.
         val mark = Mark.of(row).let { m -> store.db.one("SELECT mark FROM marks WHERE kind = 'trip' AND id = ?", uuid) { Mark.of(it.text(0)!!) }?.takeIf { here != null && m.segments == before?.segments && m.raw == before.raw }?.let { Mark(m.light, it.segments, it.raw) } ?: m }
+            // The same drive as here, after others in between: that it is on the roads here was perhaps never told. Looked at again.
+            .let { if (here != null && it.segments == before?.segments && f[TripFields.DRIVE]?.waiting == true) Mark(it.light, "", it.raw) else it }
         db.changes().forget(uuid)
         store.db.tx {
             store.db.run("DELETE FROM aside WHERE id = ?", uuid)
+            if (mark.segments != before?.segments) again(store, uuid)
             for ((k, x) in store.fields(Engine.TRIP, uuid)) store.seen(Engine.TRIP, uuid, k, if (k == TripFields.DRIVE || k == TripFields.FIT) DriveRef.of(x.value)?.gps else x.value, x.clock)
             store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('trip', ?, ?)", uuid, mark.toString())
         }

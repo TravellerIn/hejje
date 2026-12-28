@@ -64,7 +64,7 @@ class WildPlace(
 )
 
 /** The wild parts of the drive, as they are looked up one after another. [month] is the drive's own. */
-class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
+class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1, /** A place's name could not be asked for now. */ val nameless: Boolean = false) {
     companion object {
         /**
          * What others recorded along [segments]. Private places are left out of everything asked for. What
@@ -88,12 +88,17 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
             val forests = HashMap<Wildlife.Stretch, Forest?>()
             val records = LinkedHashMap<Wildlife.Cell, List<Wildlife.Record>>()
             val names = HashMap<Int, String?>()
+            var nameless = false
             for (i in stretches.indices) {
                 for (c in Wildlife.cells(stretches[i])) if (c !in records) {
                     val found = container.wildlife.of(c, month)
                     if (found != null) records[c] = found else if (whole) throw IOException("No records now")
                 }
-                if (stretches[i].reserve == null) names[i] = runCatching { container.places.name(stretches[i].lat, stretches[i].lon) }.getOrNull()?.substringBefore(',')
+                if (stretches[i].reserve == null) {
+                    // About a kilometre: enough for the name, and not where the vehicle was.
+                    fun rough(v: Double) = Math.round(v * 100) / 100.0
+                    try { names[i] = container.places.nameOrFail(rough(stretches[i].lat), rough(stretches[i].lon))?.substringBefore(',') } catch (_: IOException) { nameless = true }
+                }
                 val done = stretches.take(i + 1)
                 val taken = ArrayList<Pair<Double, Double>>()
                 emit(WildState(Wildlife.found(done, records.values.flatten()).map { f ->
@@ -101,7 +106,7 @@ class WildState(val places: List<WildPlace> = emptyList(), val month: Int = 1) {
                     val spots = forest?.places(Wildlife.shown(f).size, taken).orEmpty()
                     taken += spots
                     WildPlace(f, names[stretches.indexOf(f.stretch)], spots)
-                }, month))
+                }, month, nameless))
             }
         }.flowOn(Dispatchers.Default)
 

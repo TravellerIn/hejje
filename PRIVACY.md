@@ -53,9 +53,10 @@ The app uses the internet for these things only:
    shows its hills: for those the app downloads terrain heights of the area shown from the
    [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), in the same way.
 2. **Place names** from the [Nominatim](https://nominatim.org) service of OpenStreetMap, to name
-   where a trip started and ended, and the areas it passed on the way. The app sends the
-   coordinates of those points (on the way: one point every few kilometres), but never of points inside
-   a place you marked private. When you press
+   where a trip started and ended, the areas it passed on the way, and the wild parts it went through. The app
+   sends the coordinates of those points, but never of points inside a place you marked private. On the way that is
+   one point every few kilometres; for a wild part it is one point, rounded to about 1 km. This happens in the
+   background after a trip, and also for older trips whose names are still missing. When you press
    Search on the keyboard in trip search, it also sends the text you typed and the rough area
    your drives cover, to find that place on the map; your trips are not sent. All of this can
    be switched off in Settings ("Look up place names").
@@ -96,7 +97,7 @@ The app uses the internet for these things only:
    already in the repository stays there until you delete it on GitHub. Before every backup the app asks
    GitHub whether the repository is private, and sends nothing when it is not.
 
-Items 4 to 6, and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
+Items 4 to 6, the names of wild parts (item 2), and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
 for trips recorded before version 1.52.0 (those on Wi-Fi only), never during a drive. What was found stays with the trip on your
 phone and goes into your backups. The landscapes come with the app: nothing is asked for them.
 

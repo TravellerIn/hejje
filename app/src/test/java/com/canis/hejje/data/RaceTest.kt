@@ -22,6 +22,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,7 +120,8 @@ class RaceTest {
 
     @Test fun twoAskForTheSameSquares_bothGetThem_andNoneIsHalf() = runBlocking {
         val dir = File(app.cacheDir, "race-tiles").apply { deleteRecursively() }
-        val body = ByteArray(300_000) { (it % 251).toByte() }
+        // One layer that fills the tile.
+        val body = byteArrayOf(26, -36, -89, 18) + ByteArray(299996) { (it % 251).toByte() }
         val asked = ConcurrentLinkedQueue<String>()
         val http = OkHttpClient.Builder().addInterceptor { c ->
             asked += c.request().url.encodedPath; Thread.sleep(3)
@@ -156,6 +158,26 @@ class RaceTest {
             assertEquals("killed at $at", 1, trips.all().size); assertEquals(1, trips.segments(trips.all().single().id).size)
             assertEquals(fixes.size, trips.raw(trips.all().single().id).sumOf { it.t.size }); assertTrue(db.raw().sessions().isEmpty())
         }
+    }
+
+    /** A drive started by hand gets its vehicle later: what the readings say of fuel is worked out for that one. */
+    @Test fun anotherVehicle_theFuelIsWorkedOutAgain() = runBlocking {
+        fun car(fuel: com.canis.hejje.obd.FuelType) = com.canis.hejje.obd.CarSetup(fuel, 1500, 4, 0, true, 18, 8, 1f, 0)
+        val here = TripRepository(db, { id, _ -> car(when (id) { 2L -> com.canis.hejje.obd.FuelType.CNG; 3L -> com.canis.hejje.obd.FuelType.OTHER; else -> com.canis.hejje.obd.FuelType.PETROL }) }) { listOf(1L, 2L, 3L).map { com.canis.hejje.domain.Vehicle(it, "v$it") } }
+        val sim = DriveSim(t = 1_750_000_000_000L).drive(600, 15f)
+        val rows = sim.points.map { com.canis.hejje.data.db.ObdPointEntity(0, "", it.t, speed = 54f, rpm = 2000f, coolant = 80f, load = 40f, maf = 11f) }
+        val plain = sim.segment(); val p = plain.data.profile
+        fun track(f: com.canis.hejje.obd.FuelType) = com.canis.hejje.obd.ObdTrack.build(com.canis.hejje.obd.ObdRows.samples(rows), plain.start, p.stepMs, p.size, f, 1500, null)
+        val id = here.insertTrip("f", listOf(com.canis.hejje.domain.Segment(plain.start, plain.end, plain.data.copy(obd = track(com.canis.hejje.obd.FuelType.PETROL)))), "", null, null, emptyList(), 1, raw = com.canis.hejje.domain.TripRaw.pieces(sim.points, rows))
+        val litres = here.trip(id)!!.fuel!!
+        val undo = here.setVehicle(id, 2, false)!!
+        val kilos = here.segments(id).single().data.obd!!
+        assertEquals("kg", kilos.fuelUnit); assertEquals(track(com.canis.hejje.obd.FuelType.CNG)!!.fuel.sum(), kilos.fuel.sum(), .01f)
+        here.setVehicle(id, 3, false)
+        assertNull("nothing is known of its fuel", here.trip(id)!!.fuel); assertNotNull(here.segments(id).single().data.obd!!.rpm.first())
+        here.setVehicle(id, 1, false)
+        assertEquals(litres, here.trip(id)!!.fuel!!, 1e-6)
+        here.undo(undo); assertEquals(litres, here.trip(id)!!.fuel!!, 1e-6)
     }
 
     @Test fun manySettingsChangedAtOnce_allHold() = runBlocking {

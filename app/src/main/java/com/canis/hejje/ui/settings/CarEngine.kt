@@ -88,7 +88,8 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
                 SettingRow(stringResource(R.string.obd_fuel), stringResource(if (car.fuel == FuelType.OTHER) R.string.obd_fuel_summary_none else R.string.obd_fuel_summary, stringResource(fuelLabel(car.fuel)))) { picker = EnginePicker.FUEL }
         }
         // Only cars without an air flow sensor (or the engine's own fuel rate) need the engine size.
-        if (reports.fuel && (profile == null || !profile.has(Pid.MAF) && !profile.has(Pid.FUEL_RATE))) {
+        val counts = reports.fuel && car.fuel != FuelType.OTHER
+        if (counts && (profile == null || !profile.has(Pid.MAF) && !profile.has(Pid.FUEL_RATE))) {
             SettingRow(stringResource(R.string.obd_engine), stringResource(R.string.obd_engine_summary, car.engineCc)) { picker = EnginePicker.ENGINE }
         }
         if (reports.rpm) SettingRow(
@@ -108,7 +109,7 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
         val scale = car.fuelScale
         val green = scale.frugal.roundToInt()
         val red = scale.thirsty.roundToInt()
-        if (reports.fuel) {
+        if (counts) {
         val distance = "${(FuelScale.MIN_METRES / if (miles) 1609.344 else 1000.0).roundToInt()} $distanceUnit"
         SwitchRow(
             stringResource(R.string.settings_fuel_auto),
@@ -141,7 +142,7 @@ fun CarEngineSection(v: Vehicle, s: SettingsData, miles: Boolean, distanceUnit: 
             )
             EnginePicker.FUEL -> ChoiceDialog(
                 stringResource(R.string.obd_fuel), FuelType.entries.map { it to stringResource(fuelLabel(it)) }, car.fuel,
-                onSelect = { f -> save { it.copy(fuelType = f.ordinal) } }, onDismiss = { picker = null },
+                onSelect = { f -> scope.launch { container.settings.update { it.withFuel(v.id, f, System.currentTimeMillis()) } } }, onDismiss = { picker = null },
             )
             EnginePicker.ENGINE -> ChoiceDialog(
                 stringResource(R.string.obd_engine), engineSizes.map { it to stringResource(R.string.obd_engine_cc, it) }, car.engineCc,

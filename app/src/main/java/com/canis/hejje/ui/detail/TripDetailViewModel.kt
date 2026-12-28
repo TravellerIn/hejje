@@ -228,7 +228,7 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WildState())
 
     /** The kinds of road and the landscapes, as they are kept with the trip. */
-    val ground: StateFlow<GroundState> = combine(loaded, container.extras.observe(tripId, listOf(Extras.ROAD, Extras.LAND))) { l, known -> if (l == null) GroundState() else GroundState.of(known, l.start, l.end) }
+    val ground: StateFlow<GroundState> = combine(loaded, container.extras.observe(tripId, listOf(Extras.ROAD, Extras.LAND))) { l, known -> if (l == null) GroundState() else GroundState.of(known, l.start, l.end, l.stats?.distanceM ?: 0.0) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroundState())
 
     /** What the car's fault codes mean, read only for a trip that has some. */

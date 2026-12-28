@@ -2,11 +2,13 @@ package com.canis.hejje.data
 
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Zone
+import com.canis.hejje.domain.roads.Mvt
 import com.canis.hejje.domain.roads.TileKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -24,6 +26,8 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
 
     /** The tile from the phone, if it was downloaded before (empty: a tile with nothing in it). */
     fun cached(k: TileKey): ByteArray? = file(k).takeIf { it.exists() }?.let { f -> try { f.readBytes() } catch (_: java.io.FileNotFoundException) { null } }
+        // One that is no map (an error page that was kept) is fetched again.
+        ?.let { if (Mvt.whole(it)) it else { file(k).delete(); null } }
 
     /**
      * Every tile asked for, downloading the missing ones.
@@ -50,12 +54,22 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
         out
     }
 
-    private fun download(k: TileKey): ByteArray {
+    /**
+     * OpenFreeMap answers with an empty tile where nothing is mapped. When it does not know the tile, the address may be
+     * of an old map: asked once more at the newest address, and only then is there nothing.
+     */
+    private fun download(k: TileKey): ByteArray = ask(k) ?: run { template = null; ask(k) } ?: ByteArray(0)
+
+    private fun ask(k: TileKey): ByteArray? {
         val url = tileUrl().replace("{z}", TileKey.Z.toString()).replace("{x}", k.x.toString()).replace("{y}", k.y.toString())
         http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (r.code == 204 || r.code == 404) return ByteArray(0) // nothing mapped there (sea)
+            if (r.code == 404) return null
+            if (r.code == 204) return ByteArray(0)
             if (!r.isSuccessful) throw IOException("Tile ${k.x},${k.y}: HTTP ${r.code}")
-            return r.body?.bytes() ?: ByteArray(0)
+            val type = r.body?.contentType()
+            val bytes = r.body?.bytes() ?: ByteArray(0)
+            if (!Mvt.whole(bytes) || bytes.isEmpty() && (type == null || type.type == "text")) throw IOException("Tile ${k.x},${k.y}: not a map")
+            return bytes
         }
     }
 
@@ -65,7 +79,7 @@ class RoadTiles(private val http: OkHttpClient, private val dir: File, private v
         template?.takeIf { now - templateAt < DAY_MS }?.let { return it }
         http.newCall(Request.Builder().url(com.canis.hejje.ui.map.MapStyle.TILES).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("Tile list: HTTP ${r.code}")
-            val url = JSONObject(r.body?.string() ?: "").getJSONArray("tiles").getString(0)
+            val url = try { JSONObject(r.body?.string() ?: "").getJSONArray("tiles").getString(0) } catch (e: JSONException) { throw IOException("Tile list: not readable", e) }
             template = url
             templateAt = now
             return url

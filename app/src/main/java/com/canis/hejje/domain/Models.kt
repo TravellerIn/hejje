@@ -141,7 +141,7 @@ class SegmentData(
      */
     val roads: RoadFit? = null,
 ) {
-    fun copy(route: Route = this.route, profile: Profile = this.profile, roads: RoadFit? = this.roads) =
+    fun copy(route: Route = this.route, profile: Profile = this.profile, roads: RoadFit? = this.roads, obd: com.canis.hejje.obd.ObdTrack? = this.obd) =
         SegmentData(route, profile, events, baro, obd, lean, startGap, roads)
 }
 

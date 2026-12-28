@@ -176,7 +176,21 @@ data class SettingsData(
     }
 
     /** With OBD on, the unit [vehicleId]'s fuel is counted in ("L" or "kg"); null with OBD off (nothing about fuel shows). */
-    fun fuelUnit(vehicleId: Long? = lastVehicleId): String? = if (obdEnabled) car(vehicleId).fuel.unit else null
+    fun fuelUnit(vehicleId: Long? = lastVehicleId, at: Long = Long.MAX_VALUE): String? = if (obdEnabled) car(vehicleId, at).fuel.unit else null
+
+    /** [vehicleId]'s engine settings with the fuel it ran on [at] that time. */
+    fun car(vehicleId: Long?, at: Long): com.canis.hejje.obd.CarSetup {
+        val now = car(vehicleId)
+        val then = vehicle(vehicleId).fuelBefore.sortedBy { it.until }.firstOrNull { at < it.until } ?: return now
+        return now.copy(fuel = com.canis.hejje.obd.FuelType.entries.getOrElse(then.type) { now.fuel })
+    }
+
+    /** The garage with [vehicleId] running on [fuel] from [now] on. */
+    fun withFuel(vehicleId: Long, fuel: com.canis.hejje.obd.FuelType, now: Long): SettingsData {
+        val was = car(vehicleId).fuel
+        return if (was == fuel) this else withVehicle(vehicleId) { it.copy(fuelType = fuel.ordinal, fuelBefore = it.fuelBefore + com.canis.hejje.domain.FuelUntil(now, was.ordinal)) }
+    }
+
     val mergeGapMs: Long get() = mergeGapMin * 60_000L
     val brakeThreshold: Float get() = floatArrayOf(3.6f, 3.0f, 2.5f)[brakeSensitivity.coerceIn(0, 2)]
     val accelThreshold: Float get() = floatArrayOf(3.2f, 2.7f, 2.3f)[brakeSensitivity.coerceIn(0, 2)]

@@ -191,6 +191,127 @@ class RecordingFlowTest {
         assertEquals(1, trip.segmentCount)
     }
 
+    @Test fun appKilledFarIntoADrive_goesOn_andNothingIsThrownAway() {
+        var c = controller()
+        c.manualStart()
+        // Longer than a drive may stand still before it ends.
+        val sim = DriveSim(t = now).drive(20 * 60, 15f)
+        c.feed(sim); settle()
+        c = controller()
+        c.recover()
+        eventually("live state restored") { c.live.value != null }
+        val before = sim.points.size
+        sim.drive(60, 15f)
+        c.feed(sim, before)
+        assertTrue("it was moving all along", c.isRecording)
+        c.manualStop()
+        eventually("trip saved") { tripCount() == 1 }
+        assertEquals(15.0 * 21 * 60, runBlocking { trips.all().single() }.distanceM, 200.0)
+    }
+
+    @Test fun appKilledWhileStanding_theWaitGoesOnFromWhereItStood() {
+        var c = controller()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(120, 15f).drive(8, 0f, accel = 2f).idle(10 * 60)
+        c.feed(sim); settle()
+        c = controller()
+        c.recover()
+        eventually("live state restored") { c.live.value != null }
+        val before = sim.points.size
+        sim.idle(6 * 60)
+        c.feed(sim, before)
+        eventually("ended by standing still, and kept") { tripCount() == 1 }
+        val trip = runBlocking { trips.all().single() }
+        assertTrue("it ends where it came to rest", trip.endTime - trip.startTime < 3 * 60_000)
+    }
+
+    @Test fun carComesAndGoesWhileRecoveryRuns_theDriveStillGoesOn() {
+        var c = controller()
+        c.carConnected()
+        val sim = DriveSim(t = now).drive(100, 15f)
+        c.feed(sim); settle()
+        c = controller()
+        c.recover()
+        // The very event that woke the app, before what was saved is read.
+        c.carDisconnected(); now += 2_000; c.carConnected()
+        eventually("live state restored") { c.live.value != null }
+        val before = sim.points.size
+        sim.t = now
+        sim.drive(100, 15f)
+        c.feed(sim, before)
+        c.manualStop()
+        eventually("trip saved") { tripCount() == 1 }
+        assertEquals(15.0 * 197, runBlocking { trips.all().single() }.distanceM, 150.0)
+    }
+
+    @Test fun clockSetBackDuringADrive_theDriveIsKept() {
+        val c = controller()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(100, 15f)
+        c.feed(sim)
+        sim.t = now - 3_600_000
+        val before = sim.points.size
+        sim.drive(100, 15f)
+        c.feed(sim, before)
+        c.manualStop()
+        eventually("trip saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals("every fix is kept", sim.points.size, runBlocking { trips.raw(t.id) }.sumOf { it.t.size })
+        assertTrue("${t.distanceM}", t.distanceM > 2_000)
+    }
+
+    /** Killed between Stop and the saved trip: whose drive it was, who drove and when it ended still hold. */
+    @Test fun appKilledWhileSaving_theDriveKeepsItsVehicleAndDriver() {
+        setSettings { it.withVehicle(com.canis.hejje.domain.Vehicle(2, "Bus")).copy(lastVehicleId = 1) }
+        var c = controller()
+        c.beforeFinalize = { kotlinx.coroutines.awaitCancellation() }
+        c.manualStart()
+        c.setTripVehicle(2); c.setTripPassenger(true)
+        eventually("the vehicle used last is noted") { app.container.settings.current.lastVehicleId == 2L }
+        val sim = DriveSim(t = now).drive(200, 15f)
+        c.feed(sim)
+        val end = now
+        c.manualStop()
+        c.feed(sim) // nothing of this is recorded any more
+        settle()
+        assertEquals("killed before it was saved", 0, tripCount())
+        setSettings { it.copy(lastVehicleId = 1) }
+        c = controller()
+        c.recover()
+        eventually("trip saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(2L, t.vehicleId); assertTrue(t.passenger); assertEquals(end, t.endTime)
+        eventually("nothing noted is left") { app.getSharedPreferences("recording-ended", 0).all.isEmpty() }
+    }
+
+    /** With the storage full, the start must not end the app, and the drive in progress goes on. */
+    @Test fun nothingCanBeWrittenAtTheStart_theDriveStillGoesOn() {
+        val failed = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        var full = false
+        val dao = object : com.canis.hejje.data.db.RawDao by db.raw() {
+            override suspend fun insert(points: List<com.canis.hejje.data.db.RawPointEntity>) { if (full) throw android.database.sqlite.SQLiteFullException("full"); db.raw().insert(points) }
+        }
+        fun start() = RecordingController(
+            app, app.container.settings, RawBuffer(dir, dao), dao, TripFinalizer(app, dao, trips, app.container.settings, null, db.zones()),
+            CoroutineScope(SupervisorJob() + Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> failed.set(e) }), clock = { now }, graceMs = grace,
+        )
+        var c = start()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(100, 15f)
+        c.feed(sim); settle()
+        full = true
+        c = start()
+        c.recover()
+        eventually("it goes on") { c.live.value != null }
+        assertNull("nothing ends the app", failed.get())
+        full = false
+        val before = sim.points.size
+        sim.drive(100, 15f)
+        c.feed(sim, before); settle()
+        c.manualStop()
+        eventually("trip saved") { tripCount() == 1 }
+    }
+
     @Test fun appKilled_andCarAlreadyGone_tripEndsAtLastFix() {
         val c = controller()
         c.carConnected()

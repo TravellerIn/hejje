@@ -206,6 +206,8 @@ object Extras {
         if (new.state == WAITING) return false
         if (here == null || here.state == WAITING || here.state == UNREADABLE && new.state != UNREADABLE) return true
         val a = new.fits(start, end); val b = here.fits(start, end)
+        // What was found is worth more than that nothing was.
+        if (a && b && setOf(new.state, here.state) == setOf(DONE, NOTHING)) return if (new.state == DONE) new.version >= here.version else new.version > here.version
         return if (a != b) a else if (new.version != here.version) new.version > here.version else here.again > 0 && new.again == 0L
     }
 

@@ -209,6 +209,7 @@ class Desk(
         val zone = ZoneId.systemDefault()
         val names = library.devices().associate { it.id to it.name }
         val cars = library.vehicles().associate { it.id to it.name }
+        val units = com.canis.hejje.data.SettingsData(vehiclesJson = com.canis.hejje.domain.Garage.encode(library.vehicles()).takeIf { cars.isNotEmpty() })
         var n = 0
         val tmp = File(to.path + ".part")
         tmp.bufferedWriter().use { w ->
@@ -220,7 +221,7 @@ class Desk(
                 val text = Csv.text(COLUMNS, page.asSequence().map { t ->
                     listOf(
                         t.id, Instant.ofEpochMilli(t.start).atZone(zone).toOffsetDateTime(), Instant.ofEpochMilli(t.end).atZone(zone).toOffsetDateTime(), t.from, t.to, "%.3f".format(java.util.Locale.ROOT, t.distanceM / 1000), t.movingMs / 60_000,
-                        "%.0f".format(java.util.Locale.ROOT, t.maxSpeed * 3.6), t.fuel?.let { "%.2f".format(java.util.Locale.ROOT, it) }, t.hard, t.vehicle?.let { cars[it] ?: it }, if (t.passenger) "yes" else "no", t.tags.joinToString(", "), t.note, names[t.source] ?: t.source, t.twin,
+                        "%.0f".format(java.util.Locale.ROOT, t.maxSpeed * 3.6), t.fuel?.let { "%.2f".format(java.util.Locale.ROOT, it) }, t.hard, t.vehicle?.let { cars[it] ?: it }, if (t.passenger) "yes" else "no", t.tags.joinToString(", "), t.note, names[t.source] ?: t.source, t.twin, t.fuel?.let { _ -> units.car(t.vehicle, t.start).fuel.unit },
                     )
                 })
                 w.write(if (first) text else text.substringAfter('\n'))
@@ -235,7 +236,7 @@ class Desk(
 
     companion object {
         const val OLD = "library-before-restore.db"
-        private val COLUMNS = listOf("id", "start", "end", "from", "to", "distance_km", "moving_min", "top_speed_kmh", "fuel", "hard_events", "vehicle", "passenger", "tags", "note", "device", "same_drive_as")
+        private val COLUMNS = listOf("id", "start", "end", "from", "to", "distance_km", "moving_min", "top_speed_kmh", "fuel", "hard_events", "vehicle", "passenger", "tags", "note", "device", "same_drive_as", "fuel_unit")
 
         fun folder(): File = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.local/share"), "hejje-desktop")
 

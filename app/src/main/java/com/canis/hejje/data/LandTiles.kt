@@ -66,7 +66,8 @@ class LandTiles(private val http: OkHttpClient, private val dir: File, private v
         val n = LandCover.TILE
         val day = LocalDate.of(LandCover.year(time), 1, 1)
         val tiles = places.map { (lat, lon) -> LandCover.dot(lat, lon, z).let { (x, y) -> x / n to y / n } }.toSet().associateWith { (x, y) ->
-            tile(TYPES, day, 8, z, x, y)?.let { BitmapFactory.decodeByteArray(it, 0, it.size, exact) }?.let { b -> IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n); b.recycle() } }
+            // NASA has a tile for every place, the sea too: none means that it cannot be had, not that nothing grows there.
+            tile(TYPES, day, 8, z, x, y) ?: throw IOException("No land cover")
         }
         Land { x, y -> tiles[x / n to y / n]?.let { LandCover.kind(it[y % n * n + x % n]) } }
     }
@@ -92,28 +93,38 @@ class LandTiles(private val http: OkHttpClient, private val dir: File, private v
         val rest = (1 until a.count).map { i -> async { few.withPermit { tile(layer, day, set, a.z, a.x0 + i % a.across, a.y0 + i / a.across) } } }.awaitAll()
         val n = LandCover.TILE
         val out = IntArray(a.count * n * n)
-        (listOf(first) + rest).forEachIndexed { i, bytes ->
-            val b = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size, exact) } ?: return@forEachIndexed
-            if (b.width == n && b.height == n) b.getPixels(out, i / a.across * n * a.across * n + i % a.across * n, a.across * n, 0, 0, n, n)
-            b.recycle()
+        (listOf(first) + rest).forEachIndexed { i, dots ->
+            if (dots == null) throw IOException("$layer: a part is missing")
+            for (row in 0 until n) dots.copyInto(out, (i / a.across * n + row) * a.across * n + i % a.across * n, row * n, (row + 1) * n)
         }
         out
     }
 
-    private fun tile(layer: String, day: LocalDate, set: Int, z: Int, x: Int, y: Int): ByteArray? {
+    /** The dots of a tile, row by row; null when NASA does not have that day. Only what is a picture is kept, and only that is taken from what was. */
+    private fun tile(layer: String, day: LocalDate, set: Int, z: Int, x: Int, y: Int): IntArray? {
         val f = File(dir, "$layer-$day-$z-$x-$y.png")
-        if (f.exists()) { f.setLastModified(System.currentTimeMillis()); return f.readBytes() }
+        if (f.exists()) {
+            dots(f.readBytes())?.let { f.setLastModified(System.currentTimeMillis()); return it }
+            f.delete()
+        }
         val url = "$base/$layer/default/$day/GoogleMapsCompatible_Level$set/$z/$y/$x.png"
         val bytes = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (r.code == 404 || r.code == 400) return null
             if (!r.isSuccessful) throw IOException("$layer: HTTP ${r.code}")
-            r.body?.bytes() ?: return null
+            r.body?.bytes() ?: ByteArray(0)
         }
+        val dots = dots(bytes) ?: throw IOException("$layer: not a picture")
         dir.mkdirs()
         val tmp = File.createTempFile("land", ".tmp", dir)
         tmp.writeBytes(bytes)
         tmp.renameTo(f)
-        return bytes
+        return dots
+    }
+
+    private fun dots(bytes: ByteArray): IntArray? {
+        val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, exact) ?: return null
+        val n = LandCover.TILE
+        return (if (b.width == n && b.height == n) IntArray(n * n).also { b.getPixels(it, 0, n, 0, 0, n, n) } else null).also { b.recycle() }
     }
 
     private fun trim() {

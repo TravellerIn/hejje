@@ -68,7 +68,14 @@ object Weather {
             if (!r.isSuccessful) throw java.io.IOException("Weather: HTTP ${r.code}")
             r.body?.string() ?: throw java.io.IOException("Weather: nothing came")
         }
-        parse(body, perHour)
+        // An answer that is not one (a page, a part of one) says nothing about the weather.
+        try {
+            val places = places(body)
+            if (places.size <= perHour.maxOf { it.second } || places.any { (it["hourly"] as? JsonObject)?.get("time") !is JsonArray }) throw java.io.IOException("Weather: no hours")
+            parse(body, perHour)
+        } catch (e: IllegalArgumentException) {
+            throw java.io.IOException("Weather: not readable", e)
+        }
     }
 
     /** Whether the hours of a drive that ended at [end] are measured by now, not forecast. */
@@ -107,10 +114,14 @@ object Weather {
         return parse(body, perHour)
     }
 
+    private fun places(body: String): List<JsonObject> {
+        val root: JsonElement = json.parseToJsonElement(body)
+        return if (root is JsonArray) root.map { it.jsonObject } else listOf(root.jsonObject)
+    }
+
     /** Picks each hour's values from the reply (one object, or a list for several places). */
     fun parse(body: String, perHour: List<Pair<Long, Int>>): List<Hour>? {
-        val root: JsonElement = json.parseToJsonElement(body)
-        val places: List<JsonObject> = if (root is JsonArray) root.map { it.jsonObject } else listOf(root.jsonObject)
+        val places = places(body)
         val iso = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm", Locale.US).withZone(ZoneOffset.UTC)
         val out = perHour.mapNotNull { (sec, place) ->
             val h = places.getOrNull(place)?.get("hourly")?.jsonObject ?: return@mapNotNull null

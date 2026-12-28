@@ -9,7 +9,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -85,7 +84,8 @@ class WildlifeRecords(
             .addQueryParameter("classKey", "359").addQueryParameter("hasGeospatialIssue", "false").addQueryParameter("coordinateUncertaintyInMeters", "0,$ACCURATE_M")
             .addQueryParameter("occurrenceStatus", "PRESENT").addQueryParameter("limit", "$PAGE")
             .apply { Wildlife.months(month).forEach { addQueryParameter("month", "$it") } }.build()
-        return get(url)["results"]?.jsonArray.orEmpty().mapNotNull { gbifRecord(it.jsonObject) }
+        val list = get(url)["results"]?.jsonArray ?: throw IOException("No results")
+        return list.mapNotNull { gbifRecord(it.jsonObject) }
     }
 
     /** One request at a time, about a second apart, as both services ask of apps. */
@@ -139,7 +139,5 @@ class WildlifeRecords(
             val hidden = o.text("dataGeneralizations") != null || o.text("informationWithheld") != null
             return Wildlife.Record(sci, sci, 'M', lat, lon, hidden, year)
         }
-
-        private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())
     }
 }

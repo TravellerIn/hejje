@@ -507,6 +507,32 @@ class PhoneSyncTest {
         assertEquals(setOf("b"), looked(b).keys)
     }
 
+    /** What another phone looked up did not fit the trip while it was joined with another; put back, it does. */
+    @Test fun joinedAndPutBack_whatWasPassedOverIsTakenAfterAll() = runBlocking {
+        val (a, b) = pair()
+        look(a, "a"); a.gh.syncBoth()
+        val undo = b.trips.merge(b.id("a"), b.id("b"))!!
+        b.gh.syncBoth()
+        real += 60_000; b.trips.undo(undo)
+        settled(a, b)
+        assertEquals(looked(a).getValue("a"), looked(b).getValue("a")); assertEquals(Extras.KINDS.size, looked(b).getValue("a").size)
+    }
+
+    /** Put on the roads, and cut before that was ever sent: nobody has that line, and nobody may wait for it. */
+    @Test fun aRoadLineNeverSent_isNotWaitedFor() = runBlocking {
+        val (a, b) = pair()
+        val whole = b.trips.segments(b.id("a"))
+        b.trips.replaceSegments(b.id("a"), whole.map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) })
+        b.sync.notice()
+        real += 60_000; b.trips.byUuid("a")!!.let { b.trips.trim(it.id, it.startTime + 15_000, it.endTime - 15_000) }
+        settled(a, b)
+        // The whole drive again, from the other phone.
+        real += 60_000; val t = a.trips.byUuid("a")!!
+        a.trips.applyFromBackup("a", whole, "", null, null, emptyList(), t.vehicleId, true, real, a.trips.raw(t.id))
+        settled(a, b)
+        assertEquals(whole.first().start, b.trips.byUuid("a")!!.startTime); assertTrue(b.trips.byUuid("a")!!.passenger)
+    }
+
     @Test fun lookedUpDetails_cutOffAnywhere_arriveWhole() = runBlocking {
         val (a, b) = pair()
         look(a, "a"); look(a, "b")
@@ -615,6 +641,97 @@ class PhoneSyncTest {
         }
         val there = d.flatMap { x -> x.sync.store.db.list("SELECT id FROM blobs") { it.text(0)!! } }.toSet()
         for (id in d.flatMap { x -> x.trips.all().flatMap { x.trips.raw(it.id) } }.map(Content::raw)) { assertTrue(id in there); assertTrue(id in recorded) }
+    }
+
+    /**
+     * As above, and all else a person or the app does: trips cut, split, joined and undone, put on the roads, details
+     * looked up, queries pinned, two phones at the same moment, edits while it syncs, and a move to a new repository.
+     */
+    @Test fun anyOrder_withEverythingAtOnce_endsTheSameEverywhere() {
+        val only = System.getProperty("hejje.seed")?.toInt()
+        val bad = ArrayList<String>()
+        val from = System.getProperty("hejje.from")?.toInt() ?: 1
+        for (seed in only?.let { listOf(it) } ?: (from until from + SEEDS)) try { runBlocking { everything(seed) } } catch (e: Throwable) { if (only != null) throw e; bad += "seed $seed: ${e.javaClass.simpleName} ${e.message?.take(300)} ${e.stackTrace.firstOrNull { "PhoneSyncTest" in it.className }}" }
+        assertEquals("${bad.size} of $SEEDS:\n" + bad.take(12).joinToString("\n"), 0, bad.size)
+    }
+
+    private suspend fun everything(seed: Int) {
+        val r = Random(seed); val say = System.getProperty("hejje.seed") != null
+        close(); devices.clear(); hub.clear(); fresh.clear()
+        val d = listOf(Device("p1", 0), Device("p2", -50_000_000_000), Device("p3", 7_000_000_000))
+        var n = 0
+        val all = HashMap<Long, String>()       // every moment recorded, and the drive it came from
+        val away = HashSet<Long>()              // those of trips a person deleted
+        val undo = HashMap<Device, Undo?>()
+        val moves = r.nextBoolean()
+        fun log(t: String) { if (say) println(t) }
+        suspend fun edit(x: Device, sync: Boolean = true) {
+            real += r.nextLong(1, 100_000)
+            val trip = x.trips.all().randomOrNull(r)
+            suspend fun <T> did(what: String, work: suspend () -> T): T { log("${x.name} $what ${trip?.uuid}"); return work() }
+            when (r.nextInt(if (sync) 22 else 14)) {
+                0, 1, 2 -> { val id = "s$seed-${n++}"; x.drive(id, 40L * n, raw = true, heading = n * 37.0, seed = n); log("${x.name} drives $id"); x.trips.raw(x.id(id)).forEach { p -> p.t.forEach { all[it] = id } } }
+                3 -> trip?.let { did("note") { x.trips.setNote(it.id, "note ${r.nextInt(100)}") } }
+                4 -> trip?.let { did("tag") { x.trips.setTag(it.id, listOf("Work", "Errand", "Trek").random(r), r.nextBoolean()) } }
+                5 -> trip?.let { did("vehicle") { x.trips.setVehicle(it.id, r.nextLong(0, 2), r.nextBoolean()) } }
+                6 -> if (r.nextInt(3) == 0) trip?.let { did("delete") { x.trips.raw(it.id).forEach { p -> away += p.t.toList() }; undo[x] = null; x.trips.delete(it.id) } }
+                7 -> trip?.let { did("trim") { undo[x] = x.trips.trim(it.id, it.startTime + 15_000, it.endTime - 15_000) } }
+                8 -> trip?.let { did("split") { undo[x] = x.trips.split(it.id, (it.startTime + it.endTime) / 2) } }
+                9 -> { val o = x.trips.all().filter { it.uuid != trip?.uuid }.randomOrNull(r); if (trip != null && o != null) did("join with ${o.uuid}") { undo[x] = x.trips.merge(trip.id, o.id) } }
+                10 -> undo.remove(x)?.let { did("undo") { x.trips.undo(it) } }
+                11 -> trip?.let { did("roads") { x.trips.replaceSegments(it.id, x.trips.segments(it.id).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) }) } }
+                12 -> trip?.let { did("looks up") { look(x, it.uuid, "m$n") } }
+                13 -> if (r.nextBoolean()) x.backup.putViews(listOf(BackupView("v${r.nextInt(2)}", "sql", "Q", "SELECT ${r.nextInt(9)}", 5, 5))) else x.db.zones().all().randomOrNull(r)?.let { x.db.zones().upsert(it.copy(name = "place ${r.nextInt(100)}")) } ?: x.db.zones().upsert(ZoneEntity(0, "new", 1.0 + r.nextInt(5), 2.0, 100.0))
+                14 -> if (r.nextBoolean()) x.restart() else x.sync.notice()
+                else -> {
+                    val at = if (x.gh.config.value.repo == "me/fresh") fresh else hub
+                    val other = d.filter { it !== x }.random(r)
+                    when (r.nextInt(4)) {
+                        0 -> at.dropAfter = r.nextInt(1, 25)
+                        1 -> at.beforeMove = { runBlocking { log("  ${other.name} at the same moment"); runCatching { other.gh.syncBoth() }.exceptionOrNull()?.let { if (it !is IOException) throw it } } }
+                        2 -> at.beforeMove = { runBlocking { log("  edited meanwhile"); edit(x, false) } }
+                    }
+                    log("${x.name} syncs")
+                    val e = runCatching { if (r.nextInt(4) == 0) x.gh.sync() else x.gh.syncBoth() }.exceptionOrNull()
+                    at.dropAfter = -1; at.beforeMove = null
+                    if (e != null && e !is IOException) throw e
+                }
+            }
+        }
+        repeat(60) { step ->
+            edit(d[r.nextInt(3)])
+            if (moves && step > 30 && r.nextInt(8) == 0) d.random(r).let { log("${it.name} moves"); it.gh.save("me/fresh", wifiOnly = true, token = null) }
+        }
+        if (moves) d.forEach { it.gh.save("me/fresh", wifiOnly = true, token = null) }
+        repeat(4) { d.forEach { x -> x.gh.syncBoth(); if (x.gh.pending.value.out > 0) { x.gh.deleteThere(); x.gh.syncBoth() }; x.gh.confirmDeletes() } }
+        repeat(2) { d.forEach { it.gh.syncBoth(); it.gh.confirmDeletes() } }
+        val at = if (moves) fresh else hub
+        repeat(2) { d.forEach { it.gh.syncBoth() } }
+        val head = at.head
+        d.forEach { it.gh.syncBoth() }
+        assertEquals("nothing goes back and forth", head, at.head)
+        // One drive found twice is shown once, and each phone may show another one of the two: `SameDrive`.
+        val twins = d.flatMap { y -> y.sync.store.db.list("SELECT id, other FROM aside") { listOf(it.text(0)!!, it.text(1)!!) } }.flatten().toSet()
+        for (x in d) {
+            assertEquals(x.name, 0, x.sync.store.unsent)
+            val u = d[0].all(); val v = x.all(); val not = (u.keys + v.keys).filter { u[it] != v[it] && it !in twins }
+            fun why(id: String) = "$id: ${u[id]} / ${v[id]}\n" + d.flatMap { y -> y.sync.store.fields(Engine.TRIP, id).filterKeys { it in setOf("drive", "fit", "vehicle", "raw", "deleted") }.map { (k, f) -> "${y.name} $k ${f.value} at ${f.clock} seen ${f.seen} applied ${f.applied} prev ${f.prev}" } }.joinToString("\n")
+            assertTrue("${d[0].name} and ${x.name} differ in " + not.joinToString("\n") { why(it) }, not.isEmpty())
+        }
+        // What was recorded is in a trip that is there, unless a person deleted it.
+        val there = d.map { x -> x.trips.all().flatMap { x.trips.raw(it.id) }.flatMap { it.t.toList() }.toSet() }.reduce { a, b -> a intersect b }
+        val lost = all.filterKeys { it !in there && it !in away }.values.toSet()
+        assertTrue("recorded, deleted by nobody, and in no trip: $lost", lost.isEmpty())
+        // What one phone knows of a trip as it is now, all know.
+        val due = d.map { x -> ExtrasStore(x.db).due(Extras.KINDS, now = real).map { x.trips.trip(it.tripId)!!.uuid to it.kind }.filter { it.first !in twins }.toSet() }
+        val some = due.flatten().toSet() - due.reduce { a, b -> a intersect b }
+        suspend fun has(x: Device, u: String, k: String): String {
+            val t = x.trips.byUuid(u); val row = t?.let { x.db.extras().one(it.id, k) }; val f = x.sync.store.field(Engine.EXTRA, "$u/$k", "v")
+            return "  ${x.name} has ${row?.state} ${row?.fromTime?.minus(t.startTime)} ${row?.toTime?.minus(t.endTime)}; knows ${f?.value} at ${f?.clock} seen ${f?.seen} applied ${f?.applied}"
+        }
+        val text = ArrayList<String>()
+        for ((u, k) in some.take(2)) { text += "$u/$k"; for (x in d) text += has(x, u, k) }
+        assertTrue("known on one phone only:\n" + text.joinToString("\n"), some.isEmpty())
     }
 
     private companion object {

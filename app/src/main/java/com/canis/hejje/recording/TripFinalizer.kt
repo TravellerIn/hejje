@@ -1,6 +1,7 @@
 package com.canis.hejje.recording
 
 import android.content.Context
+import androidx.core.content.edit
 import com.canis.hejje.R
 import com.canis.hejje.data.DriveLog
 import com.canis.hejje.data.LogKind
@@ -22,9 +23,13 @@ import com.canis.hejje.work.RoadWorker
 import com.canis.hejje.work.SummaryWorker
 import com.canis.hejje.widget.HejjeWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+
+/** The sixth of what is noted about a recording that ended. */
+private operator fun List<String>.component6() = this[5]
 
 /** Turns the raw fixes of a finished recording into a stored trip, and keeps them with it. */
 class TripFinalizer(
@@ -39,10 +44,18 @@ class TripFinalizer(
     /** Told when the car is parked after a saved drive (for food and coffee stops). */
     var afterParked: (suspend (parkedAt: Long) -> Unit)? = null
 
+    /** How a recording that ended is to be saved, until it is: the app may be killed before. */
+    private val ended by lazy { context.getSharedPreferences("recording-ended", Context.MODE_PRIVATE) }
+    private val one = kotlinx.coroutines.sync.Mutex()
+
+    fun note(session: String, start: Long, end: Long, vehicleId: Long, passenger: Boolean, join: Boolean, discard: Boolean) =
+        ended.edit(commit = true) { putString(session, listOf(start, end, vehicleId, passenger, join, discard).joinToString(",")) }
+
     /** A recording that never got going (a vehicle's Bluetooth connected, nobody drove): nothing is kept. */
     suspend fun discard(session: String) = withContext(Dispatchers.Default) {
         rawDao.delete(session)
         obd?.delete(session)
+        ended.edit { remove(session) }
         HejjeWidget.refresh(context)
     }
 
@@ -53,8 +66,14 @@ class TripFinalizer(
      */
     suspend fun finalize(
         session: String, start: Long, end: Long, vehicleId: Long? = null, passenger: Boolean = false, join: Boolean = false,
-    ): Long? = withContext(Dispatchers.Default) {
+    ): Long? = one.withLock { save(session, start, end, vehicleId, passenger, join).also { ended.edit { remove(session) } } }
+
+    private suspend fun save(session: String, from: Long, to: Long, vehicleId: Long?, passenger: Boolean, join: Boolean): Long? = withContext(Dispatchers.Default) {
         val raw = rawDao.points(session).map(RawBuffer::toRaw)
+        // The phone's clock was set back during the drive, to before it began: its own fixes say when it was.
+        val back = to - from <= 1 && raw.size > 1
+        val start = if (back) raw.minOf { it.t } else from
+        val end = if (back) raw.maxOf { it.t } else to
         val s = settings.current
         val vehicle = s.vehicle(vehicleId ?: s.lastVehicleId)
         val processed = TripProcessor.process(
@@ -133,6 +152,10 @@ class TripFinalizer(
     suspend fun finalizeOrphan(session: String) {
         val first = rawDao.firstTime(session) ?: return
         val last = rawDao.lastTime(session) ?: return
+        ended.getString(session, null)?.split(',')?.let { (start, end, vehicle, passenger, join, discard) ->
+            if (discard.toBoolean()) discard(session) else finalize(session, start.toLong(), end.toLong(), vehicle.toLong(), passenger.toBoolean(), join.toBoolean())
+            return
+        }
         if (last <= first) {
             rawDao.delete(session)
             obd?.delete(session)
@@ -141,10 +164,10 @@ class TripFinalizer(
         finalize(session, first, last)
     }
 
-    /** OBD readings left from recordings that no longer exist (no GPS fixes kept), except [keep]'s. */
-    suspend fun purgeObd(keep: String?) {
+    /** OBD readings left from recordings that no longer exist (no GPS fixes kept), except those of [keep]. */
+    suspend fun purgeObd(keep: Set<String>) {
         val dao = obd ?: return
         val live = rawDao.sessions().toSet()
-        for (session in dao.sessions()) if (session != keep && session !in live) dao.delete(session)
+        for (session in dao.sessions()) if (session !in keep && session !in live) dao.delete(session)
     }
 }

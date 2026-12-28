@@ -103,6 +103,7 @@ class ObdManager(
     @Volatile private var stopping: Job? = null
     private val pending = ArrayList<ObdPointEntity>()
     private val pendingLock = Mutex()
+    private val flushing = Mutex()
     private var lastStored = 0L
     private var savedCount = 0
 
@@ -270,7 +271,7 @@ class ObdManager(
                 pending += ObdRows.row(session, sample)
                 pending.size
             }
-            if (size >= BATCH) flush()
+            if (size >= BATCH && size % BATCH == 0) flush() // failed: again a batch later
         }
     }
 
@@ -282,8 +283,11 @@ class ObdManager(
 
     /** Writes the readings not yet stored. */
     suspend fun flush() = withContext(NonCancellable + Dispatchers.IO) {
-        val batch = pendingLock.withLock { ArrayList(pending).also { pending.clear() } }
-        if (batch.isNotEmpty()) runCatching { dao.insert(batch) }
+        // One at a time: whoever flushes last (a drive that ends) knows that all before it is written.
+        flushing.withLock {
+            val batch = pendingLock.withLock { ArrayList(pending) }
+            if (batch.isNotEmpty() && runCatching { dao.insert(batch) }.isSuccess) pendingLock.withLock { pending.subList(0, batch.size).clear() }
+        }
     }
 
     private class Learned(val vehicleId: Long, val scale: Float, val count: Int)
@@ -393,7 +397,7 @@ class ObdManager(
         /** Between the tries of a hand-started drive's search. */
         private const val SEARCH_PAUSE_MS = 2_000L
         private const val STORE_EVERY_MS = 500L
-        private const val BATCH = 120
+        private const val BATCH = 20
 
         fun backoff(attempt: Int): Long = when (attempt) {
             1 -> 2_000L

@@ -31,6 +31,10 @@ enum class VehicleKind(
 @Serializable
 data class BtDevice(val address: String, val name: String)
 
+/** A vehicle ran on fuel [type] until [until]. */
+@Serializable
+data class FuelUntil(val until: Long, val type: Int)
+
 /** One vehicle in the garage, and how recording behaves with it. */
 @Serializable
 data class Vehicle(
@@ -56,6 +60,8 @@ data class Vehicle(
     // The engine, for fuel figures, and RPM. Null: the value set before cars had
     // their own (see SettingsData.car).
     val fuelType: Int? = null,
+    /** What it ran on before its fuel was changed in the garage: drives of then keep the unit of then. */
+    val fuelBefore: List<FuelUntil> = emptyList(),
     val engineCc: Int? = null,
     val cylinders: Int? = null,
     val maxRpm: Int? = null,

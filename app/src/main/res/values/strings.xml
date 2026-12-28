@@ -1517,7 +1517,7 @@
     <string name="road_highway">Highway</string>
     <string name="road_main">Main road</string>
     <string name="road_small">Small road</string>
-    <string name="road_unknown">%1$s not known: in private places, off the road, or not on the map.</string>
+    <string name="road_unknown">%1$s not known: in private places, off the road, not on the map, or not looked up yet.</string>
     <string name="percent_under">&lt;%1$d%%</string>
     <string name="land_title">The land you crossed</string>
     <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, nothing is shown.</string>

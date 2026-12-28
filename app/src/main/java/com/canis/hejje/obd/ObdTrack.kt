@@ -360,13 +360,14 @@ data class ObdStats(
             var mil = false
             var leftOut = 0
             val codes = LinkedHashSet<String>()
+            // Litres and kilograms (the vehicle's fuel was changed between two parts of a trip) are never added.
+            val mixed = tracks.mapNotNull { (_, t) -> t.fuelUnit.takeIf { t.hasFuel } }.distinct().size > 1
             fun believed(t: ObdTrack, i: Int) = t.rpmMax[i].isNaN() || t.rpmMax[i] <= rpmLimit
             for ((s, t) in tracks) {
                 val p = s.data.profile
                 for (i in 0 until t.size) {
                     if (!believed(t, i)) leftOut++
-                    fuel += t.fuel[i] / 1000.0
-                    idleFuel += t.idleFuel[i] / 1000.0
+                    if (!mixed) { fuel += t.fuel[i] / 1000.0; idleFuel += t.idleFuel[i] / 1000.0 }
                     idleMs += t.idleMs[i]
                     if (t.rpm.size != t.size || !t.rpm[i].isNaN() || !t.rpmMax[i].isNaN()) anyRpm = true
                     // Tracks stored before speed was kept: counted as before.
@@ -378,9 +379,9 @@ data class ObdStats(
                     if (!t.coolant[i].isNaN()) coolantMax = if (coolantMax.isNaN()) t.coolant[i] else max(coolantMax, t.coolant[i])
                     covered += t.covered[i]
                     // Economy only over windows whose fuel is known for most of their time.
-                    if (t.fuelSeen(i) >= p.stepMs * 0.8f) { coveredDist += p.dist[i]; coveredFuel += t.fuel[i] / 1000.0 }
+                    if (!mixed && t.fuelSeen(i) >= p.stepMs * 0.8f) { coveredDist += p.dist[i]; coveredFuel += t.fuel[i] / 1000.0 }
                 }
-                hasFuel = hasFuel || t.hasFuel
+                hasFuel = hasFuel || t.hasFuel && !mixed
                 mil = mil || t.mil
                 codes += t.codes
             }
@@ -401,12 +402,12 @@ data class ObdStats(
             val fuelSeries = sorted.flatMap { s ->
                 val t = s.data.obd
                 val stepMs = s.data.profile.stepMs
-                if (t == null || t.size != s.data.profile.size || !t.hasFuel) List(s.data.profile.size) { Float.NaN }
+                if (t == null || t.size != s.data.profile.size || !t.hasFuel || mixed) List(s.data.profile.size) { Float.NaN }
                 else List(t.size) { i -> if (t.fuelSeen(i) >= stepMs / 2) t.fuel[i] / 1000f / (t.fuelSeen(i) / 3_600_000f) else Float.NaN }
             }.toFloatArray()
             return ObdStats(
                 fuel = if (hasFuel) fuel.toFloat() else null,
-                fuelUnit = first.second.fuelUnit,
+                fuelUnit = (tracks.firstOrNull { it.second.hasFuel } ?: first).second.fuelUnit,
                 economy = if (hasFuel && coveredFuel > 0.01) (coveredDist / 1000.0 / coveredFuel).toFloat() else null,
                 // Idling needs the engine (RPM) and standing still (speed): unknown without either.
                 idleMs = if (anyRpm && anySpeed) idleMs else null,

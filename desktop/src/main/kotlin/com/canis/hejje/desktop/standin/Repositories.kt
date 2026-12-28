@@ -74,6 +74,7 @@ class PlaceRepository(private val trips: TripRepository) {
         return names[keyOf(lat, lon)]
     }
     suspend fun name(lat: Double, lon: Double): String? = cached(lat, lon)
+    suspend fun nameOrFail(lat: Double, lon: Double): String? = cached(lat, lon)
 
     companion object { fun keyOf(lat: Double, lon: Double): String = String.format(Locale.US, "%.3f,%.3f", lat, lon) }
 }

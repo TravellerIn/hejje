@@ -37,7 +37,7 @@ class AppContainer(val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(app, scope)
     val db = HejjeDb.create(app)
-    val trips = TripRepository(db) { settings.current.vehicles }
+    val trips = TripRepository(db, { id, at -> settings.current.car(id, at) }) { settings.current.vehicles }
     /** The lines of all drives, for the map of every road driven. */
     val roadLines by lazy { com.canis.hejje.ui.insights.RoadLines(this) }
     val notifier = Notifier(app)

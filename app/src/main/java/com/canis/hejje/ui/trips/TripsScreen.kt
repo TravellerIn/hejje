@@ -190,7 +190,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                     }
                 }
                 items(group.trips, key = { it.trip.id }) { item ->
-                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem(), fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId)) { onTrip(item.trip.id) }
+                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem(), fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId, item.trip.startTime)) { onTrip(item.trip.id) }
                 }
             }
         }

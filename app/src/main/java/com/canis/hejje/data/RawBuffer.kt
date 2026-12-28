@@ -21,7 +21,7 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
     /** Fixes not yet in the database, per recording session. */
     private val pending = LinkedHashMap<String, ArrayList<RawPoint>>()
     private var session: String? = null
-    private var out: DataOutputStream? = null
+    private var out: FileOutputStream? = null
     private var file: FileOutputStream? = null
     private var sinceSync = 0
     private val syncer = Executors.newSingleThreadExecutor { r -> Thread(r, "hejje-journal").apply { isDaemon = true } }
@@ -36,20 +36,25 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
     fun append(session: String, p: RawPoint) {
         try {
             if (this.session != session || out == null) open(session)
-            out?.apply {
+            // A record goes out in one piece: half of one (storage full) would shift all that follow it.
+            val bytes = java.io.ByteArrayOutputStream(RECORD)
+            DataOutputStream(bytes).apply {
                 writeLong(p.t); writeDouble(p.lat); writeDouble(p.lon)
                 writeFloat(p.alt); writeFloat(p.speed); writeFloat(p.acc); writeFloat(p.pressure); writeFloat(p.speedAcc)
                 writeFloat(p.sLon); writeFloat(p.sMin); writeFloat(p.sMax); writeFloat(p.sLat)
                 writeFloat(p.fSpeed); writeFloat(p.fDist); writeInt(p.fState)
-                flush()
             }
+            out?.write(bytes.toByteArray())
             if (++sinceSync >= SYNC_EVERY) {
                 // Forcing the journal to storage can take a while; fixes arrive on the main thread.
                 file?.let { f -> syncer.execute { runCatching { f.fd.sync() } } }
                 sinceSync = 0
             }
         } catch (_: Exception) {
-            // The point is still kept in memory and reaches the database on the next flush.
+            // The point is still kept in memory and reaches the database on the next flush. What may have been written of
+            // it goes, so that the next record starts where it should.
+            runCatching { journal(session).let { f -> val whole = f.length() / RECORD * RECORD; if (f.length() != whole) java.io.RandomAccessFile(f, "rw").use { it.setLength(whole) } } }
+            close()
         }
         pending.getOrPut(session) { ArrayList() } += p
     }
@@ -57,7 +62,7 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
     private fun open(session: String) {
         close()
         this.session = session
-        file = FileOutputStream(journal(session), true).also { out = DataOutputStream(it) }
+        file = FileOutputStream(journal(session), true).also { out = it }
     }
 
     private fun close() {
@@ -167,6 +172,8 @@ class RawBuffer(private val dir: File, private val dao: RawDao) {
         private const val OLD_JOURNAL = ".journal"
         private const val OLD_FLUSHING = ".flushing"
         private const val SYNC_EVERY = 10
+        /** Bytes of one fix in a journal. */
+        private const val RECORD = 8 * 3 + 4 * 12
 
         fun toEntity(session: String, p: RawPoint) = RawPointEntity(
             0, session, p.t, p.lat, p.lon,

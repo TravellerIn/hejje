@@ -24,8 +24,12 @@ import kotlin.math.roundToInt
 /** The kinds of road (metres of each, [Extras.UNKNOWN] included) and the landscapes of a drive; empty while they are not known. */
 class GroundState(val roads: Map<String, Double> = emptyMap(), val lands: List<Extras.Crossed> = emptyList()) {
     companion object {
-        fun of(known: Map<String, Saved>, start: Long, end: Long) = GroundState(
-            known.held(Extras.ROAD, start, end, ExtraForm::spans)?.let { Extras.sums(Extras.clip(it, start, end)) }?.takeIf { m -> Extras.ROADS.any { (m[it] ?: 0.0) > 0 } }.orEmpty(),
+        /** [distanceM]: the whole drive. Where the roads of only a part of it are known (a drive that was added to), the rest is said to be unknown. */
+        fun of(known: Map<String, Saved>, start: Long, end: Long, distanceM: Double) = GroundState(
+            known[Extras.ROAD]?.takeIf { it.state == Extras.DONE }?.let { s ->
+                val m = runCatching { Extras.sums(Extras.clip(ExtraForm.spans(s.body), start, end)) }.getOrNull() ?: return@let null
+                if (s.fits(start, end)) m else m + (Extras.UNKNOWN to (m[Extras.UNKNOWN] ?: 0.0) + (distanceM - m.values.sum()).coerceAtLeast(0.0))
+            }?.takeIf { m -> Extras.ROADS.any { (m[it] ?: 0.0) > 0 } }.orEmpty(),
             known.held(Extras.LAND, start, end, ExtraForm::spans)?.let { Extras.crossed(Extras.clip(it, start, end)) }.orEmpty(),
         )
     }

@@ -38,6 +38,8 @@ class TripRepository(
     // Whoever changes a trip reads and writes it in one transaction: a note, the places found for a trip and the
     // roads it was put on may all be saved at the same moment, and none may undo another.
     private val db: HejjeDb,
+    /** A vehicle's engine settings, for working out fuel from what was recorded. */
+    private val car: (Long?, Long) -> com.canis.hejje.obd.CarSetup? = { _, _ -> null },
     private val garage: () -> List<Vehicle> = { listOf(Vehicle.DEFAULT) },
 ) {
     private val dao = db.trips()
@@ -235,10 +237,29 @@ class TripRepository(
         id
     }
 
+    /** Another fuel or engine: the readings are the same, but what they say about fuel is not. Worked out again from what was recorded. */
+    private suspend fun fuelFor(id: Long, segments: List<Segment>, from: Long?, to: Long?): List<Segment> {
+        val at = segments.minOfOrNull { it.start } ?: return segments
+        val new = car(to, at) ?: return segments
+        val old = car(from, at)
+        if (old != null && old.fuel == new.fuel && old.engineCc == new.engineCc || segments.none { it.data.obd != null }) return segments
+        val rows = raw(id).flatMap { it.readings() }
+        val samples = com.canis.hejje.obd.ObdRows.samples(rows)
+        return withContext(Dispatchers.Default) {
+            segments.map { s ->
+                val was = s.data.obd ?: return@map s
+                val p = s.data.profile
+                val health = com.canis.hejje.obd.ObdHealth(was.mil, was.codes)
+                val now = com.canis.hejje.obd.ObdTrack.build(samples.filter { it.t <= s.end }, s.start, p.stepMs, p.size, new.fuel, new.engineCc, health, new.rpmLimit, new.maxRpm)
+                if (now == null) s else Segment(s.start, s.end, s.data.copy(obd = now))
+            }
+        }
+    }
+
     /** Moves a trip to another vehicle, or marks who drove; its stats are worked out again for it. */
     suspend fun setVehicle(id: Long, vehicleId: Long, passenger: Boolean): Undo? = db.withTransaction {
         val before = bundle(id) ?: return@withTransaction null
-        val segments = segments(id)
+        val segments = fuelFor(id, segments(id), before.trip.vehicleId, vehicleId)
         if (segments.isEmpty()) return@withTransaction null
         save(before.trip, before.trip.uuid, segments, vehicleId, passenger)
         dao.trip(id)?.let { dao.update(it.copy(startPlace = before.trip.startPlace, endPlace = before.trip.endPlace, editedAt = System.currentTimeMillis())) }
@@ -354,7 +375,7 @@ class TripRepository(
         save(first.trip.copy(note = note, endPlace = second.trip.endPlace, endLat = second.trip.endLat, endLon = second.trip.endLon), first.trip.uuid, merged)
         second.tagIds.forEach { dao.addTripTag(TripTagEntity(first.trip.id, it)) }
         db.tripRaw().insert(second.raw.map { TripRawEntity(0, first.trip.id, it.startTime, it.data) })
-        for (kind in Extras.KINDS) ExtrasStore.joined(first.extras.firstOrNull { it.kind == kind }, second.extras.firstOrNull { it.kind == kind })?.let { db.extras().put(it.of(first.trip.id)) }
+        for (kind in Extras.KINDS) ExtrasStore.joined(first.extras.firstOrNull { it.kind == kind }, second.extras.firstOrNull { it.kind == kind }, first.trip, second.trip)?.let { db.extras().put(it.of(first.trip.id)) }
         edited(first.trip.id)
         dao.delete(second.trip.id)
         Undo(listOf(a, b))

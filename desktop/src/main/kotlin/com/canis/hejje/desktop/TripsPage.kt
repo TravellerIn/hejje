@@ -186,7 +186,7 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
                     for (t in trips) item(key = t.id) {
                         // The one open beside the list has the accent's edge.
                         val on = if (t.id == chosen) Modifier.border(2.dp, LocalPalette.current.accent, CardShape) else Modifier
-                        TripCard(t.item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).then(on), settings.fuelUnit(t.vehicle)) { open(t.id) }
+                        TripCard(t.item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).then(on), settings.fuelUnit(t.vehicle, t.start)) { open(t.id) }
                     }
                 }
             }

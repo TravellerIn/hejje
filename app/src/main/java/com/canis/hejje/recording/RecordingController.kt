@@ -90,6 +90,10 @@ class RecordingController(
     private val machine = RecordingStateMachine(load(), graceMs)
     private val flushLock = Mutex()
     private val finishingCount = AtomicInteger(0)
+    /** What was left from before is read first; only then is a drive saved. */
+    @Volatile private var recovery: kotlinx.coroutines.Job? = null
+    /** Recordings being saved right now: not left from before. */
+    private val saving = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var lastPoint: RawPoint? = null
     private var lastFlush = 0L
     private var autoStartPending = false
@@ -405,11 +409,12 @@ class RecordingController(
             notifier.startRefused()
             log?.add(LogKind.START_RETRY_ASKED)
         }
-        if (id != null) scope.launch { finalizer.finalizeOrphan(id) }
+        if (id != null) scope.launch { attempt { recovery?.join(); flushLock.withLock { buffer.flush() }; finalizer.finalizeOrphan(id) } }
     }
 
     fun reportProblem(reason: String) {
-        scope.launch { settings.update { it.copy(lastProblem = reason, lastProblemAt = now()) } }
+        // With the storage full, not even this can be written.
+        scope.launch { runCatching { settings.update { it.copy(lastProblem = reason, lastProblemAt = now()) } } }
     }
 
     private fun stop(startedAt: Long, endAt: Long, discard: Boolean = false) {
@@ -417,6 +422,9 @@ class RecordingController(
         val vehicleId = currentVehicle
         val passenger = currentPassenger
         val join = joins
+        saving += id
+        // Killed while saving, the next start still knows whose drive it was and when it ended.
+        finalizer.note(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join, discard)
         session = null
         _live.value = null
         still = null
@@ -427,12 +435,14 @@ class RecordingController(
         _active.value = true
         scope.launch {
             try {
+                recovery?.join()
                 flushLock.withLock { buffer.flush() }
                 runCatching { beforeFinalize?.invoke(id) }
                 if (discard) finalizer.discard(id) else finalizer.finalize(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join)
             } catch (ex: Exception) {
                 reportProblem(app.getString(R.string.problem_save_failed, ex.message ?: ex.javaClass.simpleName))
             } finally {
+                saving -= id
                 onMain {
                     locationPrompt.onDriveEnd(settings.current.locationPrompts)
                     _finishing.value = finishingCount.decrementAndGet() > 0
@@ -471,11 +481,14 @@ class RecordingController(
         }
         val gap = p.fState >= 0 && p.fSpeed.isNaN()
         _live.value = live.copy(distanceM = distance, hasFix = true, lastFixAt = p.t, last = p, speed = shown, gap = gap)
+        val was = still?.state
         still?.onFix(p.t, if (!p.fSpeed.isNaN()) p.fSpeed else p.speed)
+        // That it moved must outlive the app: else a drive resumed later is taken for one that never began.
+        still?.state?.let { if (it.copy(movingRun = 0) != was?.copy(movingRun = 0)) persistStill() }
         checkStill()
         if (autoStartPending) {
             autoStartPending = false
-            scope.launch { settings.update { it.copy(lastAutoStart = now()) } }
+            scope.launch { runCatching { settings.update { it.copy(lastAutoStart = now()) } } }
         }
         if (buffer.pendingCount >= BATCH_SIZE || p.t - lastFlush >= BATCH_MS) {
             lastFlush = p.t
@@ -515,15 +528,16 @@ class RecordingController(
         }
     }
 
-    private fun restoreStill(vehicleId: Long, startedAt: Long) {
+    /** Standing or moving, as the [points] recorded so far tell it; what was asked meanwhile, as noted. */
+    private fun restoreStill(vehicleId: Long, startedAt: Long, points: List<RawPoint>) {
         still = newStill(vehicleId, startedAt).also {
-            it.state = StillWatch.State(
-                everMoved = prefs.getBoolean("stillMoved", false),
-                slowSince = prefs.getLong("stillSince", startedAt),
-                holdUntil = prefs.getLong("stillHold", 0),
-                warned = prefs.getBoolean("stillWarned", false),
-            )
+            for (p in points) it.onFix(p.t, if (!p.fSpeed.isNaN()) p.fSpeed else p.speed)
+            val moved = it.state.everMoved || prefs.getBoolean("stillMoved", false)
+            it.state = if (points.isEmpty()) it.state.copy(everMoved = moved, slowSince = prefs.getLong("stillSince", startedAt), holdUntil = prefs.getLong("stillHold", 0), warned = prefs.getBoolean("stillWarned", false))
+            else if (it.state.slowSince == 0L) it.state.copy(everMoved = moved)
+            else it.state.copy(everMoved = moved, holdUntil = prefs.getLong("stillHold", 0), warned = prefs.getBoolean("stillWarned", false))
         }
+        persistStill()
     }
 
     /** Ends the drive once it has stood still long enough; warns a few minutes before. */
@@ -610,25 +624,35 @@ class RecordingController(
     fun recover() {
         // What was saved before this process started. The car may connect (or the user tap Start)
         // while recovery runs; such a new recording must be left alone.
-        val saved = machine.state
         val activeId = session
-        scope.launch {
-            buffer.recover()
-            for (orphan in rawDao.sessions()) if (orphan != activeId && orphan != session) finalizer.finalizeOrphan(orphan)
-            finalizer.purgeObd(session ?: activeId)
-            val lastTime = activeId?.let { rawDao.lastTime(it) }
-            val points = activeId?.let { id -> rawDao.points(id).map(RawBuffer::toRaw) }.orEmpty()
+        recovery = scope.launch {
+            // Nothing that fails here (storage full, one recording that cannot be read) may keep the drive in progress
+            // from going on, nor end the app at every start. What was not done is tried at the next start.
+            // Not all of them read: a drive saved now would lack its end.
+            if (attempt { buffer.recover(); true } == true) for (orphan in attempt { rawDao.sessions() }.orEmpty()) if (orphan != activeId && orphan != session && orphan !in saving) attempt { finalizer.finalizeOrphan(orphan) }
+            attempt { finalizer.purgeObd(setOfNotNull(session, activeId) + saving) }
+            val read = activeId?.let { id -> attempt { rawDao.points(id).map(RawBuffer::toRaw) } }
+            val points = read.orEmpty()
+            // Not readable now: that says nothing of when it was last recording, so it is not closed for being old.
+            val lastTime = if (activeId != null && read == null) now() else points.lastOrNull()?.t
             val distance = if (points.isEmpty()) 0.0 else liveDistance(points)
             onMain {
-                if (machine.state == saved && session == activeId) {
+                // The car may have come and gone meanwhile: it is the same recording as long as its id is.
+                if (session == activeId && _live.value == null) {
                     trace.load(points.filter { it.acc.isNaN() || it.acc <= TripProcessor.MAX_ACCURACY_M })
-                    resume(activeId, lastTime, distance)
+                    resume(activeId, lastTime, distance, points)
                 }
             }
         }
     }
 
-    private fun resume(activeId: String?, lastTime: Long?, distance: Double) {
+    /** What fails is said, and the rest goes on. */
+    private suspend fun <T> attempt(work: suspend () -> T): T? = try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+        reportProblem(app.getString(R.string.problem_save_failed, e.message ?: e.javaClass.simpleName))
+        null
+    }
+
+    private fun resume(activeId: String?, lastTime: Long?, distance: Double, points: List<RawPoint> = emptyList()) {
         val s = machine.state
         if (!s.recording) return
         if (activeId == null) {
@@ -650,7 +674,7 @@ class RecordingController(
             return
         }
         log?.add(LogKind.RECOVERED)
-        restoreStill(currentVehicle, s.startedAt)
+        restoreStill(currentVehicle, s.startedAt, points)
         if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0, vehicleId = currentVehicle, passenger = currentPassenger)
         if (!launchService()) return
         if (s.disconnectAt != 0L) {

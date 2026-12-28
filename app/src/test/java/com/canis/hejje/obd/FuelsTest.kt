@@ -68,6 +68,26 @@ class FuelsTest {
         assertNotNull(s.rpmAvg); assertTrue(s.idleMs!! > 100_000); assertNotNull(s.coolantMax)
     }
 
+    private fun part(fuel: FuelType) = drive.second.let { s ->
+        val p = s.data.profile
+        val o = drive.first.map { x -> sample(x.speed * 3.6f, rpm(x.speed * 3.6f), 40f, maf = 11f).copy(t = x.t, elapsedNs = x.t * 1_000_000) }
+        com.canis.hejje.domain.Segment(s.start, s.end, s.data.copy(obd = ObdTrack.build(o, s.start, p.stepMs, p.size, fuel, 1500, null)))
+    }
+
+    @Test fun fuelChangedBetweenTwoPartsOfATrip_litresAndKilogramsAreNotAdded() {
+        val both = ObdStats.compute(listOf(part(FuelType.PETROL), part(FuelType.CNG)))!!
+        assertNull(both.fuel); assertNull(both.economy); assertNull(both.idleFuel); assertEquals(0.0, both.sums.fuel, 0.0); assertEquals(0.0, both.sums.economyFuel, 0.0)
+        assertTrue(both.fuelSeries.all { it.isNaN() }); assertNotNull(both.rpmAvg)
+        val one = ObdStats.compute(listOf(part(FuelType.OTHER), part(FuelType.CNG)))!!
+        assertEquals("the unit of the part that has a figure", "kg", one.fuelUnit); assertNotNull(one.fuel)
+    }
+
+    @Test fun fuelChangedInTheGarage_olderDrivesKeepTheirUnit() {
+        val s = com.canis.hejje.data.SettingsData(obdEnabled = true).withFuel(1, FuelType.CNG, 1_000).withFuel(1, FuelType.CNG, 1_500).withFuel(1, FuelType.PETROL, 2_000)
+        assertEquals(listOf("L", "kg", "L", "L"), listOf(s.fuelUnit(1, 500), s.fuelUnit(1, 1_000), s.fuelUnit(1, 2_000), s.fuelUnit(1)))
+        assertEquals(2, s.vehicle(1).fuelBefore.size)
+    }
+
     @Test fun theSavedPlaceOfEachFuel_neverChanges() = assertEquals(listOf("PETROL", "DIESEL", "CNG", "OTHER"), FuelType.entries.map { it.name })
 
     @Test fun nonsenseFromAnAdapter_neverBecomesAFigure() {

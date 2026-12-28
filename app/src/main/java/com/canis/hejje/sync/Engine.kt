@@ -350,6 +350,9 @@ class Engine(
         }
         val packed = ArrayList<Pair<Change, Long>>()
         val gone = ArrayList<Long>()
+        // Worked out here, replaced before it was sent, and so nowhere any more: waiting for it would never end.
+        val void = ArrayList<Change>()
+        fun forget() = void.forEach { db.run("DELETE FROM fields WHERE kind = ? AND id = ? AND field = ? AND clock = ?", it.kind, it.id, it.field, it.clock) }
         val renew = LinkedHashSet<String>()
         val here = HashSet<String>()
         val onTheWay = had.flatMap { it.files }.map { it.path }.toSet()
@@ -366,7 +369,7 @@ class Engine(
                 // Gone there and not here either: what is known of it is still told.
                 if (json == null && path != null) continue
                 // Edited or deleted again since: a newer change follows, or none is needed.
-                if (json == null) { whole = false; if (c.field == "drive") renew += c.id; break }
+                if (json == null) { whole = false; if (c.field == "drive") renew += c.id else if (c.field == TripFields.FIT || c.kind == EXTRA) void += c; break }
                 val at = w ?: Pack.Writer(File(out, "$seq-data-${data.size + 1}")).also { w = it }
                 at.line("$blob\t$json")
                 ids += blob
@@ -377,7 +380,7 @@ class Engine(
         }
         close()
         if (packed.isEmpty()) {
-            db.tx { gone.forEach { db.run("DELETE FROM ops WHERE n = ?", it) } }
+            db.tx { gone.forEach { db.run("DELETE FROM ops WHERE n = ?", it) }; forget() }
             renew.forEach { replica.renew(store, it) }
             return
         }
@@ -391,6 +394,7 @@ class Engine(
             data.forEach { d -> d.ids.forEach { db.run("INSERT OR REPLACE INTO blobs(id, path) VALUES(?, ?)", it, d.path) } }
             // By number: an edit made meanwhile has another one, and stays.
             (packed.map { it.second } + gone).forEach { db.run("DELETE FROM ops WHERE n = ?", it) }
+            forget()
             store.set(Store.STAGED, ((store.get(Store.STAGED)?.toInt() ?: 0) + packed.map { it.first.kind to it.first.id }.distinct().size).toString())
         }
         renew.forEach { replica.renew(store, it) }

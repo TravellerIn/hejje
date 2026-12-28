@@ -28,6 +28,18 @@ object Mvt {
         return out
     }
 
+    /** Whether [bytes] are a tile from the first to the last, without reading what is in it. An empty one is. */
+    fun whole(bytes: ByteArray): Boolean {
+        val r = Reader(bytes, 0, bytes.size)
+        while (r.more()) {
+            if (r.varint() != (3L shl 3 or 2)) return false
+            val len = r.varint()
+            if (len < 0 || len > r.end - r.pos) return false
+            r.pos += len.toInt()
+        }
+        return true
+    }
+
     private fun layer(r: Reader, wanted: Set<String>): Layer? {
         var name = ""
         var extent = 4096

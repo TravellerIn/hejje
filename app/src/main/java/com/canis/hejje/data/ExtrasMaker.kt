@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.lastOrNull
 import java.io.IOException
 
 /**
- * Works out what is kept with a trip, one kind at a time. Only squares of maps, places rounded to 10 km and
- * dates are asked for, and nothing around private places. An [IOException] means: not now.
+ * Works out what is kept with a trip, one kind at a time. Only squares of maps, places rounded to 10 km with
+ * their dates, and for the name of a wild part one place rounded to about 1 km are asked for, and nothing around private places. An [IOException] means: not now.
  */
 class ExtrasMaker(private val c: AppContainer, private val weatherUrl: (String) -> String = { it }) {
     /** The kinds the settings allow. The landscapes come with the app, so nothing is asked for them. */
@@ -49,7 +49,7 @@ class ExtrasMaker(private val c: AppContainer, private val weatherUrl: (String) 
                 val land = c.settings.current.mapLand
                 val wild = WildState.of(c, segments, land, whole = true).lastOrNull()
                 val source = if (land) ANIMALS else ANIMALS_ONLY
-                if (wild == null || wild.places.isEmpty()) saved(Extras.NOTHING, source) else saved(Extras.DONE, source, ExtraForm.wildJson(wild.saved()))
+                if (wild == null || wild.places.isEmpty()) saved(Extras.NOTHING, source) else saved(Extras.DONE, source, ExtraForm.wildJson(wild.saved()), if (wild.nameless) now + DAY_MS else 0L) // the names once more
             }
             Extras.WEATHER -> {
                 val places = Replay.points(pieces)

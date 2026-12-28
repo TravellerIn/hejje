@@ -243,7 +243,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     val sky by remember(drive, hidden, settings.mapWeather, settings.mapLand) {
         container.extras.observe(number, listOf(Extras.WEATHER, Extras.GROUND)).flatMapLatest { DriveSky.of(drive, hidden, it, trip.startTime, trip.endTime, settings.mapWeather, settings.mapLand) }
     }.collectAsState(DriveSky())
-    val ground by remember(drive) { container.extras.observe(number, listOf(Extras.ROAD, Extras.LAND)).map { GroundState.of(it, trip.startTime, trip.endTime) }.flowOn(Dispatchers.Default) }.collectAsState(GroundState())
+    val ground by remember(drive) { container.extras.observe(number, listOf(Extras.ROAD, Extras.LAND)).map { GroundState.of(it, trip.startTime, trip.endTime, trip.distanceM) }.flowOn(Dispatchers.Default) }.collectAsState(GroundState())
     val saved by remember { container.db.roadSegments().observe() }.collectAsState(null)
     val usual by produceState(UsualState(), number, saved, trip.vehicleId, trip.passenger) {
         val roads = saved ?: return@produceState

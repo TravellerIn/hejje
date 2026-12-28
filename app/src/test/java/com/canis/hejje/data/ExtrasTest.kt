@@ -7,6 +7,7 @@ import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.TripExtraEntity
 import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Extras
+import com.canis.hejje.ui.detail.GroundState
 import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.SavedWild
@@ -145,6 +146,73 @@ class ExtrasTest {
         assertEquals(Extras.KINDS.size, store.of(one.id).count { it.state == Extras.DONE })
         assertNull("half of it is not the whole", store.observe(one.id).first().held(Extras.ROAD, one.startTime, one.endTime, ExtraForm::spans))
         assertEquals(Extras.KINDS.toSet(), store.due(Extras.KINDS, now = T0).map { it.kind }.toSet())
+    }
+
+    private suspend fun road(id: Long) = trips.trip(id)!!.let { t -> ExtraForm.spans(store.of(id).first { it.kind == Extras.ROAD }.body).let { Extras.sums(Extras.clip(it, t.startTime, t.endTime)) } }
+
+    @Test fun splitAndJoinedAgain_nothingIsCountedTwice() = runBlocking {
+        val id = drive("a", 100); fill(id)
+        val t = trips.trip(id)!!
+        trips.split(id, t.startTime + (t.endTime - t.startTime) / 4)
+        val (a, b) = trips.all().sortedBy { it.startTime }
+        trips.merge(a.id, b.id)
+        val one = trips.all().single()
+        assertEquals(1000.0, road(one.id).getValue(Extras.CITY), 1.0); assertEquals(3000.0, road(one.id).getValue(Extras.HIGHWAY), 1.0)
+        assertEquals(1000.0, store.sums(mapOf(one.id to (one.startTime to one.endTime))).roads.getValue(Extras.CITY), 1.0)
+        assertEquals("shown at once", 2, Extras.crossed(ExtraForm.spans(store.observe(one.id).first().getValue(Extras.LAND).body)).size)
+        assertEquals(1, ExtraForm.wild(store.of(one.id).first { it.kind == Extras.WILD }.body)!!.places.size)
+    }
+
+    @Test fun trimmedThenJoined_whatWasCutAwayStaysAway() = runBlocking {
+        val a = drive("a", 100); val b = drive("b", 60); fill(a); fill(b, "b")
+        val t = trips.trip(a)!!
+        trips.trim(a, t.startTime, (t.startTime + t.endTime) / 2 - 5_000)
+        trips.merge(a, b)
+        val r = road(trips.all().single().id)
+        assertEquals("only the second's", 3000.0, r.getValue(Extras.HIGHWAY), 1.0)
+    }
+
+    @Test fun joinedOnceMore_aGapIsStillLookedUp() = runBlocking {
+        val a = drive("a", 150); val b = drive("b", 100); val c = drive("c", 50); fill(a); fill(c, "c")
+        trips.merge(a, b)
+        trips.merge(a, c)
+        val one = trips.all().single()
+        assertEquals(Extras.KINDS.toSet(), store.due(Extras.KINDS, now = T0).map { it.kind }.toSet())
+        assertEquals("what is known is still there", 2000.0, road(one.id).getValue(Extras.CITY), 1.0)
+        val shown = GroundState.of(store.observe(one.id).first(), one.startTime, one.endTime, 10_000.0)
+        assertEquals(2000.0, shown.roads.getValue(Extras.CITY), 1.0); assertEquals("the rest is said to be unknown", 2000.0, shown.roads.getValue(Extras.UNKNOWN), 1.0)
+        assertTrue("where they lie is not known", shown.lands.isEmpty())
+        assertEquals("not among the known ones", 0, store.sums(mapOf(one.id to (one.startTime to one.endTime))).known)
+        // The one that was trimmed covers more than itself, and still not the other.
+        val d = drive("d", 40); val e = drive("e", 20); fill(d)
+        val t = trips.trip(d)!!
+        db.extras().put(db.extras().one(d, Extras.ROAD)!!.of(d, toTime = t.endTime + 3_600_000))
+        trips.merge(d, e)
+        assertTrue(store.due(listOf(Extras.ROAD), now = T0).any { it.tripId == d })
+    }
+
+    @Test fun joined_whatIsNotFinalYet_isLookedAtAgain_andNothingFoundIsStillAWay() = runBlocking {
+        val a = drive("a", 100); val b = drive("b", 60)
+        val ta = trips.trip(a)!!; val tb = trips.trip(b)!!
+        store.put(a, ta.startTime, ta.endTime, made(a, Extras.WEATHER)); store.put(b, tb.startTime, tb.endTime, made(b, Extras.WEATHER).copy(again = T0 + 5))
+        store.put(a, ta.startTime, ta.endTime, Saved(Extras.LAND, Extras.NOTHING, "", T0, Extras.VERSION, ta.startTime, ta.endTime)); store.put(b, tb.startTime, tb.endTime, made(b, Extras.LAND))
+        trips.merge(a, b)
+        assertEquals(T0 + 5, db.extras().one(a, Extras.WEATHER)!!.again)
+        assertEquals("after the first drive", ta.distanceM, Extras.crossed(ExtraForm.spans(store.observe(a).first().getValue(Extras.LAND).body)).first().fromM, 1.0)
+    }
+
+    @Test fun nothing_neverTakesThePlaceOfWhatWasFound() = runBlocking {
+        val id = drive("a", 100); val t = trips.trip(id)!!
+        val forecast = made(id, Extras.WEATHER).copy(again = T0 - 1)
+        store.put(id, t.startTime, t.endTime, forecast)
+        val none = Saved(Extras.WEATHER, Extras.NOTHING, "test", T0, Extras.VERSION, t.startTime, t.endTime)
+        assertEquals(1, store.due(listOf(Extras.WEATHER), now = T0).size)
+        ExtrasWorker.run(store, Which.OLD, 0, listOf(Extras.WEATHER), { false }, { T0 }) { none }
+        assertEquals(forecast.body, store.of(id).single().body)
+        assertTrue("and it is not asked again and again", store.due(listOf(Extras.WEATHER), now = Long.MAX_VALUE).isEmpty())
+        store.put(id, t.startTime, t.endTime, forecast)
+        assertFalse("nor from another device", store.take(id, listOf(none)))
+        assertEquals(Extras.DONE, store.of(id).single().state)
     }
 
     @Test fun aResultForATripThatChangedMeanwhile_isDropped() = runBlocking {
