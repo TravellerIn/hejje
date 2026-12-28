@@ -1,12 +1,20 @@
 package com.canis.hejje
 
+import android.content.Context
+import com.canis.hejje.data.AnalyseDb
+import com.canis.hejje.data.LandTiles
 import com.canis.hejje.data.PlaceRepository
+import com.canis.hejje.data.SimilarDrives
+import com.canis.hejje.data.WildlifeRecords
+import com.canis.hejje.domain.Reserves
+import java.io.File
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.SettingsStore
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.desktop.Desk
 import com.canis.hejje.domain.Garage
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.insights.RoadLines
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,10 +44,24 @@ class AppContainer(val desk: Desk, val scope: CoroutineScope) {
         desk,
         combine(desk.prefs, version) { p, _ ->
             SettingsData(
-                miles = p.miles, theme = p.theme, routeBySpeed = p.bySpeed, routeByFuel = p.byFuel, showEngine = p.engine,
+                miles = p.miles, theme = p.theme, routeBySpeed = p.bySpeed, routeByFuel = p.byFuel, showEngine = p.engine, mapWeather = p.weather && p.tiles, mapLand = p.land && p.tiles, mapWildlife = p.wildlife && p.tiles, zonesInApp = p.zones,
                 vehiclesJson = desk.library.vehicles().takeIf { it.isNotEmpty() }?.let(Garage::encode), obdEnabled = true,
             )
-        }.distinctUntilChanged().flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.Eagerly, SettingsData(miles = desk.prefs.value.miles, theme = desk.prefs.value.theme, routeBySpeed = desk.prefs.value.bySpeed, routeByFuel = desk.prefs.value.byFuel, showEngine = desk.prefs.value.engine, obdEnabled = true)),
+        }.distinctUntilChanged().flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.Eagerly, SettingsData(miles = desk.prefs.value.miles, theme = desk.prefs.value.theme, mapWeather = false, mapLand = false, mapWildlife = false, obdEnabled = true)),
     )
     val roadLines = RoadLines(this)
+    val app: Context get() = Context.it
+    /** For the maps' surroundings, under the app's name. */
+    val http = desk.http.newBuilder().addInterceptor { c -> c.proceed(c.request().newBuilder().header("User-Agent", "HejjeDesktop/1.0").build()) }.build()
+    val weatherDir = File(Desk.cache(), "weather")
+    val landTiles = LandTiles(http, File(Desk.cache(), "land"))
+    val wildlife = WildlifeRecords(http, File(Desk.cache(), "wildlife"))
+    val reserves by lazy { Reserves.load { AppContainer::class.java.getResourceAsStream("/" + Reserves.FILE)!!.reader().use { it.readText() } } }
+    /** Whether what one keeps is also on GitHub. */
+    class Backed(val on: Boolean)
+    class Github(val config: kotlinx.coroutines.flow.StateFlow<Backed>)
+    val github = Github(desk.state.map { Backed(it.connected) }.stateIn(scope, SharingStarted.Eagerly, Backed(false)))
+    val similar = SimilarDrives(trips)
+    /** The trips unpacked for Ask Engine: only a copy, one for each library. */
+    val analyse = AnalyseDb(app, db, trips, { settings.current }, { it.label(app) })
 }

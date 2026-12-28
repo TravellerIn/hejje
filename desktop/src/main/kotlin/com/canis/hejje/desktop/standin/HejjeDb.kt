@@ -5,17 +5,28 @@ import com.canis.hejje.desktop.Library
 import com.canis.hejje.desktop.numberOf
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.sync.Store
+import com.canis.hejje.domain.BackupRoadSegment
+import com.canis.hejje.domain.BackupSighting
+import com.canis.hejje.domain.BackupView
+import com.canis.hejje.domain.SyncMeta
+import com.canis.hejje.sync.Things
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.KSerializer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 class HejjeDb(container: AppContainer) {
     private val zones = Zones(container)
-    private val segments = Segments()
+    private val segments = Segments(container)
+    private val sightings = Sightings(container)
+    private val views = Views(container)
+    private val trips = Trips(container)
     fun zones() = zones
     fun roadSegments() = segments
+    fun sightings() = sightings
+    fun savedViews() = views
+    fun trips() = trips
 
     class Zones(private val container: AppContainer) {
         private val all: Flow<List<ZoneEntity>> = container.read {
@@ -34,6 +45,45 @@ class HejjeDb(container: AppContainer) {
         suspend fun delete(number: Long) = edit { l -> l.id(number)?.let { ids[number] = it; l.deletePlace(it) } }
     }
 
-    /** Saved segments are shown on the phones only. */
-    class Segments { fun observe(): Flow<List<RoadSegmentEntity>> = flowOf(emptyList()) }
+    /** Records that the phones share, with the numbers the screens know them by. */
+    abstract class Shared<E, B : Any>(protected val container: AppContainer, private val kind: String, private val form: KSerializer<B>, private val show: (Long, B) -> E) {
+        private val library get() = container.desk.library
+        private val all: Flow<List<E>> = container.read { library.things(kind, form).map { (id, b) -> show(numberOf(id), b) } }
+        fun observe() = all
+        suspend fun all(): List<E> = withContext(Dispatchers.IO) { library.things(kind, form).map { (id, b) -> show(numberOf(id), b) } }
+        /** One just deleted keeps its id, so that taking it back is not a second one. */
+        private val gone = java.util.concurrent.ConcurrentHashMap<Long, String>()
+        protected suspend fun save(number: Long, b: B, id: String): Long = withContext(Dispatchers.IO) {
+            val known = if (number == 0L) null else library.things(kind, form).firstOrNull { numberOf(it.first) == number }?.first ?: gone[number]
+            library.saveThing(kind, known ?: id, form, b)
+            container.desk.changed()
+            numberOf(known ?: id)
+        }
+        protected suspend fun remove(which: (Long, String) -> Boolean) = withContext(Dispatchers.IO) {
+            library.things(kind, form).filter { which(numberOf(it.first), it.first) }.forEach { gone[numberOf(it.first)] = it.first; library.deleteThing(kind, it.first) }
+            container.desk.changed()
+        }
+    }
+
+    class Segments(c: AppContainer) : Shared<RoadSegmentEntity, BackupRoadSegment>(c, Things.ROAD, BackupRoadSegment.serializer(), { n, r -> RoadSegmentEntity(n, r.name, r.aLat, r.aLon, r.bLat, r.bLon, 0) }) {
+        suspend fun upsert(s: RoadSegmentEntity): Long = save(s.id, BackupRoadSegment(s.name, s.aLat, s.aLon, s.bLat, s.bLon), Things.roadId(s.aLat, s.aLon, s.bLat, s.bLon))
+        suspend fun delete(number: Long) = remove { n, _ -> n == number }
+    }
+
+    class Sightings(c: AppContainer) : Shared<SightingEntity, BackupSighting>(c, Things.SIGHTING, BackupSighting.serializer(), { n, s -> SightingEntity(n, s.kind, s.name, s.count, s.lat, s.lon, s.time, s.createdAt) }) {
+        suspend fun byId(number: Long): SightingEntity? = all().firstOrNull { it.id == number }
+        suspend fun upsert(s: SightingEntity): Long = BackupSighting(s.kind, s.name, s.count, s.lat, s.lon, s.time, s.createdAt).let { save(s.id, it, SyncMeta.sightingKey(it)) }
+        suspend fun delete(number: Long) = remove { n, _ -> n == number }
+    }
+
+    class Views(c: AppContainer) : Shared<SavedViewEntity, BackupView>(c, Things.VIEW, BackupView.serializer(), { n, v -> SavedViewEntity(n, v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt) }) {
+        suspend fun upsert(v: SavedViewEntity): Long = save(v.id, BackupView(v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt), v.uuid)
+        suspend fun delete(uuid: String) = remove { _, id -> id == uuid }
+    }
+
+    class Trips(private val container: AppContainer) {
+        /** Which recording each trip has; it changes when the drive does. */
+        suspend fun segmentKeys(): List<SegmentKey> = withContext(Dispatchers.IO) { container.desk.library.recordings().map { (trip, drive) -> SegmentKey(numberOf(drive), numberOf(trip)) } }
+        suspend fun allWithTags(): List<TripWithTags> = withContext(Dispatchers.IO) { container.desk.library.everything() }
+    }
 }

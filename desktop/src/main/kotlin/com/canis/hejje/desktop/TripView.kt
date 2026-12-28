@@ -49,7 +49,36 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.produceState
+import com.canis.hejje.AppContainer
 import com.canis.hejje.R
+import com.canis.hejje.data.SettingsData
+import com.canis.hejje.domain.PrivacyZones
+import com.canis.hejje.domain.StartGap
+import com.canis.hejje.domain.Wildlife
+import com.canis.hejje.domain.Zone
+import com.canis.hejje.ui.map.DriveSky
+import com.canis.hejje.ui.detail.MySighting
+import com.canis.hejje.ui.detail.UsualSection
+import com.canis.hejje.ui.detail.UsualState
+import com.canis.hejje.ui.detail.WildPlaceSheet
+import com.canis.hejje.ui.detail.WildState
+import com.canis.hejje.ui.detail.WildlifeSection
+import com.canis.hejje.ui.detail.startGapText
+import com.canis.hejje.ui.map.PartSlider
+import com.canis.hejje.ui.map.RouteSketch
+import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.WildMark
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Gpx
@@ -117,36 +146,58 @@ import kotlin.math.abs
 /** All a trip's page shows, worked out once off the main thread, as the Android app does it. */
 private class Opened(
     val page: TripPage, val stats: TripStats, val chart: ChartSeries, val timeline: List<TimelineEntry>, val obd: ObdStats?, val routes: List<MapRoute>, val markers: List<MapMarker>,
-    val events: List<HardEvent>, val engine: EngineTrip?, val intake: FloatArray, val source: String,
+    val events: List<HardEvent>, val engine: EngineTrip?, val intake: FloatArray, val source: String, val gap: StartGap?, val gapM: Double?, val gapLine: List<MapRoute>,
 ) {
     companion object {
-        fun of(lib: Library, id: String, settings: com.canis.hejje.data.SettingsData): Opened? {
+        suspend fun of(container: AppContainer, id: String, settings: SettingsData, hidden: List<Zone>): Opened? {
+            val lib = container.desk.library
             val p = lib.open(id) ?: return null
             val car = settings.car(p.row.vehicle)
             val stats = StatsCalculator.compute(p.segments, p.vehicle)
             val chart = ChartSeries.of(p.segments)
             val obd = ObdStats.compute(p.segments, car.rpmLimit, car.rpmTop)
-            val routes = p.segments.map { s: Segment -> MapRoute.of(s.data.route, s.data.obd?.takeIf { it.hasFuel }?.economyAround(s.data.profile), s.data.profile.stepMs, car.fuelScale, s.start) }.filter { it.size > 0 }
-            val markers = listOfNotNull(routes.firstOrNull()?.let { MapMarker(it.lat.first(), it.lon.first(), 0) }) + stats.stops.map { MapMarker(it.lat, it.lon, 2) } +
-                listOfNotNull(routes.lastOrNull()?.let { MapMarker(it.lat.last(), it.lon.last(), 1) })
+            // As on the phone: private places are cut out when Settings says so, and the car's own fuel scale is learned from its drives.
+            val unit = p.segments.firstNotNullOfOrNull { seg -> seg.data.obd?.takeIf { it.hasFuel }?.fuelUnit }
+            val scale = (if (car.fuelLearned && unit != null) container.trips.learnedFuelScale(unit, settings.vehicle(p.row.vehicle).id) else null) ?: car.fuelScale
+            val routes = p.segments.flatMap { s ->
+                val economy = s.data.obd?.takeIf { it.hasFuel }?.economyAround(s.data.profile)
+                PrivacyZones.trim(s.data.route, hidden).map { MapRoute.of(it, economy, s.data.profile.stepMs, scale, s.start) }
+            }.filter { it.size > 0 }
+            // Started by motion: what was not recorded, dashed, but never pointing at a hidden place.
+            val gap = p.segments.firstOrNull()?.data?.startGap
+            val from = p.segments.firstOrNull()?.data?.route?.takeIf { it.size > 0 }
+            val gapM = if (gap != null && from != null) gap.estimatedM(from.lat[0], from.lon[0]) else null
+            val gapLat = gap?.lat; val gapLon = gap?.lon
+            val gapLine = if (gapLat != null && gapLon != null && from != null && !PrivacyZones.inside(gapLat, gapLon, hidden) && !PrivacyZones.inside(from.lat[0], from.lon[0], hidden))
+                listOf(MapRoute(doubleArrayOf(gapLat, from.lat[0]), doubleArrayOf(gapLon, from.lon[0]), floatArrayOf(0f, 0f))) else emptyList()
+            val markers = listOfNotNull(routes.firstOrNull()?.let { MapMarker(it.lat.first(), it.lon.first(), 0) }) +
+                stats.stops.filter { !PrivacyZones.inside(it.lat, it.lon, hidden) }.map { MapMarker(it.lat, it.lon, 2) } +
+                listOfNotNull(routes.lastOrNull()?.let { MapMarker(it.lat.last(), it.lon.last(), 1) }, gapLine.firstOrNull()?.let { MapMarker(it.lat[0], it.lon[0], 4) })
             return Opened(
                 p, stats, chart, Timeline.of(p.segments, stats.stops), obd.takeUnless { p.row.passenger }, routes, markers,
                 if (p.row.passenger || p.vehicle.unset) emptyList() else HardEvents.of(p.segments, p.vehicle), EngineTrip.of(p.segments, obd, car.maxRpm),
-                if (obd == null) FloatArray(0) else runCatching { IntakeTrend.of(lib.raw(id), chart.times, chart.spanMs) }.getOrDefault(FloatArray(0)), lib.deviceName(p.row.source),
+                if (obd == null) FloatArray(0) else runCatching { IntakeTrend.of(lib.raw(id), chart.times, chart.spanMs) }.getOrDefault(FloatArray(0)), lib.deviceName(p.row.source), gap, gapM, gapLine,
             )
         }
     }
 }
 
+/** From here on a trip's page is graphs, which a wide window has under the map. */
+internal val GRAPHS = listOf("speed", "elevation", "style", "obd", "route", "engine")
+
 /** The Android app's trip page: its map, and over it the sheet with the same sections in the same order. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, go: (String) -> Unit) {
+fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, to: (Over) -> Unit, go: (String) -> Unit) {
     val container = LocalContainer.current
     val settings by container.settings.data.collectAsState()
     val f = rememberFormatter(settings.miles)
     val lib = desk.library
-    val read by loaded(lib, id, state.version, settings.vehicles) { Opened.of(lib, id, settings) ?: false }
+    val zones by remember { container.db.zones().observe() }.collectAsState(null)
+    val hidden = remember(zones, settings.zonesInApp) { if (settings.zonesInApp) zones.orEmpty().filter { it.hide }.map { Zone(it.lat, it.lon, it.radiusM) } else emptyList() }
+    val read by produceState<Any?>(null, lib, id, state.version, settings.vehicles, hidden, zones == null) {
+        if (zones != null) value = withContext(Dispatchers.Default) { runCatching { Opened.of(container, id, settings, hidden) }.getOrNull() ?: false }
+    }
     val known by loaded(lib, state.version) { lib.tags() }
     val o = when (val r = read) {
         null -> { Box(Modifier.fillMaxSize().background(LocalPalette.current.mapBackground), Alignment.Center) { CircularProgressIndicator() }; return }
@@ -179,7 +230,36 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, g
     val bySpeed = !byFuel && settings.routeBySpeed
     val chart = o.chart
     val highlight = spot ?: chart.takeIf { selected in 0 until it.size }?.let { it.lat[selected] to it.lon[selected] }
-    val pick: (Int) -> Unit = { selected = it; spot = null; picked = null }
+
+    // What the phone works out once the page has settled: the light and the land, the drives like it, the animals.
+    val number = remember(id) { numberOf(id) }
+    val drive = remember(id, o.page.segments.map { it.start to it.end }) { o.page.segments }
+    val sky by remember(drive, hidden, settings.mapWeather, settings.mapLand) { DriveSky.of(container, drive, hidden, settings.mapWeather, settings.mapLand, container.weatherDir) }.collectAsState(DriveSky())
+    val saved by remember { container.db.roadSegments().observe() }.collectAsState(null)
+    val usual by produceState(UsualState(), number, saved, trip.vehicleId, trip.passenger) {
+        val roads = saved ?: return@produceState
+        delay(600)
+        val whole = runCatching { container.similar.of(number) }.getOrNull()
+        value = UsualState(whole?.usual)
+        if (whole != null && roads.isNotEmpty()) value = UsualState(whole.usual, runCatching { container.similar.segments(number, roads) }.getOrDefault(emptyList()))
+    }
+    val wild by remember(drive, settings.mapWildlife, settings.mapLand, zones) {
+        if (settings.mapWildlife) flow { delay(900); emitAll(WildState.of(container, drive, settings.mapLand)) } else flowOf(WildState())
+    }.collectAsState(WildState())
+    val mine by remember(drive) { container.db.sightings().observe().map { MySighting.on(it, drive) }.flowOn(Dispatchers.Default) }.collectAsState(emptyList())
+    val marks = remember(wild, mine, hidden) {
+        wild.places.flatMapIndexed { i, p ->
+            val s = p.found.stretch
+            if (p.spots.isEmpty()) listOfNotNull(p.found.mark?.let { WildMark("w$i", s.lat, s.lon, it, false, s.time, beside = true) })
+            else Wildlife.shown(p.found).zip(p.spots).mapIndexed { n, (animal, at) -> WildMark("w$i", at.first, at.second, animal, false, s.time, rank = n) }
+        } + mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hidden) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) }
+    }
+    var wildPlace by remember { mutableIntStateOf(-1) }
+    var part by remember { mutableIntStateOf(0) }
+    // Showing a place shows it in the light it had then.
+    fun showPartAt(time: Long) { sky.scene?.let { part = it.partAt(time) } }
+
+    val pick: (Int) -> Unit = { selected = it; spot = null; picked = null; if (part != 0) chart.times.getOrNull(it)?.let { t -> sky.scene?.let { s -> part = s.partAt(t) } } }
 
     // A wheel has no moment of letting go: once it rests, the sheet goes on to the nearest of its heights.
     LaunchedEffect(sheet) {
@@ -193,15 +273,25 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, g
     SheetPage(
         sheet, list, onBack, centre,
         map = { frame ->
-            TripMap(o.routes, Modifier.fillMaxSize(), bySpeed, byFuel, o.markers, highlight, stringResource(R.string.detail_map_description, title), focus, frame, centre)
+            var drawn by remember { mutableStateOf(false) }
+            if (o.routes.isNotEmpty() && sky.ready) TripMap(
+                routes = o.routes, modifier = Modifier.fillMaxSize(), bySpeed = bySpeed, byFuel = byFuel, markers = o.markers, highlight = highlight, dashed = o.gapLine,
+                description = stringResource(R.string.detail_map_description, title), focus = focus, light = sky.scene, ground = sky.ground, part = part, frame = frame, centre = centre,
+                onDrawn = { drawn = true }, wild = marks, onWild = { mark -> mark.drop(1).toLong().let { if (mark[0] == 'w') wildPlace = it.toInt() else to(Over.Sighting(number, it)) } },
+            )
+            // The route itself is there from the first moment; the map comes in behind it.
+            AnimatedVisibility(!drawn, enter = EnterTransition.None, exit = fadeOut(tween(260, delayMillis = 120))) { RouteSketch(o.routes, o.markers, frame, Modifier.fillMaxSize()) }
             RouteColour(o, f, frame, byFuel, bySpeed, hasFuel, Modifier.align(Alignment.BottomStart)) { speed, fuel -> container.scope.launch { container.settings.update { it.copy(routeBySpeed = speed, routeByFuel = fuel) } } }
         },
+        middle = { sky.scene?.parts?.takeIf { it.isNotEmpty() }?.let { PartSlider(it, part, f) { p -> part = p } } },
         end = {
             var menu by remember { mutableStateOf(false) }
             Box {
                 OverlayButton(HejjeIcons.More, stringResource(R.string.action_more)) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     @Composable fun entry(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { menu = false; action() })
+                    entry(stringResource(R.string.segment_select)) { to(Over.Stretch(trip = number, part = true)) }
+                    entry(stringResource(R.string.sighting_add)) { to(Over.Sighting(number, 0)) }
                     entry("Change the names of start and end") { naming = true }
                     entry("Save the end as a place") {
                         edit { it.savePlace(null, BackupZone(trip.endPlace?.substringBefore(", ") ?: "New place", trip.endLat, trip.endLon, 150.0, hide = false)) }
@@ -245,6 +335,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, g
                 StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
             }
         }
+        o.gap?.let { gap -> item(key = "gap") { Text(startGapText(gap, o.gapM, f), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } }
         o.page.twin?.let { other ->
             item(key = "twin") {
                 HejjeCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -278,9 +369,13 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, g
             TimeSection(o.stats, f) {
                 if (o.timeline.size > 2) {
                     Spacer(Modifier.height(8.dp))
-                    TripTimeline(o.timeline, emptyMap(), trip.startPlace, trip.endPlace, f) { points, at, _ -> focus = points; spot = at }
+                    TripTimeline(o.timeline, emptyMap(), trip.startPlace, trip.endPlace, f) { points, at, time -> showPartAt(time); focus = points; spot = at }
                 }
             }
+        }
+        if (usual.drive != null || usual.segments.isNotEmpty()) item(key = "usual") { UsualSection(usual, f, onSimilar = { to(Over.Similar(number)) }, onSaved = { to(Over.Stretch(saved = it)) }) }
+        if (wild.places.isNotEmpty() || mine.isNotEmpty()) item(key = "wild") {
+            WildlifeSection(wild, mine, f, onPlace = { wildPlace = it }, onSighting = { to(Over.Sighting(number, it)) }, onAdd = { to(Over.Sighting(number, 0)) })
         }
         item(key = "speed") { TripSpeed(o.stats, chart, selected, pick, f, stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed))) }
         item(key = "elevation") { TripElevation(o.stats, chart, selected, pick, trip.baro, f) }
@@ -310,6 +405,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, g
         }
     }
 
+    wild.places.getOrNull(wildPlace)?.let { WildPlaceSheet(it, wild.month, f) { wildPlace = -1 } }
     if (choosing) VehicleChooser(settings.vehicles, settings.vehicle(trip.vehicleId).id, trip.passenger, onDone = { v, passenger -> choosing = false; edit { it.setVehicle(id, v, passenger) } }, onDismiss = { choosing = false })
     if (newTag) {
         var name by remember { mutableStateOf("") }

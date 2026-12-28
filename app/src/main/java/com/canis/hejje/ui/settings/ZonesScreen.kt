@@ -93,7 +93,7 @@ private fun privateByDefault(icon: String) = icon in setOf("home", "work", "fami
 
 /** Places: named spots used for trip titles, automatic tags and (when private) hiding routes. */
 @Composable
-fun ZonesScreen(onBack: () -> Unit) {
+fun ZonesScreen(onBack: (() -> Unit)?) {
     val container = LocalContainer.current
     val dao = container.db.zones()
     val zones by dao.observe().collectAsStateWithLifecycle(emptyList())

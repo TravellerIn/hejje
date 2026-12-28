@@ -1,5 +1,7 @@
 package com.canis.hejje.desktop
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -72,7 +74,7 @@ fun SettingsPage(desk: Desk, state: Desk.State, open: (Page) -> Unit) {
 }
 
 @Composable
-fun DisplayPage(desk: Desk, prefs: Prefs, back: () -> Unit) {
+fun DisplayPage(desk: Desk, prefs: Prefs, back: (() -> Unit)?) {
     val container = LocalContainer.current
     val s by container.settings.data.collectAsState()
     var units by remember { mutableStateOf(false) }
@@ -85,32 +87,38 @@ fun DisplayPage(desk: Desk, prefs: Prefs, back: () -> Unit) {
         SettingRow(stringResource(R.string.settings_theme), themeNames.first { it.first == prefs.theme }.second) { theme = true }
         SwitchRow(stringResource(R.string.settings_route_speed), stringResource(R.string.settings_route_speed_summary), s.routeBySpeed) { on -> set { it.copy(routeBySpeed = on) } }
         SwitchRow(stringResource(R.string.settings_engine), stringResource(R.string.settings_engine_summary), s.showEngine) { on -> set { it.copy(showEngine = on) } }
-        SwitchRow("Map pictures from OpenStreetMap", "Its server sees which area you look at. Off: the drive is drawn on a plain ground.", prefs.tiles) { on -> desk.set { it.copy(tiles = on) } }
+        SwitchRow(stringResource(R.string.settings_zones_in_app), stringResource(R.string.settings_zones_in_app_summary), s.zonesInApp) { on -> set { it.copy(zonesInApp = on) } }
+        SwitchRow("Fetch maps", "From OpenFreeMap, whose server sees which area you look at. Off: only what was fetched before, and nothing below.", prefs.tiles) { on -> desk.set { it.copy(tiles = on) } }
+        if (prefs.tiles) {
+            SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), prefs.weather) { on -> desk.set { it.copy(weather = on) } }
+            SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), prefs.land) { on -> desk.set { it.copy(land = on) } }
+            SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), prefs.wildlife) { on -> desk.set { it.copy(wildlife = on) } }
+        }
     }
     if (units) ChoiceDialog(stringResource(R.string.settings_units), unitNames, s.miles, { v -> set { it.copy(miles = v) } }) { units = false }
     if (theme) ChoiceDialog(stringResource(R.string.settings_theme), themeNames, prefs.theme, { v -> desk.set { it.copy(theme = v) } }) { theme = false }
 }
 
 @Composable
-fun AboutPage(back: () -> Unit) = Rows(stringResource(R.string.settings_about), back) {
+fun AboutPage(back: (() -> Unit)?) = Rows(stringResource(R.string.settings_about), back) {
     Column(Modifier.padding(horizontal = ScreenPadding)) {
         Column(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Wordmark(MaterialTheme.typography.displaySmall, LocalPalette.current.accent)
             Note(stringResource(R.string.about_meaning))
         }
         SectionTitle("Keyboard")
-        Text("Ctrl+1, 2, 3: Trips, Insights, Settings\nCtrl+F: search\nCtrl+R: sync\nPage Down, Page Up: the next trip, the one before\nCtrl+plus, Ctrl+minus: the map closer, farther\nEscape: back", style = MaterialTheme.typography.bodyLarge)
+        Text("Ctrl+1, 2, 3, 4: Trips, Insights, Ask Engine, Settings\nCtrl+F: search\nCtrl+R: sync\nPage Down, Page Up: the next trip, the one before\nCtrl+plus, Ctrl+minus: the map closer, farther\nEscape: back", style = MaterialTheme.typography.bodyLarge)
         SectionTitle("On the phone only")
-        Text("Recording, Ask Engine, segments, wildlife, Compared to usual, replay and sharing.", style = MaterialTheme.typography.bodyLarge)
+        Text("Recording and the live map, the parked car, car and adapter settings, replay, trimming, splitting, joining and deleting trips, share cards and PDF.", style = MaterialTheme.typography.bodyLarge)
         SectionTitle(stringResource(R.string.about_credits_title))
-        Text("Map pictures and place names © OpenStreetMap contributors, available under the Open Database License.", style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.about_credits), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.about_licence), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.about_font_credit), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
-fun BackupPage(desk: Desk, state: Desk.State, prefs: Prefs, work: CoroutineScope, back: () -> Unit) {
+fun BackupPage(desk: Desk, state: Desk.State, prefs: Prefs, work: CoroutineScope, back: (() -> Unit)?) {
     val lib = desk.library
     val undo = LocalUndo.current
     val s by LocalContainer.current.settings.data.collectAsState()
@@ -143,6 +151,7 @@ fun BackupPage(desk: Desk, state: Desk.State, prefs: Prefs, work: CoroutineScope
             ) { Text(if (busy) "Checking…" else stringResource(R.string.github_save)) }
         }
         if (state.connected) {
+            Spacer(Modifier.height(16.dp))
             SettingRow("Restore from GitHub", "Makes the library here anew from the repository", enabled = state.busy == null) { asking = true }
             SettingRow(stringResource(R.string.github_off), "The trips here stay") { work.launch { desk.disconnect() } }
         }

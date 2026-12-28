@@ -10,6 +10,9 @@ import com.canis.hejje.ui.components.LocalContainer
 
 val LocalPlaces = staticCompositionLocalOf<List<NamedPlace>> { emptyList() }
 
+/** Where the keyboard rests when no field has it. */
+val LocalFocusRest = staticCompositionLocalOf<androidx.compose.ui.focus.FocusRequester?> { null }
+
 /** What pages remember stays until the window closes, so going back to one is instant. */
 val LocalModels = staticCompositionLocalOf { HashMap<String, ViewModel>() }
 

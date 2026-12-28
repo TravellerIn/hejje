@@ -295,6 +295,17 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
         Things.fields(BackupZone.serializer(), z).forEach { (k, v) -> store.edit(Things.ZONE, gid, k, v) }
         if (store.field(Things.ZONE, gid, TripFields.DELETED)?.value == "1") store.edit(Things.ZONE, gid, TripFields.DELETED, "0")
     }
+    /** Records of one kind that the devices share: segments, sightings, pinned queries. */
+    fun <T : Any> things(kind: String, s: kotlinx.serialization.KSerializer<T>): List<Pair<String, T>> = all(kind, s)
+    fun <T : Any> saveThing(kind: String, id: String, s: kotlinx.serialization.KSerializer<T>, v: T) = db.tx {
+        Things.fields(s, v).forEach { (k, x) -> store.edit(kind, id, k, x) }
+        if (store.field(kind, id, TripFields.DELETED)?.value == "1") store.edit(kind, id, TripFields.DELETED, "0")
+    }
+    fun deleteThing(kind: String, id: String) = store.edit(kind, id, TripFields.DELETED, "1")
+
+    /** Every listed trip, and the name of the drive it shows. */
+    fun recordings(): List<Pair<String, String>> = db.list("SELECT id FROM list WHERE twin IS NULL") { it.text(0)!! }.mapNotNull { id -> drive(store.fields(Engine.TRIP, id))?.let { id to it.body } }
+
     fun deletePlace(id: String) = store.edit(Things.ZONE, id, TripFields.DELETED, "1")
 
     /** Whole, by SQLite's own check and by the number of trips and drives. Null: fine. */

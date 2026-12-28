@@ -12,6 +12,8 @@ on:
       - 'app/src/main/java/com/canis/hejje/data/**'
       - 'app/src/main/java/com/canis/hejje/ui/**'
       - 'app/src/main/res/**'
+      - 'app/src/main/assets/**'
+      - 'app/src/main/java/com/canis/hejje/replay/Weather.kt'
       - 'app/src/test/java/com/canis/hejje/data/FakeGithub.kt'
       - 'app/src/test/java/com/canis/hejje/domain/DriveSim.kt'
       - 'app/src/test/java/com/canis/hejje/domain/Synthetic.kt'
@@ -33,7 +35,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v4
       - name: Build and test
         working-directory: desktop

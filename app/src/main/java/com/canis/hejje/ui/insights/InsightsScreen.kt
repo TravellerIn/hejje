@@ -294,11 +294,18 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
-/** Without [onNewSegment] or [onAnalyse] the segments or Ask Engine are left out: the desktop app has neither. */
+/** The sections of Insights, in their order. */
+class Sections {
+    val all = ArrayList<Pair<String, @Composable () -> Unit>>()
+    fun item(key: String, content: @Composable () -> Unit) { all += key to content }
+}
+
+/** [beside] sets the sections beside each other, in a desktop window with room for it; without it they are one below the other. */
 @Composable
 fun InsightsScreen(
     onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
     onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
+    beside: (@Composable (Sections) -> Unit)? = null,
 ) {
     val vm = hejjeViewModel { InsightsViewModel(it) }
     val all by vm.state.collectAsStateWithLifecycle()
@@ -339,7 +346,7 @@ fun InsightsScreen(
         fun tripsOf(ids: Collection<Long>) = state.trips.filter { it.trip.id in ids }
         fun toggle(key: String) { haptics.tick(); open = if (open == key) null else key }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        val sections = Sections().apply {
             item(key = "period") {
                 PeriodPicker(
                     kind, period, state.today, canGoBack, Modifier.padding(horizontal = ScreenPadding),
@@ -546,6 +553,8 @@ fun InsightsScreen(
                 }
             }
         }
+        if (beside != null) beside(sections)
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) { sections.all.forEach { (key, content) -> item(key = key) { content() } } }
     }
 }
 

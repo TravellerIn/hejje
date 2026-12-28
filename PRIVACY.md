@@ -93,9 +93,10 @@ The app uses the internet for these things only:
    already in the repository stays there until you delete it on GitHub. Before every backup the app asks
    GitHub whether the repository is private, and sends nothing when it is not.
 
-The **desktop app** talks only to that repository and, unless you switch map pictures off, to
-[openstreetmap.org](https://osmfoundation.org/wiki/Privacy_Policy), whose server sees which area you look at. It keeps your
-trips in your home folder and the token in your keyring.
+The **desktop app** talks to that repository and, for its maps, to the services under 1, 4, 5 and 6 above, in the same way
+and with private places left out in the same way. Each can be switched off in its Settings, and "Fetch maps" switches them all
+off. It asks nobody for place names. It keeps your trips in your home folder, what it fetched and Ask Engine's copy of your trips
+in your cache folder, and the token in your keyring.
 
 These services have their own privacy policies:
 [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement),

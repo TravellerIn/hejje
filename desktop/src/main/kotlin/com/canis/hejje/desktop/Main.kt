@@ -10,6 +10,10 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.canis.hejje.ui.theme.HejjeTheme
+import android.content.Context
+import org.maplibre.android.MapLibre
+import org.maplibre.android.RenderingEngine
+import org.maplibre.android.WellKnownTileServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,9 +29,10 @@ fun main() {
     open(Desk(dir))
 }
 
-fun open(desk: Desk, tiles: Tiles = Tiles(desk.http, File(System.getenv("XDG_CACHE_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.cache"), "hejje-desktop/tiles"))) {
+fun open(desk: Desk) {
     val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    work.launch(Dispatchers.IO) { tiles.tidy() }
+    // Starting the map engine takes a moment: not on the window's thread. Without one, maps are drawn plainly.
+    work.launch(Dispatchers.IO) { runCatching { MapLibre.online = desk.prefs.value.tiles; MapLibre.getInstance(Context.it, null, WellKnownTileServer.MapLibre, RenderingEngine.Type.VULKAN) } }
     application {
         val prefs by desk.prefs.collectAsState()
         val window = rememberWindowState(size = DpSize(prefs.width.dp, prefs.height.dp))
@@ -37,7 +42,7 @@ fun open(desk: Desk, tiles: Tiles = Tiles(desk.http, File(System.getenv("XDG_CAC
             state = window, title = "Hejje", onPreviewKeyEvent = keys::on, onKeyEvent = keys::after,
         ) {
             LaunchedEffect(Unit) { this@Window.window.minimumSize = java.awt.Dimension(400, 600) }
-            HejjeTheme(prefs.theme) { App(desk, tiles, work, keys) }
+            HejjeTheme(prefs.theme) { App(desk, work, keys) }
         }
     }
 }

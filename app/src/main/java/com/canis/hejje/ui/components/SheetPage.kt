@@ -39,6 +39,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +66,15 @@ import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
+/** What a page over a map is made of: see [SheetPage]. */
+class SheetParts(
+    val sheet: PullSheet, val list: LazyListState, val onBack: (() -> Unit)?, val centre: MapCentre, val map: @Composable BoxScope.(MapFrame) -> Unit,
+    val middle: @Composable () -> Unit, val end: @Composable () -> Unit, val head: @Composable ColumnScope.() -> Unit, val content: LazyListScope.() -> Unit,
+)
+
+/** Puts the page beside its map instead, in a desktop window with room for both. Never set on a phone. */
+val LocalPageBesideMap = staticCompositionLocalOf<(@Composable (SheetParts) -> Unit)?> { null }
+
 /**
  * A page as a sheet over its map, as on the trip page: it rests up, in the middle, or down with only
  * [head] showing. The map keeps its size and slides half as far, so its middle stays in view.
@@ -87,6 +97,7 @@ fun SheetPage(
     head: @Composable ColumnScope.() -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
+    LocalPageBesideMap.current?.let { it(SheetParts(sheet, list, onBack, centre, map, middle, end, head, content)); return }
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
     val haptics = rememberHaptics()

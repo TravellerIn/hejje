@@ -154,4 +154,34 @@ class DeskTest {
         for (f in File(dir, "t").walkTopDown().filter { it.isFile }) assertFalse(f.name, "SECRET" in f.readBytes().toString(Charsets.ISO_8859_1))
         assertNull(desk(File(dir, "u"), hub, MemoryVault()).also { open += it }.state.value.error)
     }
+
+    @Test fun segmentsAndSightings_goToAPhone_andOneTakenBackIsNotASecond() = runBlocking {
+        val dir = Files.createTempDirectory("things").toFile()
+        val work = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+        try {
+            val hub = demoHub(dir, 6)
+            desk(File(dir, "desk"), hub).use { d ->
+                assertTrue(d.connect("me/backup", "")); assertTrue(d.sync())
+                val db = com.canis.hejje.AppContainer(d, work).db
+                val roads = db.roadSegments()
+                val made = com.canis.hejje.data.db.RoadSegmentEntity(0, "Hill", 0.1, 0.2, 0.3, 0.4, 0).let { it.copy(id = roads.upsert(it)) }
+                roads.upsert(made.copy(name = "Long hill"))
+                assertEquals(listOf("Long hill"), roads.all().map { it.name })
+                roads.delete(made.id); assertTrue(roads.all().isEmpty())
+                assertEquals(made.id, roads.upsert(made)); assertEquals(1, roads.all().size)
+                val seen = com.canis.hejje.data.db.SightingEntity(0, "ELEPHANT", null, 2, 0.1, 0.2, 5_000, 6_000)
+                db.sightings().upsert(seen)
+                assertTrue(d.sync())
+                desk(File(dir, "other"), hub).use { o ->
+                    assertTrue(o.connect("me/backup", "")); assertTrue(o.sync())
+                    val there = com.canis.hejje.AppContainer(o, work).db
+                    assertEquals(listOf("Hill"), there.roadSegments().all().map { it.name })
+                    // The names the phone gives the same things.
+                    assertEquals(com.canis.hejje.sync.Things.roadId(0.1, 0.2, 0.3, 0.4), o.library.things(com.canis.hejje.sync.Things.ROAD, com.canis.hejje.domain.BackupRoadSegment.serializer()).single().first)
+                    assertEquals("6000", o.library.things(com.canis.hejje.sync.Things.SIGHTING, com.canis.hejje.domain.BackupSighting.serializer()).single().first)
+                    assertEquals(2, there.sightings().all().single().count)
+                }
+            }
+        } finally { work.coroutineContext[kotlinx.coroutines.Job]!!.cancel(); dir.deleteRecursively() }
+    }
 }

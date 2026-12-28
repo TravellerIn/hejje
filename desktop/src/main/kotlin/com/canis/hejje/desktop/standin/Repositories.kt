@@ -8,6 +8,8 @@ import com.canis.hejje.desktop.Desk
 import com.canis.hejje.desktop.numberOf
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.TripTrack
+import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.sync.Things
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +28,17 @@ class TripRepository(private val container: AppContainer) {
     val tags: Flow<List<TagEntity>> = container.read { library.tags().map { TagEntity(numberOf(Things.tagId(it)), it) } }
 
     suspend fun undo(u: Undo) = u.back()
+    suspend fun all(): List<TripEntity> = trips.first().map { it.trip }
+    suspend fun trip(id: Long): TripEntity? = trips.first().firstOrNull { it.trip.id == id }?.trip ?: withContext(Dispatchers.IO) { library.idOf(id)?.let(library::trip)?.trip }
+    private var learned: Pair<List<Any>, FuelScale?>? = null
+    /** The fuel colours' ends from the car's own latest drives, as on the phone. */
+    suspend fun learnedFuelScale(unit: String, vehicle: Long): FuelScale? {
+        val recent = trips.first().map { it.trip }.filter { it.fuel != null && (it.vehicleId == vehicle || vehicle == Vehicle.FIRST_ID && it.vehicleId == null) }.take(FuelScale.TRIPS)
+        val key: List<Any> = recent.map { listOf(it.id, it.endTime, it.distanceM) } + unit + vehicle
+        learned?.let { (k, scale) -> if (k == key) return scale }
+        return withContext(Dispatchers.Default) { FuelScale.learn(recent.flatMap { segments(it.id) }, unit) }.also { learned = key to it }
+    }
+    fun vehicleOf(id: Long?): Vehicle = container.settings.current.vehicle(id)
     suspend fun latest(): TripEntity? = trips.first().firstOrNull()?.trip
     suspend fun segments(id: Long): List<Segment> = withContext(Dispatchers.IO) { library.idOf(id)?.let(library::segments).orEmpty() }
 
@@ -43,7 +56,7 @@ class SettingsStore(private val desk: Desk, val data: StateFlow<SettingsData>) {
     val current: SettingsData get() = data.value
     suspend fun update(change: (SettingsData) -> SettingsData) {
         val s = change(current)
-        desk.set { it.copy(miles = s.miles, theme = s.theme, bySpeed = s.routeBySpeed, byFuel = s.routeByFuel, engine = s.showEngine) }
+        desk.set { it.copy(miles = s.miles, theme = s.theme, bySpeed = s.routeBySpeed, byFuel = s.routeByFuel, engine = s.showEngine, zones = s.zonesInApp) }
     }
 }
 

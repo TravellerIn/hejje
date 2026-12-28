@@ -137,7 +137,7 @@ The next release then appears in internal testing.
 
 ## On the desktop (Linux)
 
-[`desktop/`](desktop) is the same app on a computer: the phone's own Trips, Insights and Settings pages, with the trip beside them in a wide window. It syncs with the same private repository. Tags, notes, places and vehicles can be edited; there is a search with filters, restore, and export as CSV. Recording, Ask Engine, segments, wildlife, Compared to usual, replay and sharing are on the phone only. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
+[`desktop/`](desktop) is Hejje laid out for a large window: the trips beside a big map in the drive's own light, with its graphs under it and its figures at the side; Insights in columns; and Ask Engine with its pinned queries, tables and maps next to the chat. The pages, figures, graphs and maps are the phone's own, from the same files, and a narrow window looks like the phone. It syncs with the same private repository. Tags, notes, places, vehicles, segments, sightings and pinned queries can be edited; there is a search with filters, restore, and export as CSV. Recording and the live map, trimming, splitting, joining and deleting trips, replay, share cards and PDF are on the phone only. It keeps its own copy and works offline. How it all fits together: [`docs/architecture/sync.md`](docs/architecture/sync.md).
 
 ```sh
 cd desktop
@@ -147,7 +147,7 @@ cd desktop
 ./gradlew test    # tests, with pictures of every page in desktop/build/screens
 ```
 
-It needs `secret-tool` (package `libsecret`) for the token. Its map pictures come from openstreetmap.org and can be switched off.
+It needs `secret-tool` (package `libsecret`) for the token. Its maps are drawn by [MapLibre Native](https://github.com/maplibre/maplibre-native) on the graphics chip; without one the drive is drawn on a plain ground. It is built with Java 25.
 
 ## Credits
 

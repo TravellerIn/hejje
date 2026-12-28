@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 
 /** What is remembered between starts. The token is not here: see [Vault]. */
 @Serializable
-data class Prefs(val repo: String = "", /** 0 as the system, 1 light, 2 dark. */ val theme: Int = 0, val miles: Boolean = false, val tiles: Boolean = true, val width: Int = 1280, val height: Int = 860, val bySpeed: Boolean = true, val byFuel: Boolean = false, val engine: Boolean = true)
+data class Prefs(val repo: String = "", /** 0 as the system, 1 light, 2 dark. */ val theme: Int = 0, val miles: Boolean = false, val tiles: Boolean = true, val width: Int = 1280, val height: Int = 860, val bySpeed: Boolean = true, val byFuel: Boolean = false, val engine: Boolean = true, val weather: Boolean = true, val land: Boolean = true, val wildlife: Boolean = true, val zones: Boolean = false)
 
 /** The app without its window: the library, the repository and what is going on between them. */
 class Desk(
@@ -232,6 +232,13 @@ class Desk(
         private val COLUMNS = listOf("id", "start", "end", "from", "to", "distance_km", "moving_min", "top_speed_kmh", "fuel", "hard_events", "vehicle", "passenger", "tags", "note", "device", "same_drive_as")
 
         fun folder(): File = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.local/share"), "hejje-desktop")
+
+        /** What can be fetched or made again. */
+        fun cache(): File = File(System.getenv("XDG_CACHE_HOME")?.takeIf { it.startsWith("/") } ?: ((System.getenv("HOME") ?: System.getProperty("user.home")) + "/.cache"), "hejje-desktop").apply {
+            mkdirs()
+            // The trips unpacked for Ask Engine are in it.
+            runCatching { Files.setPosixFilePermissions(toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }
+        }
 
         private fun noNetwork(e: Exception) = e is IOException && e !is GithubError && e !is SyncStop && e !is Told && e !is java.nio.file.FileSystemException
 

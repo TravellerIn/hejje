@@ -89,7 +89,7 @@ import kotlinx.coroutines.delay
  * back; the answer decides how it is shown, and its rows lead to the trips behind them. Leaving the page ends the chat.
  */
 @Composable
-fun AskScreen(vm: AnalyseViewModel, onBack: () -> Unit, toTrip: (Long) -> Unit, toSpot: () -> Unit, toPinned: () -> Unit, toMap: () -> Unit, toAll: (String) -> Unit) {
+fun AskScreen(vm: AnalyseViewModel, onBack: (() -> Unit)?, toTrip: (Long) -> Unit, toSpot: () -> Unit, toPinned: () -> Unit, toMap: () -> Unit, toAll: (String) -> Unit) {
     val placed by vm.placed.collectAsStateWithLifecycle()
     val asked by vm.asked.collectAsStateWithLifecycle()
     val answers by vm.answers.collectAsStateWithLifecycle()

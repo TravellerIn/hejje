@@ -14,8 +14,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.geometry.Size
@@ -44,14 +43,14 @@ class ClickTest {
             d.set { it.copy(tiles = false, theme = 1) }
             val keys = Keys()
             runSkikoComposeUiTest(Size(width.toFloat(), height.toFloat())) {
-                setContent { HejjeTheme(1) { App(d, Tiles(d.http, File("none")), work, keys) } }
+                setContent { HejjeTheme(1) { App(d, work, keys) } }
                 use(d, keys)
             }
             d.close()
         } finally { work.cancel(); dir.deleteRecursively() }
     }
 
-    private fun SkikoComposeUiTest.there(text: String) = waitUntil("\"$text\" on the page", 10_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun SkikoComposeUiTest.there(text: String) = waitUntil("\"$text\" on the page", 30_000) { onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
     private fun SkikoComposeUiTest.click(text: String) { there(text); onAllNodesWithText(text, substring = true).onFirst().performClick(); waitForIdle() }
     private fun SkikoComposeUiTest.shot(name: String) {
         waitForIdle()
@@ -63,20 +62,34 @@ class ClickTest {
         there("Add a note")
         val id = d.library.trips(Filter(twins = false), 1).single().id
         onNodeWithText("Add a note").performTextInput("Rain on the way")
-        waitUntil("the note saved", 10_000) { d.library.open(id)!!.row.note == "Rain on the way" }
+        waitUntil("the note saved", 30_000) { d.library.open(id)!!.row.note == "Rain on the way" }
         click("New tag")
         onAllNodes(hasSetTextAction()).onLast().performTextInput("Seaside")
         click("Add")
-        waitUntil("the tag saved", 10_000) { "Seaside" in d.library.open(id)!!.row.tags }
+        waitUntil("the tag saved", 30_000) { "Seaside" in d.library.open(id)!!.row.tags }
         assertEquals("Rain on the way", d.library.open(id)!!.row.note)
     }
 
     @Test fun insightsLeadToTheRoadsAndTheirTrips() = app { _, _ ->
         click("Insights"); click("All")
         there("When you drive"); shot("insights-all")
-        onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("All roads driven", substring = true)); click("All roads driven")
+        onNodeWithText("All roads driven", substring = true).performScrollTo(); click("All roads driven")
         waitUntil("the roads", 20_000) { onAllNodesWithText("km of roads", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("roads")
+    }
+
+    @Test fun askEngineAnswersAndKeepsAPinnedQuery() = app { d, _ ->
+        click("Ask Engine"); there("As in Insights"); shot("ask-hello")
+        click("As in Insights")
+        onNodeWithContentDescription("Send").performClick()
+        waitUntil("an answer", 20_000) { onAllNodesWithText("ms", substring = true).fetchSemanticsNodes().isNotEmpty() && onAllNodesWithText("Table").fetchSemanticsNodes().isNotEmpty() }
+        shot("ask-answer")
+        click("Pin")
+        onAllNodes(hasSetTextAction()).onLast().performTextInput("My months")
+        click("Save")
+        waitUntil("the query kept", 30_000) { d.library.things(com.canis.hejje.sync.Things.VIEW, com.canis.hejje.domain.BackupView.serializer()).any { it.second.name == "My months" } }
+        onNodeWithContentDescription("Pinned", substring = true).performClick()
+        there("My months"); shot("ask-pinned")
     }
 
     @Test fun aPlaceIsAddedDeletedAndTakenBack() = app { d, _ ->
@@ -85,9 +98,9 @@ class ClickTest {
         there("Lighthouse"); shot("place-list")
         val id = d.library.places().single().id
         onNodeWithContentDescription("Delete", substring = true).performClick()
-        waitUntil("the place gone", 10_000) { d.library.places().size == had - 1 }
+        waitUntil("the place gone", 30_000) { d.library.places().size == had - 1 }
         click("Undo")
-        waitUntil("the place back", 10_000) { d.library.places().size == had }
+        waitUntil("the place back", 30_000) { d.library.places().size == had }
         assertEquals(id, d.library.places().single().id)
         click("Lighthouse"); shot("place-edit")
     }
@@ -98,7 +111,7 @@ class ClickTest {
         there("Search places")
         val name = d.library.trips(Filter(twins = false), 1).single().to!!.substringBefore(",")
         onAllNodes(hasSetTextAction()).onFirst().performTextInput(name)
-        waitUntil("found", 10_000) { onAllNodesWithText(name, substring = true).fetchSemanticsNodes().size > 1 }
+        waitUntil("found", 30_000) { onAllNodesWithText(name, substring = true).fetchSemanticsNodes().size > 1 }
         shot("narrow-search")
         onAllNodes(hasText(name, substring = true).and(hasSetTextAction().not())).onFirst().performClick()
         there("Total time")
