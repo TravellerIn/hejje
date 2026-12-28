@@ -157,6 +157,8 @@ class PhoneReplica(
                 val now = store.field(Engine.TRIP, uuid, TripFields.DRIVE)?.value?.let(DriveRef::of)
                 val fit = had[TripFields.FIT]?.value?.let(DriveRef::of)?.takeIf { it.gps == drive.gps }
                 if (now?.gps == drive.gps && drive.ver > maxOf(now.ver, fit?.ver ?: 0)) store.edit(Engine.TRIP, uuid, TripFields.FIT, drive.toString(), drive.gps)
+                // Cut or put back here, and a line on the roads that was passed over before fits it now.
+                if (was != null && now?.gps == drive.gps && fit != null && fit.ver > drive.ver) store.db.run("UPDATE fields SET applied = NULL WHERE kind = ? AND id = ? AND field = ?", Engine.TRIP, uuid, TripFields.FIT)
             }
             // What was recorded is never given up: none here means it was lost, or never came.
             if (raw != null) note(TripFields.RAW, raw.joinToString(" ")) { a, b -> a.split(' ').toSet() == b.split(' ').toSet() }
@@ -393,6 +395,12 @@ class PhoneReplica(
         }.getOrNull()
     }
 
+    override fun dropped(store: Store, kind: String, id: String) {
+        if (kind == Engine.EXTRA) store.db.run("DELETE FROM marks WHERE kind = 'extra' AND id = ?", id)
+        else store.db.one("SELECT mark FROM marks WHERE kind = 'trip' AND id = ?", id) { Mark.of(it.text(0)!!) }
+            ?.let { store.db.run("UPDATE marks SET mark = ? WHERE kind = 'trip' AND id = ?", Mark(it.light, "", it.raw).toString(), id) }
+    }
+
     override suspend fun renew(store: Store, trip: String) {
         val id = trips.byUuid(trip)?.id ?: return
         val ref = runCatching { trips.segments(id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let(DriveRef::of) ?: return
@@ -488,6 +496,8 @@ class PhoneReplica(
         val start = f[TripFields.START]?.value
         val end = f[TripFields.END]?.value
         val tags = TripFields.tags(f)
+        // The drive here stayed, even if its rows were written anew (another vehicle).
+        var stayed = here != null
         val editedAt = f.filterKeys { it != TripFields.START && it != TripFields.END && it != TripFields.FIT && it != TripFields.SOURCE }.values.maxOf { Clock.ms(it.clock) }
         if (here == null) {
             if (deletedHere(store, uuid)) return Taken.LATER
@@ -504,6 +514,7 @@ class PhoneReplica(
             val row = db.trips().mark(uuid) ?: return Taken.LATER
             if (store.db.one("SELECT mark FROM marks WHERE kind = 'trip' AND id = ?", uuid) { Mark.of(it.text(0)!!) }?.same(Mark.of(row)) != true) return Taken.LATER // edited this very moment
             val (newDrive, newRaw) = stale(here.id, f, w)
+            stayed = !newDrive
             if (newDrive || newRaw || f[TripFields.VEHICLE]?.waiting == true) {
                 // What cannot be read here is not written over.
                 val segs = (if (newDrive) segments() else runCatching { trips.segments(here.id) }.getOrNull())?.takeIf { it.isNotEmpty() } ?: return Taken.LATER
@@ -517,7 +528,7 @@ class PhoneReplica(
         val mark = Mark.of(row).let { m -> store.db.one("SELECT mark FROM marks WHERE kind = 'trip' AND id = ?", uuid) { Mark.of(it.text(0)!!) }?.takeIf { here != null && m.segments == before?.segments && m.raw == before.raw }?.let { Mark(m.light, it.segments, it.raw) } ?: m }
             // The same drive as here, after others in between: that it is on the roads here was perhaps never told. Looked at again.
             // So it is when the line on the roads that was told last is for the drive as it was cut for a while.
-            .let { if (here != null && it.segments == before?.segments && (f[TripFields.DRIVE]?.waiting == true || otherFit)) Mark(it.light, "", it.raw) else it }
+            .let { if (stayed && (f[TripFields.DRIVE]?.waiting == true || otherFit)) Mark(it.light, "", it.raw) else it }
         db.changes().forget(uuid)
         store.db.tx {
             store.db.run("DELETE FROM aside WHERE id = ?", uuid)

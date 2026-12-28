@@ -589,6 +589,44 @@ class PhoneSyncTest {
         assertEquals(t.startTime, a.trips.byUuid("a")!!.startTime)
     }
 
+    /** The whole drive comes on the roads from another phone while it is cut here; put back, the line fits after all. */
+    @Test fun aRoadLinePassedOverWhileCut_isTakenOnceItFits() = runBlocking {
+        val (a, b) = pair()
+        val undo = b.trips.byUuid("a")!!.let { b.trips.trim(it.id, it.startTime + 15_000, it.endTime - 15_000) }!!
+        b.sync.notice()
+        a.trips.replaceSegments(a.id("a"), a.trips.segments(a.id("a")).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) })
+        a.gh.syncBoth(); b.gh.syncBoth()
+        real += 60_000; b.trips.undo(undo)
+        settled(a, b)
+        assertTrue(listOf(a, b).all { d -> d.trips.segments(d.id("a")).all { it.data.roads != null } })
+    }
+
+    /** Both cut the drive the same way, one put it on the roads, and the other also changed its vehicle: the line is not forgotten. */
+    @Test fun aRoadLine_isToldAgain_alsoWhenTheVehicleChanged() = runBlocking {
+        val (a, b) = pair()
+        for (d in listOf(a, b)) d.trips.byUuid("a")!!.let { d.trips.trim(it.id, it.startTime + 15_000, it.endTime - 15_000) }
+        b.trips.replaceSegments(b.id("a"), b.trips.segments(b.id("a")).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) })
+        b.sync.notice()
+        real += 60_000; a.trips.setVehicle(a.id("a"), 1, true); a.gh.syncBoth()
+        settled(a, b)
+        assertTrue(listOf(a, b).all { d -> d.trips.segments(d.id("a")).all { it.data.roads != null } && d.trips.byUuid("a")!!.passenger })
+    }
+
+    /** Both looked it up, and one result stands for both. The phone with the other one moves to a new repository: it tells its own there. */
+    @Test fun whatBothLookedUp_reachesANewRepository_fromEitherPhone() = runBlocking {
+        for (mover in 0..1) {
+            close(); devices.clear(); hub.clear(); fresh.clear()
+            val (a, b) = pair()
+            a.gh.syncBoth(); look(a, "b", "one"); look(b, "b", "two")
+            settled(a, b)
+            val x = listOf(a, b)[mover]
+            x.gh.save("me/fresh", wifiOnly = true, token = null); x.gh.syncBoth(); x.gh.syncBoth()
+            val c = Device("new"); c.gh.save("me/fresh", wifiOnly = true, token = "t"); c.gh.syncBoth(); c.gh.syncBoth()
+            // The source may be either phone's where both found the very same.
+            assertEquals("phone $mover", looked(x).getValue("b").map { it.kind to it.body }, looked(c)["b"]?.map { it.kind to it.body })
+        }
+    }
+
     @Test fun lookedUpDetails_cutOffAnywhere_arriveWhole() = runBlocking {
         val (a, b) = pair()
         look(a, "a"); look(a, "b")

@@ -13,6 +13,8 @@ interface Replica {
     suspend fun content(store: Store, trip: String, blob: String): String?
     /** What [trip] points to was not to be had from [content]: when the same drive is here in another form, that one is noted instead. */
     suspend fun renew(store: Store, trip: String)
+    /** What was known of a record was dropped, for it is nowhere just now: should it come back here, it is told anew. */
+    fun dropped(store: Store, kind: String, id: String) {}
     /** The drives and raw pieces needed to take over what waits for [trip] (empty: none, or not now). */
     suspend fun needs(store: Store, trip: String): Set<String>
     /** Takes over what waits for a record. [content] has what [needs] asked for. */
@@ -376,7 +378,7 @@ class Engine(
         val gone = ArrayList<Long>()
         // Worked out here, replaced before it was sent, and so nowhere any more: waiting for it would never end.
         val void = ArrayList<Change>()
-        fun forget() = void.forEach { db.run("DELETE FROM fields WHERE kind = ? AND id = ? AND field = ? AND clock = ?", it.kind, it.id, it.field, it.clock) }
+        fun forget() = void.forEach { db.run("DELETE FROM fields WHERE kind = ? AND id = ? AND field = ? AND clock = ?", it.kind, it.id, it.field, it.clock); replica.dropped(store, it.kind, it.id) }
         val renew = LinkedHashSet<String>()
         val here = HashSet<String>()
         val onTheWay = had.flatMap { it.files }.map { it.path }.toSet()
