@@ -62,7 +62,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
 - Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
 - The flags stand exactly where the drawn line begins and ends.
-- Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`).
+- Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`). A stop with the engine off is left out of its time and shown as parked; a way driven unrecorded ends it (`Stretches.runs`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
 ## Insights

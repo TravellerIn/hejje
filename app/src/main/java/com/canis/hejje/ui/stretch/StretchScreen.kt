@@ -250,7 +250,7 @@ fun StretchScreen(
                     Column(Modifier.padding(top = 16.dp)) {
                         Text(f.distance(p.distanceM) + " · " + f.exact(p.durationMs), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            f.time(p.start) + " – " + f.time(p.end), style = MaterialTheme.typography.bodyMedium,
+                            listOfNotNull(f.time(p.start) + " – " + f.time(p.end), if (p.parkedMs >= 30_000) stringResource(R.string.stretch_parked, f.duration(p.parkedMs)) else null).joinToString(" · "), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         // Against the usual time through here, once there are a few drives to compare.
@@ -404,7 +404,8 @@ private fun PassRow(p: StretchPass, f: Formatter, thisTrip: Boolean, s: StretchS
     val zone = ZoneId.systemDefault()
     val day = f.dayLabel(Insights.dayOf(p.start, zone), LocalDate.now(zone))
     val details = buildList {
-        add(stringResource(R.string.stretch_avg, f.speed(p.avgSpeed)))
+        add(stringResource(if (p.parkedMs >= 30_000) R.string.stretch_avg_parked else R.string.stretch_avg, f.speed(p.avgSpeed)))
+        if (p.parkedMs >= 30_000) add(stringResource(R.string.stretch_parked, f.duration(p.parkedMs)))
         if (p.stoppedMs >= 30_000) add(stringResource(R.string.stretch_waited, f.duration(p.stoppedMs)))
         if (p.hardBrakes > 0) add(pluralStringResource(R.plurals.hard_brake_count, p.hardBrakes, p.hardBrakes))
     }.joinToString(" · ")

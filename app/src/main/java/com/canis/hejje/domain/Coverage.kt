@@ -31,7 +31,7 @@ class Coverage(
     companion object {
         /** Shorter is a tunnel or a poor moment, and no gap worth a word. */
         const val GAP_MS = 60_000L
-        private const val APART_M = 500.0
+        internal const val APART_M = 500.0
         /** A first position that comes late lies away from where the vehicle stood: up to this fast, m/s. */
         private const val LATE_MPS = 30.0
         /** Without the positions themselves, only a clear way driven tells a gap from standing. */

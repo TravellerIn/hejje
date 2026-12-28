@@ -152,8 +152,9 @@ class StretchViewModel(
         val shown = s.shown ?: return
         if (s.a == null || s.b == null) return
         val whole = allTracks.firstOrNull { it.tripId == shown.tripId } ?: return
-        // Drives are compared within one recording, so only a part of one trip may reach across a stop.
-        val track = if (onlyTrip) whole else TripTrack(whole.tripId, whole.segments.filter { shown.start < it.end && shown.end > it.start }.take(1))
+        // Drives are compared only where the way between two recordings is known (Stretches.runs).
+        val track = if (onlyTrip) whole
+        else TripTrack(whole.tripId, Stretches.runs(whole).firstOrNull { r -> r.any { shown.start < it.end && shown.end > it.start } }.orEmpty())
         val at = Stretches.timeAlong(track, lat, lon, if (end == 0) shown.start else shown.end) ?: return
         val from = if (end == 0) minOf(at, shown.end - MIN_PART_MS) else shown.start
         val to = if (end == 1) maxOf(at, shown.start + MIN_PART_MS) else shown.end

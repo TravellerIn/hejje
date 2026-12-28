@@ -64,7 +64,7 @@
   - **Near a spot:** choose a junction or a road on the map, and it is written into your query. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
   - Pin queries to keep them at hand (they are in your backups), change and send an earlier one again, start from examples, download the answer as a CSV, and copy or share the query.
   - Queries only read, on a copy of your trips, and stop at 5,000 rows or 10 seconds. What was not measured is empty, never zero.
-- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
+- **Segments:** pick two points on a road to see that stretch's stats and compare every drive through it, to the second. A stop with the engine off still counts as one drive, and its time is left out. Drag either end on the map to adjust it. Hejje also suggests stretches you've driven three or more times.
 
 ### Car data from an OBD adapter (optional)
 - Works with Bluetooth OBD-II adapters (ELM327, Classic or BLE). Off by default; while off, nothing about it shows.

@@ -312,7 +312,7 @@
     <string name="stretch_not_on_road">Tap on a road you\'ve driven (the coloured lines)</string>
     <string name="stretch_too_close">Pick an end point further from the start</string>
     <string name="stretch_loading">Loading your drives…</string>
-    <string name="stretch_none">None of your drives went from the start to the end in this direction.</string>
+    <string name="stretch_none">None of your trips went all the way from the start to the end in this direction. A stop on the way is fine, but two separate trips are not joined.</string>
     <string name="stretch_swap">Swap direction</string>
     <string name="stretch_swap_short">Swap</string>
     <string name="stretch_clear">Clear</string>
@@ -324,7 +324,9 @@
     <string name="stretch_each">Each drive</string>
     <string name="stretch_this_trip">This trip</string>
     <string name="stretch_avg">%1$s average, stops included</string>
+    <string name="stretch_avg_parked">%1$s average</string>
     <string name="stretch_waited">waited %1$s</string>
+    <string name="stretch_parked">parked %1$s, not counted</string>
     <string name="stretch_map_description">Map of the roads you have driven. Tap to choose where a segment starts and ends.</string>
     <string name="stretch_chart_description">Each drive along this segment by time of day and how long it took. The same drives are listed below.</string>
     <string name="stretch_typical_line">typical</string>

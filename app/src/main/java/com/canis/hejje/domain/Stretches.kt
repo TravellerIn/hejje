@@ -22,12 +22,14 @@ class StretchPass(
     val hardBrakes: Int,
     val lat: DoubleArray,
     val lon: DoubleArray,
+    /** Parked on the way with the recording off, between two recordings of the trip: not part of [durationMs]. */
+    val parkedMs: Long = 0,
 ) {
     /** Circuity and twistiness of this drive along the stretch. */
     val shape: RouteShape by lazy { RouteShape.of(listOf(lat to lon), distanceM, roundTrips = false) }
 
     /** When the car left A and reached B (epoch ms): the section of the trip this drive covers. */
-    val end: Long get() = start + durationMs
+    val end: Long get() = start + durationMs + parkedMs
 
     val avgSpeed: Float get() = if (durationMs > 0) (distanceM / (durationMs / 1000.0)).toFloat() else 0f
 }
@@ -49,7 +51,7 @@ class StretchSummary(
 /**
  * Finds every drive that went from point A to point B, using the stored routes, so it works for
  * all trips ever recorded. A drive counts when its route passes within [reach] of A and later of
- * B in the same recording: near enough is good enough, and more so on a long stretch. The time runs from leaving A (not from waiting there, e.g. at a red
+ * B on the same trip; a stop on the way with the engine off is left out of its time: near enough is good enough, and more so on a long stretch. The time runs from leaving A (not from waiting there, e.g. at a red
  * light or before setting off) to first reaching B.
  */
 object Stretches {
@@ -97,7 +99,7 @@ object Stretches {
 
     fun find(aLat: Double, aLon: Double, bLat: Double, bLon: Double, tracks: List<TripTrack>): List<StretchPass> {
         val all = ArrayList<StretchPass>()
-        for (track in tracks) for (seg in track.segments) all += passes(track.tripId, seg, aLat, aLon, bLat, bLon)
+        for (track in tracks) for (run in runs(track)) all += passes(track.tripId, run, aLat, aLon, bLat, bLon)
         if (all.isEmpty()) return all
         // A drive that went somewhere else between A and B is not this stretch: keep only routes of a
         // similar length to the shortest one (which still allows a different road between the two).
@@ -177,7 +179,7 @@ object Stretches {
 
     /**
      * The part of [track] from [from] to [to] (epoch ms), along its route line: where it starts and
-     * ends, its distance, top speed and parked time between segments. Null when nothing is in range.
+     * ends, its distance, top speed and parked time between segments, which its duration leaves out. Null when nothing is in range.
      */
     fun slice(track: TripTrack, from: Long, to: Long): StretchPass? {
         if (to <= from) return null
@@ -187,10 +189,11 @@ object Stretches {
         var top = 0f
         var parked = 0L
         var lastEnd = -1L
+        val later = runs(track).flatMap { it.drop(1) }.toSet()
         for (s in track.segments.sortedBy { it.start }) {
             if (s.end <= from || s.start >= to) continue
-            // Parked between two segments, within the part.
-            if (lastEnd >= 0) parked += max(0L, min(s.start, to) - max(lastEnd, from))
+            // Parked between two segments, within the part; not where it was driven unrecorded.
+            if (lastEnd >= 0 && s in later) parked += max(0L, min(s.start, to) - max(lastEnd, from))
             lastEnd = s.end
             val r = s.data.route
             if (r.size == 0) continue
@@ -216,7 +219,7 @@ object Stretches {
             for (i in ia.toInt()..min(ib.toInt() + 1, r.size - 1)) top = max(top, r.v[i])
         }
         if (lat.isEmpty()) return null
-        return StretchPass(track.tripId, from, to - from, dist, top, parked, 0, lat.toDoubleArray(), lon.toDoubleArray())
+        return StretchPass(track.tripId, from, to - from - parked, dist, top, 0, 0, lat.toDoubleArray(), lon.toDoubleArray(), parked)
     }
 
     fun summarize(passes: List<StretchPass>, zone: ZoneId = ZoneId.systemDefault()): StretchSummary? {
@@ -297,68 +300,97 @@ object Stretches {
         return out
     }
 
-    private fun passes(tripId: Long, seg: Segment, aLat: Double, aLon: Double, bLat: Double, bLon: Double): List<StretchPass> {
-        val r = seg.data.route
-        if (r.size < 2) return emptyList()
-        val reach = reach(aLat, aLon, bLat, bLon)
-        val events = (visits(r, aLat, aLon, reach, leaving = true) + visits(r, bLat, bLon, reach, leaving = false)).sortedBy { it.tSec }
-        if (events.none { it.atA } || events.none { !it.atA }) return emptyList()
-        val cum = DoubleArray(r.size)
-        for (i in 1 until r.size) cum[i] = cum[i - 1] + Geo.distance(r.lat[i - 1], r.lon[i - 1], r.lat[i], r.lon[i])
-        fun along(v: Visit) = cum[v.edge] + v.u * (cum[v.edge + 1] - cum[v.edge])
-
-        val out = ArrayList<StretchPass>()
-        var lastA: Visit? = null
-        for (v in events) {
-            if (v.atA) { lastA = v; continue }
-            val a = lastA ?: continue
-            lastA = null
-            val durationMs = ((v.tSec - a.tSec) * 1000).toLong()
-            val distance = along(v) - along(a)
-            if (durationMs <= 0 || durationMs > MAX_PASS_MS || distance <= 0) continue
-            out += build(tripId, seg, a, v, durationMs, distance)
+    /**
+     * The recordings of [track] in the order driven, those with only a stop between them together. Where the car was
+     * driven and nobody recorded it, the time is not known: a drive does not go on across that.
+     */
+    fun runs(track: TripTrack): List<List<Segment>> {
+        val out = ArrayList<MutableList<Segment>>()
+        for (s in track.segments.filter { it.data.route.size > 1 }.sortedBy { it.start }) {
+            val last = out.lastOrNull()?.last()?.data?.route
+            val r = s.data.route
+            if (last != null && Geo.distance(last.lat[last.size - 1], last.lon[last.size - 1], r.lat[0], r.lon[0]) <= Coverage.APART_M) out.last() += s
+            else out += mutableListOf(s)
         }
         return out
     }
 
-    private fun build(tripId: Long, seg: Segment, a: Visit, b: Visit, durationMs: Long, distance: Double): StretchPass {
-        val r = seg.data.route
+    private class At(val seg: Int, val visit: Visit, val ms: Long)
+
+    private fun passes(tripId: Long, run: List<Segment>, aLat: Double, aLon: Double, bLat: Double, bLon: Double): List<StretchPass> {
+        val reach = reach(aLat, aLon, bLat, bLon)
+        val events = run.flatMapIndexed { i, s ->
+            val r = s.data.route
+            (visits(r, aLat, aLon, reach, leaving = true) + visits(r, bLat, bLon, reach, leaving = false))
+                .sortedBy { it.tSec }.map { At(i, it, s.start + (it.tSec * 1000).toLong()) }
+        }
+        if (events.none { it.visit.atA } || events.none { !it.visit.atA }) return emptyList()
+        val out = ArrayList<StretchPass>()
+        var lastA: At? = null
+        for (v in events) {
+            if (v.visit.atA) { lastA = v; continue }
+            val a = lastA ?: continue
+            lastA = null
+            val pass = build(tripId, run, a, v)
+            if (pass.durationMs <= 0 || pass.durationMs > MAX_PASS_MS || pass.distanceM <= 0) continue
+            out += pass
+        }
+        return out
+    }
+
+    private fun build(tripId: Long, run: List<Segment>, a: At, b: At): StretchPass {
         // The stretch's own line: from the point at A, through the route, to the point at B.
         val lat = ArrayList<Double>()
         val lon = ArrayList<Double>()
-        fun at(edge: Int, u: Double) {
-            lat += r.lat[edge] + u * (r.lat[edge + 1] - r.lat[edge])
-            lon += r.lon[edge] + u * (r.lon[edge + 1] - r.lon[edge])
-        }
-        at(a.edge, a.u)
-        for (i in a.edge + 1..b.edge) { lat += r.lat[i]; lon += r.lon[i] }
-        at(b.edge, b.u)
-
-        // Top speed, standing time and hard braking from the 5-second record within the stretch.
-        val p = seg.data.profile
-        val fromMs = a.tSec * 1000
-        val toMs = b.tSec * 1000
+        var distance = 0.0
         var stopped = 0.0
         var top = 0f
-        for (i in 0 until p.size) {
-            val ws = i.toDouble() * p.stepMs
-            val overlap = min(ws + p.stepMs, toMs) - max(ws, fromMs)
-            if (overlap <= 0) continue
-            stopped += (p.stepMs - p.moving[i]).coerceAtLeast(0) * (overlap / p.stepMs)
-            if (overlap >= p.stepMs / 2.0) top = max(top, p.vmax[i])
+        var brakes = 0
+        var away = 0L
+        for (k in a.seg..b.seg) {
+            val seg = run[k]
+            val r = seg.data.route
+            // Between two recordings the car was parked: that time is not driving.
+            if (k > a.seg) away += max(0L, seg.start - run[k - 1].end)
+            val from = if (k == a.seg) a.visit else null
+            val to = if (k == b.seg) b.visit else null
+            var first = true
+            fun put(y: Double, x: Double) {
+                if (!first) distance += Geo.distance(lat.last(), lon.last(), y, x)
+                first = false
+                lat += y
+                lon += x
+            }
+            fun at(v: Visit) = put(r.lat[v.edge] + v.u * (r.lat[v.edge + 1] - r.lat[v.edge]), r.lon[v.edge] + v.u * (r.lon[v.edge + 1] - r.lon[v.edge]))
+            from?.let(::at)
+            val nodes = (if (from == null) 0 else from.edge + 1)..(to?.edge ?: (r.size - 1))
+            for (i in nodes) { put(r.lat[i], r.lon[i]); top = max(top, r.v[i]) }
+            to?.let(::at)
+
+            // Top speed, standing time and hard braking from the 5-second record within the stretch.
+            val p = seg.data.profile
+            val fromMs = if (from == null) 0.0 else from.tSec * 1000
+            val toMs = if (to == null) (seg.end - seg.start).toDouble() else to.tSec * 1000
+            for (i in 0 until p.size) {
+                val ws = i.toDouble() * p.stepMs
+                val overlap = min(ws + p.stepMs, toMs) - max(ws, fromMs)
+                if (overlap <= 0) continue
+                stopped += (p.stepMs - p.moving[i]).coerceAtLeast(0) * (overlap / p.stepMs)
+                if (overlap >= p.stepMs / 2.0) top = max(top, p.vmax[i])
+            }
+            brakes += seg.data.events.count { it.brake && it.tMs >= fromMs && it.tMs <= toMs }
         }
-        for (i in a.edge + 1..b.edge) top = max(top, r.v[i])
-        val brakes = seg.data.events.count { it.brake && it.tMs >= fromMs && it.tMs <= toMs }
         return StretchPass(
             tripId = tripId,
-            start = seg.start + fromMs.toLong(),
-            durationMs = durationMs,
+            start = a.ms,
+            durationMs = b.ms - a.ms - away,
             distanceM = distance,
             maxSpeed = top,
             stoppedMs = stopped.toLong(),
             hardBrakes = brakes,
             lat = lat.toDoubleArray(),
             lon = lon.toDoubleArray(),
+            parkedMs = away,
         )
     }
 }
