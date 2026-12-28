@@ -121,6 +121,10 @@ class Store(val db: Sql, private val now: () -> Long = System::currentTimeMillis
         }
     }
 
+    /** All that is known of a record goes again: some of it could not be sent while it was gone here. What GitHub has is not sent twice. */
+    fun again(kind: String, id: String) =
+        db.run("INSERT OR IGNORE INTO ops(kind, id, field, value, clock, prev) SELECT kind, id, field, value, clock, prev FROM fields WHERE kind = ? AND id = ?", kind, id)
+
     /** The app's data now holds this. */
     fun seen(kind: String, id: String, field: String, seen: String?, applied: String?) =
         db.run("UPDATE fields SET seen = ?, applied = ? WHERE kind = ? AND id = ? AND field = ?", seen, applied, kind, id, field)

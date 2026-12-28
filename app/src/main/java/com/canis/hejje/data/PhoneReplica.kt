@@ -158,7 +158,7 @@ class PhoneReplica(
                 val fit = had[TripFields.FIT]?.value?.let(DriveRef::of)?.takeIf { it.gps == drive.gps }
                 if (now?.gps == drive.gps && drive.ver > maxOf(now.ver, fit?.ver ?: 0)) store.edit(Engine.TRIP, uuid, TripFields.FIT, drive.toString(), drive.gps)
                 // Cut or put back here, and a line on the roads that was passed over before fits it now.
-                if (was != null && now?.gps == drive.gps && fit != null && fit.ver > drive.ver) store.db.run("UPDATE fields SET applied = NULL WHERE kind = ? AND id = ? AND field = ?", Engine.TRIP, uuid, TripFields.FIT)
+                if (now?.gps == drive.gps && fit != null && fit.ver > drive.ver) store.db.run("UPDATE fields SET applied = NULL WHERE kind = ? AND id = ? AND field = ?", Engine.TRIP, uuid, TripFields.FIT)
             }
             // What was recorded is never given up: none here means it was lost, or never came.
             if (raw != null) note(TripFields.RAW, raw.joinToString(" ")) { a, b -> a.split(' ').toSet() == b.split(' ').toSet() }
@@ -172,7 +172,7 @@ class PhoneReplica(
             for ((field, f) in had) if (field.startsWith(TripFields.TAG) && field !in tags && !f.seen.isNullOrEmpty()) note(field, "")
             if (TripFields.SOURCE !in had) store.note(Engine.TRIP, uuid, TripFields.SOURCE, store.device, if (joining) 0 else null)
             // Deleted before, and brought back by Undo.
-            had[TripFields.DELETED]?.let { if (it.value == "1" && !it.waiting) store.edit(Engine.TRIP, uuid, TripFields.DELETED, "0") }
+            had[TripFields.DELETED]?.let { if (it.value == "1" && !it.waiting) { store.edit(Engine.TRIP, uuid, TripFields.DELETED, "0"); store.again(Engine.TRIP, uuid) } }
             // A drive that cannot be read now is looked at again.
             val kept = Mark(mark.light, if (was?.segments != mark.segments && drive == null) UNREAD else mark.segments, if (rawFailed) UNREAD else mark.raw)
             store.db.run("INSERT OR REPLACE INTO marks(kind, id, mark) VALUES('trip', ?, ?)", uuid, kept.toString())
@@ -546,7 +546,7 @@ class PhoneReplica(
         val end = segs.maxOf { it.end }
         return db.trips().during(start, end).firstOrNull { o ->
             o.uuid != uuid && SameDrive.shareTime(start, end, o.startTime, o.endTime) && store.field(Engine.TRIP, o.uuid, TripFields.SEPARATE)?.value != "1" &&
-                SameDrive.likely(segs, trips.byUuid(o.uuid)?.let { read(it.id) }.orEmpty())
+                trips.byUuid(o.uuid)?.let { read(it.id) }.orEmpty().let { SameDrive.likely(segs, it) && !SameDrive.holdsMore(segs, it) }
         }?.uuid
     }
 

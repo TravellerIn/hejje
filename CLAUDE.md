@@ -129,7 +129,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - A deletion is never carried over to another device without asking, nor many at once to GitHub. If anything looks wrong, stop and change nothing.
 - The database lists what changed (`changes`, by triggers); it is crossed off only once GitHub has it.
 - Same part edited on two devices: the latest stays, by a clock that never runs behind what the device has seen (`Clock`); the other stays in the logs, and the person is told.
-- A drive two devices recorded: both are kept in the repository, one is shown and counted (`SameDrive`).
+- A drive two devices recorded: both are kept in the repository, one is shown and counted (`SameDrive`), never leaving out one that holds another drive too.
 - Git's words (push, pull, commit) only on the GitHub backup page and its notifications. Plain words elsewhere, and for deleting.
 
 ## Removed features

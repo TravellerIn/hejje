@@ -126,7 +126,8 @@ and with version 12 unchanged, the app from before still opens the database, so 
 A run: notice edits; read the other devices' logs; pack what waits into files; send them; read back what GitHub
 has; only then cross off; take over what is new. Killed anywhere, the next run goes on with the same files.
 
-**The same drive on two phones**: at least half the shorter one's time shared, and close together all along (`SameDrive`). Both are
+**The same drive on two phones**: at least half the shorter one's time shared, and close together all along (`SameDrive`). One that also
+holds another drive (joined to it) is never the one left out. Both are
 kept in the repository. A phone keeps its own in `hejje.db` and only notes the other, so no total anywhere in the app
 counts it twice. If its own is deleted, the other one comes in. The desktop has both, marks them and counts one.
 

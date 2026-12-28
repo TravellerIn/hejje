@@ -95,6 +95,8 @@ class Engine(
         // Read also when only sending: what is there need not go again. Taking it over is another matter.
         old?.invoke(tree, r)
         for (m in others) readLogs(tree, m, r)
+        // Known to be in no file there: tried again each time, it may be to be had by now.
+        if (send) store.missing.forEach { store.again(TRIP, it) }
         var commits = 0
         while (true) {
             pause()

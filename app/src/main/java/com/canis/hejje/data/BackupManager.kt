@@ -241,7 +241,7 @@ class BackupManager(
         if (uuid != null && trips.byUuid(uuid) != null) return true
         // The same drive under another id: at the same time, and in the same places. Two cars at one hour are two drives.
         return db.trips().during(start, end).any { o ->
-            SameDrive.shareTime(start, end, o.startTime, o.endTime) && SameDrive.likely(segs, runCatching { trips.byUuid(o.uuid)?.let { trips.segments(it.id) } }.getOrNull().orEmpty())
+            SameDrive.shareTime(start, end, o.startTime, o.endTime) && runCatching { trips.byUuid(o.uuid)?.let { trips.segments(it.id) } }.getOrNull().orEmpty().let { SameDrive.likely(segs, it) && !SameDrive.holdsMore(segs, it) }
         }
     }
 

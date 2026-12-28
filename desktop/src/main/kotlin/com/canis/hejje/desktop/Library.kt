@@ -167,7 +167,10 @@ class Library(val file: File, now: () -> Long = System::currentTimeMillis) : Rep
             val other = drive(g)?.let { store.held(it.body) }?.let(Content::decode) ?: continue
             if (!SameDrive.likely(segs, other)) continue
             fun weight(i: String, x: List<Segment>) = SameDrive.Weight(i, x.sumOf { y -> if (y.data.obd != null) y.durationMs else 0L }.toDouble() / x.sumOf { it.durationMs }.coerceAtLeast(1), x.sumOf { it.durationMs })
-            if (SameDrive.better(weight(id, segs), weight(o.first, other))) db.run("UPDATE list SET twin = ? WHERE id = ?", id, o.first)
+            // One that holds another drive too is never the one left out.
+            val mine = SameDrive.holdsMore(segs, other); val theirs = SameDrive.holdsMore(other, segs)
+            if (mine && theirs) continue
+            if (mine || !theirs && SameDrive.better(weight(id, segs), weight(o.first, other))) db.run("UPDATE list SET twin = ? WHERE id = ?", id, o.first)
             else db.run("UPDATE list SET twin = ? WHERE id = ?", o.first, id)
         }
     }

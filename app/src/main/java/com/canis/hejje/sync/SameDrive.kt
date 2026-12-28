@@ -36,6 +36,13 @@ object SameDrive {
         return looked >= LEAST && near >= looked * 0.8
     }
 
+    /** Whether [a] also holds a part that [b] knows nothing of, another drive joined to it say: then it is never left out for [b]. */
+    fun holdsMore(a: List<Segment>, b: List<Segment>): Boolean {
+        val from = b.minOfOrNull { it.start } ?: return true
+        val to = b.maxOf { it.end }
+        return a.any { it.end <= from || it.start >= to }
+    }
+
     private fun at(s: List<Segment>, t: Long): Pair<Double, Double>? {
         val g = s.firstOrNull { t in it.start..it.end } ?: return null
         val r = g.data.route

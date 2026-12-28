@@ -627,6 +627,39 @@ class PhoneSyncTest {
         }
     }
 
+    /** Joined, moved to a new repository, and only then taken apart again: the one that was gone meanwhile gets there too. */
+    @Test fun aTripBroughtBack_afterMovingToANewRepository_isSentThere() = runBlocking {
+        val (a, _) = pair()
+        val undo = a.trips.merge(a.id("a"), a.id("b"))!!
+        a.gh.syncBoth()
+        a.gh.save("me/fresh", wifiOnly = true, token = null); a.gh.syncBoth()
+        real += 60_000; a.trips.undo(undo); a.gh.syncBoth(); a.gh.syncBoth()
+        val c = Device("new"); c.gh.save("me/fresh", wifiOnly = true, token = "t"); c.gh.syncBoth(); c.gh.syncBoth()
+        assertEquals(a.all(), c.all()); assertTrue(c.has("a") && c.has("b"))
+    }
+
+    /** Two phones in one car; one then joins its recording with another drive. That one is not left out with it on the other phone. */
+    @Test fun aDriveJoinedToOneRecordedTwice_isNotHidden() = runBlocking {
+        val a = Device("one"); val b = Device("two")
+        a.drive("mine", 900, raw = true); b.drive("theirs", 900, raw = true); b.drive("more", 600, raw = true)
+        b.trips.merge(b.id("theirs"), b.id("more"))
+        a.gh.syncBoth(); b.gh.syncBoth(); a.gh.syncBoth()
+        val more = b.trips.all().first { it.segmentCount > 1 }.uuid
+        assertTrue("both parts are to be seen", a.has(more)); assertEquals(b.all()[more], a.all()[more])
+    }
+
+    /** Deleted while its line on the roads came from the other phone, and brought back by Undo. */
+    @Test fun aRoadLineThatCameWhileItWasDeleted_isTakenAfterUndo() = runBlocking {
+        val (a, b) = pair()
+        val undo = b.trips.merge(b.id("b"), b.id("a"))!!
+        val gone = if (b.has("a")) "b" else "a"
+        a.trips.replaceSegments(a.id(gone), a.trips.segments(a.id(gone)).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) })
+        a.gh.syncBoth(); b.gh.syncBoth()
+        real += 60_000; b.trips.undo(undo)
+        settled(a, b)
+        assertTrue(listOf(a, b).all { d -> d.trips.segments(d.id(gone)).all { it.data.roads != null } })
+    }
+
     @Test fun lookedUpDetails_cutOffAnywhere_arriveWhole() = runBlocking {
         val (a, b) = pair()
         look(a, "a"); look(a, "b")
