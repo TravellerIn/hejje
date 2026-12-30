@@ -5,6 +5,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,6 +57,11 @@ import com.canis.hejje.engine.EngineRun
 import com.canis.hejje.engine.EngineTrip
 import com.canis.hejje.engine.Lane
 import com.canis.hejje.ui.ObdFormat
+import com.canis.hejje.ui.components.GraphEnds
+import com.canis.hejje.ui.components.GraphTime
+import com.canis.hejje.ui.components.graphTime
+import com.canis.hejje.ui.detail.ChartSeries
+import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.roundToInt
 
 /** Each mood's colour on the graph. */
@@ -176,7 +182,7 @@ fun EngineRest(
 
 /** The engine's moods along the drive, a lane each, joined where one gave way to the next; tap one to see the moment. */
 @Composable
-fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
+fun MoodGraph(trip: EngineTrip, f: Formatter, /** The other graphs of the trip, for this one to be in line with them. */ chart: ChartSeries? = null, cursorAt: Long? = null, onMoment: (EngineRun?) -> Unit) {
     val lanes = Lane.entries.filter { trip.ms(it) > 0 }
     val runs = trip.runs
     if (lanes.isEmpty() || runs.isEmpty()) return
@@ -186,6 +192,9 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
     val row = 40.dp
     val night = night()
     val span = (trip.end - trip.start).coerceAtLeast(1).toFloat()
+    fun along(t: Long) = if (chart != null && chart.size > 1) chart.at(t) else (t - trip.start) / span
+    val over = remember(chart, f) { chart?.over(f) }
+    val palette = LocalPalette.current
     val names = lanes.map { stringResource(it.label()) }
     val describe = lanes.indices.joinToString(". ") { names[it] + " " + f.duration(trip.ms(lanes[it])) }
     Column(Modifier.fillMaxWidth()) {
@@ -200,14 +209,22 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
             }
             Canvas(
                 Modifier.weight(1f).height(row * lanes.size).semantics { contentDescription = describe }
-                    .pointerInput(trip) {
+                    .pointerInput(trip, chart) {
+                        // Dragged along, it goes from one mood to the next.
+                        detectHorizontalDragGestures { change, _ ->
+                            val at = change.position.x / size.width
+                            val hit = runs.firstOrNull { at in along(it.from)..along(it.to) } ?: return@detectHorizontalDragGestures
+                            if (hit != picked) { picked = hit; onMoment(hit) }
+                        }
+                    }
+                    .pointerInput(trip, chart) {
                         detectTapGestures { p ->
                             val rowPx = with(density) { row.toPx() }
                             val lane = lanes.getOrNull((p.y / rowPx).toInt())
-                            val at = trip.start + (p.x / size.width * span).toLong()
-                            val slack = (with(density) { 16.dp.toPx() } / size.width * span).toLong()
-                            val hit = runs.filter { it.lane == lane && at in (it.from - slack)..(it.to + slack) }
-                                .minByOrNull { if (at in it.from..it.to) 0L else minOf(kotlin.math.abs(at - it.from), kotlin.math.abs(at - it.to)) }
+                            val at = p.x / size.width
+                            val slack = with(density) { 16.dp.toPx() } / size.width
+                            val hit = runs.filter { it.lane == lane && at in (along(it.from) - slack)..(along(it.to) + slack) }
+                                .minByOrNull { if (at in along(it.from)..along(it.to)) 0f else minOf(kotlin.math.abs(at - along(it.from)), kotlin.math.abs(at - along(it.to))) }
                             picked = if (hit == picked) null else hit
                             onMoment(picked)
                         }
@@ -215,7 +232,9 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
             ) {
                 val rowPx = row.toPx()
                 val thick = 8.dp.toPx()
-                fun x(t: Long) = (t - trip.start) / span * size.width
+                fun x(t: Long) = along(t) * size.width
+                graphTime(over, palette.night, colors.onSurfaceVariant)
+                if (cursorAt != null && cursorAt in trip.start..trip.end) x(cursorAt).let { drawLine(colors.onSurface, Offset(it, 0f), Offset(it, size.height), 2.dp.toPx()) }
                 fun y(l: Lane) = (lanes.indexOf(l) + .5f) * rowPx
                 lanes.forEach { l -> drawLine(colors.outlineVariant.copy(alpha = .35f), Offset(0f, y(l)), Offset(size.width, y(l)), 1.dp.toPx()) }
                 // Soft curves where one mood gave way to the next.
@@ -243,10 +262,7 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, onMoment: (EngineRun?) -> Unit) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 84.dp, top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(f.time(trip.start), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            Text(f.time(trip.end), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-        }
+        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.time(trip.start), f.time(trip.end)), Modifier.padding(start = 84.dp))
         val p = picked
         if (p == null) {
             Text(

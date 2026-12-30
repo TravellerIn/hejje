@@ -79,8 +79,11 @@ object MapStyle {
 
     fun backgroundColor(dark: Boolean): String = (if (dark) this.dark else light).background
 
+    /** Which names a map carries: all of them, only towns and cities (for a small picture), or none. */
+    enum class Names { ALL, TOWNS, NONE }
+
     /** @param withTiles false gives just the plain background (used when tiles are not wanted). */
-    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null): String {
+    fun json(dark: Boolean, withTiles: Boolean = true, night: Night? = null, land: Season.Land? = null, names: Names = Names.ALL): String {
         val c = if (night != null) real else if (dark) this.dark else light
         val layers = ArrayList<String>()
         fun hex(rgb: Int) = String.format(java.util.Locale.US, "#%06X", rgb)
@@ -148,13 +151,17 @@ object MapStyle {
                 within(night.areas)?.let { layers += lights(WHOLE, it, night.from) { s -> w(*s) } }
                 if (night.parts) layers += lights(NIGHT, null, night.from) { s -> w(*s) }
             }
-            label(
-                "road-label", "transportation_name", """["in",["get","class"],["literal",["primary","secondary","tertiary","trunk","motorway","minor"]]]""",
-                "11", c.labelMinor, minzoom = 14, line = true,
-            )
-            label("place-small", "place", """["in",["get","class"],["literal",["suburb","neighbourhood","village","hamlet","quarter"]]]""", "11.5", c.labelMinor, minzoom = 11)
-            label("place-town", "place", """["==",["get","class"],"town"]""", "13", c.label, minzoom = 8)
-            label("place-city", "place", """["==",["get","class"],"city"]""", "15", c.label, minzoom = 4, maxzoom = 14)
+            if (names == Names.ALL) {
+                label(
+                    "road-label", "transportation_name", """["in",["get","class"],["literal",["primary","secondary","tertiary","trunk","motorway","minor"]]]""",
+                    "11", c.labelMinor, minzoom = 14, line = true,
+                )
+                label("place-small", "place", """["in",["get","class"],["literal",["suburb","neighbourhood","village","hamlet","quarter"]]]""", "11.5", c.labelMinor, minzoom = 11)
+            }
+            if (names != Names.NONE) {
+                label("place-town", "place", """["==",["get","class"],"town"]""", "13", c.label, minzoom = 8)
+                label("place-city", "place", """["==",["get","class"],"city"]""", "15", c.label, minzoom = 4, maxzoom = 14)
+            }
         }
         val sources = if (withTiles) """"ofm":{"type":"vector","url":"$TILES","attribution":"$ATTRIBUTION"}""" +
             // Half as sharp as they come: a quarter of the download, and hills are soft anyway.

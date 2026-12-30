@@ -25,12 +25,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.theme.LocalPalette
 
 @Composable
@@ -40,13 +42,14 @@ fun SettingRow(
     chevron: Boolean = false,
     enabled: Boolean = true,
     inset: androidx.compose.ui.unit.Dp = ScreenPadding,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 60.dp)
-            .padding(horizontal = inset, vertical = 10.dp),
+        Modifier.rowTile(inset).clickable(enabled = enabled, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) Icon(icon, null, Modifier.padding(end = 16.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f))
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -58,8 +61,7 @@ fun SettingRow(
 @Composable
 fun SwitchRow(title: String, summary: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp)
-            .padding(horizontal = ScreenPadding, vertical = 10.dp),
+        Modifier.rowTile().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

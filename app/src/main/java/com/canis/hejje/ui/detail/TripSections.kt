@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,7 +144,7 @@ internal fun SpeedSection(s: TripStats, f: Formatter, chart: @Composable () -> U
 /** [SpeedSection] with its chart. One readout serves this and the height chart: the moment [selected], its speed and height. */
 @Composable
 internal fun TripSpeed(s: TripStats, chart: ChartSeries, selected: Int, onSelect: (Int) -> Unit, f: Formatter, description: String?, hint: Int = R.string.detail_chart_hint) = SpeedSection(s, f) {
-    SpeedChart(chart.speeds, selected, onSelect = onSelect, formatter = f, description = description ?: stringResource(R.string.detail_speed))
+    SpeedChart(chart.speeds, selected, onSelect = onSelect, formatter = f, description = description ?: stringResource(R.string.detail_speed), over = remember(chart, f) { chart.over(f) })
     val on = selected in 0 until chart.size
     Text(
         if (on) {
@@ -174,7 +175,7 @@ internal fun TripElevation(s: TripStats, chart: ChartSeries, selected: Int, onSe
         SeriesChart(
             chart.alts, low, high, f.height(high), f.height(low),
             stringResource(R.string.detail_elevation_chart_description, f.height(lo), f.height(hi)),
-            selected = selected, onSelect = onSelect, valueLabel = { f.height(it) },
+            selected = selected, onSelect = onSelect, valueLabel = { f.height(it) }, over = remember(chart, f) { chart.over(f) },
         )
     }
 }
@@ -209,6 +210,8 @@ internal fun StyleSection(
     unset: Boolean = false,
     /** Hard braking could have been seen; null: not known, and then nothing is said of there being none. */
     seen: Boolean? = true,
+    /** The other graphs of the trip, for this one to be in line with them. */
+    chart: ChartSeries? = null,
 ) {
     if (passenger || unset) {
         // Someone else drove: nothing here would describe you. Or the vehicle is not said yet, and
@@ -278,7 +281,7 @@ internal fun StyleSection(
             events, s.start, s.end, picked, onPick, f,
             accelLabel = stringResource(R.string.hard_accel_short) + "  " + accelText,
             brakeLabel = stringResource(R.string.hard_brake_short) + "  " + brakeText,
-            cursorAt = cursorAt,
+            cursorAt = cursorAt, chart = chart,
         )
     }
 }

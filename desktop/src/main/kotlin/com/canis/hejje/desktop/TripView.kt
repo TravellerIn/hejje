@@ -1,5 +1,9 @@
 package com.canis.hejje.desktop
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -49,55 +53,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.produceState
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
-import com.canis.hejje.data.SettingsData
-import com.canis.hejje.domain.Coverage
-import com.canis.hejje.domain.PrivacyZones
-import com.canis.hejje.domain.StartGap
-import com.canis.hejje.domain.Wildlife
-import com.canis.hejje.domain.Zone
-import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.data.ExtraForm
+import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.held
-import com.canis.hejje.domain.Extras
-import com.canis.hejje.ui.detail.GroundState
-import com.canis.hejje.ui.detail.LandSection
-import com.canis.hejje.ui.detail.RoadSection
-import com.canis.hejje.ui.detail.faultCodes
-import com.canis.hejje.ui.detail.MySighting
-import com.canis.hejje.ui.detail.UsualSection
-import com.canis.hejje.ui.detail.UsualState
-import com.canis.hejje.ui.detail.WildPlaceSheet
-import com.canis.hejje.ui.detail.WildState
-import com.canis.hejje.ui.detail.WildlifeSection
-import com.canis.hejje.ui.detail.startGapText
-import com.canis.hejje.ui.map.PartSlider
-import com.canis.hejje.ui.map.RouteSketch
-import com.canis.hejje.ui.map.TripMap
-import com.canis.hejje.ui.map.WildMark
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import com.canis.hejje.domain.BackupZone
+import com.canis.hejje.domain.Coverage
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.Places
-import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.PrivacyZones
+import com.canis.hejje.domain.StartGap
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.Timeline
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.domain.Wildlife
+import com.canis.hejje.domain.Zone
 import com.canis.hejje.engine.EngineTrip
 import com.canis.hejje.engine.EngineVoice
 import com.canis.hejje.obd.IntakeTrend
@@ -114,21 +91,34 @@ import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.Tone
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ChartSeries
+import com.canis.hejje.ui.detail.GroundState
 import com.canis.hejje.ui.detail.IntakeSection
+import com.canis.hejje.ui.detail.LandSection
+import com.canis.hejje.ui.detail.MySighting
 import com.canis.hejje.ui.detail.ObdSections
+import com.canis.hejje.ui.detail.RoadSection
 import com.canis.hejje.ui.detail.RouteSection
 import com.canis.hejje.ui.detail.StyleSection
 import com.canis.hejje.ui.detail.TimeSection
 import com.canis.hejje.ui.detail.TripElevation
 import com.canis.hejje.ui.detail.TripSpeed
 import com.canis.hejje.ui.detail.TripTimeline
+import com.canis.hejje.ui.detail.UsualSection
+import com.canis.hejje.ui.detail.UsualState
+import com.canis.hejje.ui.detail.WildPlaceSheet
+import com.canis.hejje.ui.detail.WildState
+import com.canis.hejje.ui.detail.WildlifeSection
 import com.canis.hejje.ui.detail.cruisingText
+import com.canis.hejje.ui.detail.faultCodes
+import com.canis.hejje.ui.detail.startGapText
 import com.canis.hejje.ui.engine.EngineRest
 import com.canis.hejje.ui.engine.MoodGraph
+import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEdge
@@ -136,19 +126,27 @@ import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.OverlayButton
+import com.canis.hejje.ui.map.RouteSketch
+import com.canis.hejje.ui.map.TripMap
+import com.canis.hejje.ui.map.WildMark
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** All a trip's page shows, worked out once off the main thread, as the Android app does it. */
 private class Opened(
@@ -218,7 +216,6 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     val places = LocalPlaces.current
     val palette = LocalPalette.current
     val colors = MaterialTheme.colorScheme
-    val small = MaterialTheme.typography.titleMedium
     // Edits outlive the page: another trip may be opened before they are written.
     fun edit(change: (Library) -> Unit) = container.scope.launch(Dispatchers.IO) { change(lib); desk.changed() }
     val trip = o.page.row.trip
@@ -270,10 +267,11 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     }
     var wildPlace by remember { mutableIntStateOf(-1) }
     var part by remember { mutableIntStateOf(0) }
+    var follow by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // Showing a place shows it in the light it had then.
-    fun showPartAt(time: Long) { sky.scene?.let { part = it.partAt(time) } }
+    fun showPartAt(time: Long) { if (part != 0) sky.scene?.takeIf { it.parts.isNotEmpty() }?.let { part = it.partAt(time) } }
 
-    val pick: (Int) -> Unit = { selected = it; spot = null; picked = null; if (part != 0) chart.times.getOrNull(it)?.let { t -> sky.scene?.let { s -> part = s.partAt(t) } } }
+    val pick: (Int) -> Unit = { selected = it; spot = null; picked = null; chart.times.getOrNull(it)?.let(::showPartAt); if (it in 0 until chart.size) follow = chart.lat[it] to chart.lon[it] }
 
     // A wheel has no moment of letting go: once it rests, the sheet goes on to the nearest of its heights.
     LaunchedEffect(sheet) {
@@ -290,14 +288,13 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             var drawn by remember { mutableStateOf(false) }
             if (o.routes.isNotEmpty() && sky.ready) TripMap(
                 routes = o.routes, modifier = Modifier.fillMaxSize(), bySpeed = bySpeed, byFuel = byFuel, markers = o.markers, highlight = highlight, dashed = o.gapLine,
-                description = stringResource(R.string.detail_map_description, title), focus = focus, light = sky.scene, ground = sky.ground, part = part, frame = frame, centre = centre,
+                description = stringResource(R.string.detail_map_description, title), focus = focus, follow = follow, scene = sky.scene, ground = sky.ground, part = part, frame = frame, centre = centre,
                 onDrawn = { drawn = true }, wild = marks, onWild = { mark -> mark.drop(1).toLong().let { if (mark[0] == 'w') wildPlace = it.toInt() else to(Over.Sighting(number, it)) } },
             )
             // The route itself is there from the first moment; the map comes in behind it.
             AnimatedVisibility(!drawn, enter = EnterTransition.None, exit = fadeOut(tween(260, delayMillis = 120))) { RouteSketch(o.routes, o.markers, frame, Modifier.fillMaxSize()) }
             RouteColour(o, f, frame, byFuel, bySpeed, hasFuel, Modifier.align(Alignment.BottomStart)) { speed, fuel -> container.scope.launch { container.settings.update { it.copy(routeBySpeed = speed, routeByFuel = fuel) } } }
         },
-        middle = { sky.scene?.parts?.takeIf { it.isNotEmpty() }?.let { PartSlider(it, part, f) { p -> part = p } } },
         end = {
             var menu by remember { mutableStateOf(false) }
             Box {
@@ -328,6 +325,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         },
         more = R.string.sheet_more, backLeaves = true,
         head = {
+            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p } }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -340,17 +338,18 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     ) {
         item(key = "figures") {
             val parked = com.canis.hejje.ui.detail.parkedMs(trip.stoppedMs, o.cover)
-            StatRow {
-                StatTile(stringResource(R.string.stat_distance), f.distance(trip.distanceM), Modifier.weight(1f), small)
-                StatTile(com.canis.hejje.ui.detail.timeLabel(parked), com.canis.hejje.ui.detail.timeText(trip.driveMs, parked, f), Modifier.weight(1f), small)
-                StatTile(stringResource(R.string.stat_moving), f.duration(trip.movingMs), Modifier.weight(1f), small)
+            StatRow(last = false) {
+                StatTile(stringResource(R.string.stat_distance), f.distance(trip.distanceM), Modifier.weight(1f), tone = Tone.DISTANCE)
+                StatTile(com.canis.hejje.ui.detail.timeLabel(parked), com.canis.hejje.ui.detail.timeText(trip.driveMs, parked, f), Modifier.weight(1f), tone = Tone.TIME)
+                StatTile(stringResource(R.string.stat_moving), f.duration(trip.movingMs), Modifier.weight(1f))
             }
-            StatRow {
-                StatTile(stringResource(R.string.stat_avg_speed), f.speed(trip.avgMovingSpeed), Modifier.weight(1f), small)
-                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
-                StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
+            StatRow(first = false) {
+                StatTile(stringResource(R.string.stat_avg_speed), f.speed(trip.avgMovingSpeed), Modifier.weight(1f))
+                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f))
+                StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
             }
         }
+        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f)?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
         o.gap?.let { gap -> item(key = "gap") { Text(startGapText(gap, o.gapM, f), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } }
         o.page.twin?.let { other ->
             item(key = "twin") {
@@ -364,9 +363,9 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             }
         }
         item(key = "tags") {
-            FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (t in (known.orEmpty() + o.page.row.tags).distinctBy { it.lowercase() }) { val on = o.page.row.tags.any { it.equals(t, true) }; Chip(on, t) { edit { it.setTag(id, t, !on) } } }
-                FilterChip(false, { newTag = true }, { Text(stringResource(R.string.detail_new_tag)) }, leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) })
+                Pick(false, { newTag = true }, { Text(stringResource(R.string.detail_new_tag)) }, leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) })
             }
         }
         item(key = "note") {
@@ -401,19 +400,19 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             StyleSection(
                 o.stats, f, o.events, picked,
                 onPick = { e ->
-                    picked = e; spot = e?.let { it.lat to it.lon }; focus = e?.let { listOf(it.lat to it.lon) }
+                    picked = e; spot = e?.let { it.lat to it.lon }; if (e != null) { follow = e.lat to e.lon; showPartAt(e.at) }
                     if (e != null && chart.size > 0) selected = chart.times.indices.minBy { abs(chart.times[it] - e.at) }
                 },
-                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset, seen = o.cover.hardSeen,
+                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset, seen = o.cover.hardSeen, chart = chart,
             )
         }
-        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd), o.cover.healthRead) { IntakeSection(o.intake, selected, pick) } }
+        if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd), o.cover.healthRead) { IntakeSection(o.intake, selected, pick, remember(chart, f) { chart.over(f) }) } }
         item(key = "route") { RouteSection(o.stats.shape, f) }
         if (o.engine != null && o.obd != null && settings.showEngine) item(key = "engine") {
             val context = LocalContext.current
             val lines = remember(o, f) { EngineVoice.trip(context, o.engine, f) }
             EngineRest(o.engine.main, lines) {
-                MoodGraph(o.engine, f) { run ->
+                MoodGraph(o.engine, f, chart, chart.times.getOrNull(selected)) { run ->
                     if (run == null) { focus = null; spot = null; return@MoodGraph }
                     val points = chart.times.indices.filter { chart.times[it] in run.from..run.to }.map { chart.lat[it] to chart.lon[it] }
                     if (chart.size > 0) selected = chart.times.indices.minBy { abs(chart.times[it] - (run.from + run.to) / 2) }

@@ -11,10 +11,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -32,7 +32,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -44,6 +43,7 @@ import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -128,7 +128,7 @@ class ScreensTest {
     /** Waits until [text] is on screen (also lets the splash fade and transitions finish). */
     /** Waits for the Trips tab with its list fully loaded, so taps and navigation don't race the list. */
     private fun awaitTrips() {
-        await("This week")
+        rule.home()
         rule.waitUntil("the trip list to load", 20_000) {
             rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -187,14 +187,16 @@ class ScreensTest {
         rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performTouchInput { swipeDown() }
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         shot("small-insights")
+        rule.onNodeWithContentDescription("Trips").performClick()
+        awaitTrips()
         rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         shot("small-settings")
         // The live cluster, recording.
-        rule.onNodeWithText("Trips").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
         awaitTrips()
         val controller = app.container.controller
         rule.runOnUiThread { controller.manualStart() }
@@ -247,16 +249,18 @@ class ScreensTest {
         shot("detail-timeline")
         rule.onNodeWithContentDescription("Show more of the trip").performClick()
         rule.mainClock.advanceTimeBy(2_000)
-        // Name the parked stop with your own purpose; it becomes a stop with a reminder bell.
+        // Say what the parked stop was, in one's own word: it is a moment on the timeline, and the word is there the next time.
         scrollTo("Name")
         rule.onNodeWithText("Name").performClick()
-        await("What was this stop?")
-        rule.onNodeWithText("What for?", substring = true).performTextInput("Fuel")
-        shot("detail-name-sheet")
-        rule.onNodeWithText("Save").performClick()
-        rule.waitUntil(20_000) { runBlocking { app.container.db.zones().all().any { it.purpose == "Fuel" } } }
-        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Reminder on", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        shot("detail-timeline-bell")
+        await("What was this?")
+        shot("moment-sheet")
+        rule.onNodeWithText("Other").performClick()
+        rule.onNodeWithText("Your word for it").performTextInput("Temple")
+        rule.onNodeWithText("Save").performScrollTo().performClick()
+        rule.waitUntil(20_000) { runBlocking { app.container.db.moments().all().any { it.kind == "Temple" } } }
+        await("Temple")
+        assertTrue(runBlocking { app.container.moments.ownKinds.first() }.contains("Temple"))
+        shot("detail-timeline-moment")
         scrollTo("Time by speed")
         shot("detail-light-2")
         scrollTo("Elevation")
@@ -288,12 +292,8 @@ class ScreensTest {
         return listOf(a.segment(), b.segment())
     }
 
-    private val slider = hasContentDescription("Part of the trip on the map")
-
-    private fun slider(name: String) = rule.waitUntil(20_000) {
-        rule.onAllNodes(slider and androidx.compose.ui.test.SemanticsMatcher(name) { androidx.compose.ui.semantics.SemanticsProperties.StateDescription in it.config && it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription].startsWith(name) })
-            .fetchSemanticsNodes().isNotEmpty()
-    }
+    /** Waits until the map shows [part] of the drive. */
+    private fun shows(part: String) = rule.waitUntil(part, 20_000) { rule.onAllNodes(hasText(part) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
 
     private fun openDrive(segments: List<Segment>) {
         runBlocking {
@@ -309,16 +309,16 @@ class ScreensTest {
         await("Distance")
     }
 
-    @Test fun driveThroughNightAndDay_hasASlider_andTheMapFillsTheScreen() {
+    @Test fun driveThroughNightAndDay_hasItsParts_andTheMapFillsTheScreen() {
         openDrive(thereAndBack(4, 9))
-        slider("Whole trip")
+        shows("Whole trip")
         shot("detail-parts")
-        // Slid along to the right end, it shows the day; tapped in the middle, the night.
-        rule.onNode(slider).performTouchInput { swipeRight(width * 0.1f, width * 0.95f, 300) }
-        slider("Day 1")
+        rule.onNodeWithText("Day 1").performClick()
+        shows("Day 1")
+        await("The map shows Day 1")
         shot("detail-day")
-        rule.onNode(slider).performTouchInput { click() }
-        slider("Night 1")
+        rule.onNodeWithText("Night 1").performClick()
+        shows("Night 1")
         rule.onNodeWithContentDescription("Full screen map").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Shrink map").assertExists()
@@ -387,6 +387,7 @@ class ScreensTest {
 
     @Test fun tripPage_isPulledUpAndDownOverTheMap() {
         openDrive(thereAndBack(4, 9))
+        shows("Whole trip")
         val name = rule.onAllNodesWithText("Yelahanka", substring = true).onFirst()
         fun top() = name.fetchSemanticsNode().boundsInRoot.top
         fun pull(up: Boolean) {
@@ -400,7 +401,12 @@ class ScreensTest {
         val up = top()
         assertTrue("$up above $middle", up < middle - 100)
         shot("detail-up")
+        // Its handle goes on through the three views: the page, the map, and both.
         rule.onNodeWithContentDescription("Show more of the map").performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        assertTrue(top() > middle + 100)
+        shot("detail-down")
+        rule.onNodeWithContentDescription("Show more of the trip").performClick()
         rule.mainClock.advanceTimeBy(2_000)
         assertEquals(middle, top(), 2f)
         pull(up = false)
@@ -486,9 +492,12 @@ class ScreensTest {
         rule.onNodeWithText("Wildlife").assertDoesNotExist()
     }
 
-    @Test fun oneLightAllAlong_hasNoSlider() {
+    @Test fun oneLightAllAlong_canBeSeenInIt() {
         openDrive(thereAndBack(10, 14))
-        rule.onNode(slider).assertDoesNotExist()
+        shows("Whole trip")
+        rule.onNodeWithText("By day").performClick()
+        await("in the light it had")
+        rule.onNodeWithText("Day 1").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "+night") fun tripDetail_dark() {
@@ -511,7 +520,7 @@ class ScreensTest {
 
     private fun allRoads(name: String) {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         rule.onNodeWithText("All").performClick()
         await("Since")
@@ -541,7 +550,7 @@ class ScreensTest {
 
     @Test fun insights_showsTotalsCalendarAndTags() {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         shot("insights-light-1")
         // Every section follows the period: all time has every tag.
@@ -562,7 +571,7 @@ class ScreensTest {
 
     @Test @Config(qualifiers = "+night") fun insights_dark() {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         shot("insights-dark")
     }
@@ -681,7 +690,7 @@ class ScreensTest {
 
     @Test fun stretch_comparesEveryDriveBetweenTwoPoints() {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         // New segments start from the Segments section at the end of Insights.
         scrollTo("New segment")
@@ -762,7 +771,7 @@ class ScreensTest {
         // The drive brought its map up by itself. Back goes to the trips and stays there; the card opens it again.
         fromLiveToTrips()
         rule.mainClock.advanceTimeBy(2_000)
-        rule.onNodeWithContentDescription("Live map").performClick()
+        rule.onAllNodesWithContentDescription("Live map").onFirst().performClick()
         await("Tiger Reserve · drive gently")
         rule.onNodeWithContentDescription("GPS signal", substring = true).assertIsDisplayed()
         shot(name)
@@ -778,7 +787,7 @@ class ScreensTest {
             // Also from the full map, back is the trips.
             rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Live map").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithContentDescription("Live map").performClick()
+            rule.onAllNodesWithContentDescription("Live map").onFirst().performClick()
             await("Tiger Reserve · drive gently")
         }
         // The drive ends: the page closes by itself.
@@ -889,7 +898,7 @@ class ScreensTest {
 
     @Test fun insights_findsSegmentsInTheDrives_andStarringOneSavesIt() {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         scrollTo("New segment")
         // Every seeded drive leaves Home on the same road: that stretch is found on the phone.
@@ -1123,7 +1132,7 @@ class OnboardingTest {
         shot("onboarding-2")
         // Skip every step; the app must still be usable without any permission.
         var guard = 0
-        while (rule.onAllNodesWithText("This week").fetchSemanticsNodes().isEmpty() && guard++ < 12) {
+        while (rule.onAllNodesWithContentDescription("Start drive").fetchSemanticsNodes().isEmpty() && guard++ < 12) {
             // The background-location notice Play reviews, shot so its wording can be checked.
             if (rule.onAllNodesWithText("Allow it all the time").fetchSemanticsNodes().isNotEmpty()) shot("onboarding-background")
             if (rule.onAllNodesWithText("Add your vehicle").fetchSemanticsNodes().isNotEmpty()) shot("onboarding-vehicle")
@@ -1139,7 +1148,7 @@ class OnboardingTest {
             rule.mainClock.advanceTimeBy(600)
             rule.waitForIdle()
         }
-        await("This week")
+        rule.home()
         rule.waitUntil(20_000) { rule.onAllNodesWithText("No trips yet", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("trips-empty")
         rule.onNodeWithText("Set up your vehicle").performClick()

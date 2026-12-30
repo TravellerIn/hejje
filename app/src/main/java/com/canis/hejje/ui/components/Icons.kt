@@ -49,6 +49,11 @@ object HejjeIcons {
         moveTo(9f, 4.5f); lineTo(3.5f, 7f); verticalLineTo(19.5f); lineTo(9f, 17f); lineTo(15f, 19.5f); lineTo(20.5f, 17f); verticalLineTo(4.5f); lineTo(15f, 7f); close()
         moveTo(9f, 4.5f); verticalLineTo(17f); moveTo(15f, 7f); verticalLineTo(19.5f)
     }
+    val Sun = icon("Sun") {
+        circle(12f, 12f, 4f)
+        for ((x, y) in listOf(1f to 0f, .707f to .707f, 0f to 1f, -.707f to .707f, -1f to 0f, -.707f to -.707f, 0f to -1f, .707f to -.707f)) { moveTo(12 + x * 7f, 12 + y * 7f); lineTo(12 + x * 9f, 12 + y * 9f) }
+    }
+    val Moon = icon("Moon") { moveTo(19.5f, 14f); curveTo(13f, 17f, 7f, 11f, 10f, 4.5f); curveTo(1.5f, 7f, 3f, 20f, 12f, 20f); curveTo(15.5f, 20f, 18.5f, 17.5f, 19.5f, 14f); close() }
     val Pause = icon("Pause") { moveTo(8.5f, 5.5f); verticalLineTo(18.5f); moveTo(15.5f, 5.5f); verticalLineTo(18.5f) }
     val Resume = icon("Resume") { moveTo(8f, 5.5f); lineTo(18f, 12f); lineTo(8f, 18.5f); close() }
     val Mark = icon("Mark") {

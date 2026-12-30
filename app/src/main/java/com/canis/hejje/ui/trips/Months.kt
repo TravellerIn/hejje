@@ -48,7 +48,7 @@ fun tripMonths(groups: List<DayGroup>): List<TripMonth> {
 @Composable
 internal fun MonthSheet(months: List<TripMonth>, f: Formatter, onDismiss: () -> Unit, onMonth: (TripMonth) -> Unit) {
     val name = DateTimeFormatter.ofPattern("LLLL yyyy", LocalConfiguration.current.locales[0])
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Text(
             stringResource(R.string.trips_months), style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp).semantics { heading() },

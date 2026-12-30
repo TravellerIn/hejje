@@ -28,8 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,43 +47,34 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.Insights
-import com.canis.hejje.domain.Totals
 import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.Wordmark
-import com.canis.hejje.ui.trips.Dash
 import com.canis.hejje.ui.trips.TripCard
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 fun dayOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -101,7 +90,7 @@ class TripsMemory {
     val list = LazyListState()
 }
 
-/** The Android app's Trips tab: the week, the tags, then each day's trips. */
+/** The Android app's Trips tab: the state of the backup, the tags, then each day's trips. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, searches: Int, chosen: String?, onSync: () -> Unit, open: (String) -> Unit) {
@@ -118,10 +107,6 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
     val lib = desk.library
     val scope = rememberCoroutineScope()
     val tags by loaded(lib, state.version) { lib.usedTags() }
-    val week by loaded(lib, state.version, LocalDate.now()) {
-        val from = Insights.weekStart(LocalDate.now())
-        lib.trips(Filter(from = from, twins = false), 10_000).map { it.trip }.let { w -> Totals(w.size, w.sumOf { it.distanceM }, w.sumOf { it.movingMs }, w.sumOf { it.driveMs }) }
-    }
     LaunchedEffect(searches) { if (searches > memory.searches) { memory.searches = searches; searching = true; delay(50); runCatching { focus.requestFocus() } } }
     val now by rememberUpdatedState(chosen)
     LaunchedEffect(filter, state.version) {
@@ -146,7 +131,7 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
         val i = rows.indexOfFirst { it.id == now } + d
         if (i in rows.indices) {
             open(rows[i].id)
-            // The week's card and the tags come first, and each day has a heading.
+            // The card and the tags come first, and each day has a heading.
             scope.launch { list.animateScrollToItem((i + days.keys.toList().indexOf(dayOf(rows[i].start)) + 1).coerceAtLeast(0)) }
         }
         true
@@ -159,7 +144,7 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
         Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (!searching) {
-                    item(key = "week") { WeekCard(week ?: Totals(), state, f, onSync) { keys.sync() } }
+                    item(key = "top") { SyncCard(state, f, onSync) { keys.sync() } }
                     val names = tags.orEmpty()
                     if (names.isNotEmpty()) item(key = "tags") {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 4.dp), Arrangement.spacedBy(8.dp)) {
@@ -176,18 +161,18 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
                 days.entries.forEachIndexed { index, (day, trips) ->
                     stickyHeader(key = "day-$day") {
                         Row(
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 6.dp),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 10.dp),
                             Arrangement.SpaceBetween,
                         ) {
-                            Text(f.dayLabel(day, LocalDate.now()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+                            Text(f.dayLabel(day, LocalDate.now()), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                             Text(f.distance(trips.sumOf { it.distanceM }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    for (t in trips) item(key = t.id) {
+                    trips.forEachIndexed { i, t -> item(key = t.id) {
                         // The one open beside the list has the accent's edge.
                         val on = if (t.id == chosen) Modifier.border(2.dp, LocalPalette.current.accent, CardShape) else Modifier
-                        TripCard(t.item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).then(on), settings.fuelUnit(t.vehicle, t.start)) { open(t.id) }
-                    }
+                        TripCard(t.item, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp).then(on), settings.fuelUnit(t.vehicle, t.start), first = i == 0 || t.id == chosen, last = i == trips.lastIndex || t.id == chosen) { open(t.id) }
+                    } }
                 }
             }
             VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
@@ -195,32 +180,18 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
     }
 }
 
-/** The card at the top of the Android app's Trips tab. Where the phone has the parked car and Start, this has the sync. */
+/** The card at the top of the Android app's Trips tab. Where the phone has the parked car, this has the sync. */
 @Composable
-private fun WeekCard(week: Totals, state: Desk.State, f: Formatter, more: () -> Unit, sync: () -> Unit) {
-    val dash = Dash
-    val shape = RoundedCornerShape(24.dp)
+private fun SyncCard(state: Desk.State, f: Formatter, more: () -> Unit, sync: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Column(
-        Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 12.dp).fillMaxWidth()
-            .shadow(6.dp, shape, ambientColor = dash.panelAmbient, spotColor = dash.panelSpot).clip(shape)
-            .background(Brush.verticalGradient(listOf(dash.panelTop, dash.panelBottom))).border(1.dp, dash.edge, shape)
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 18.dp),
+        Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer).padding(20.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.this_week).uppercase(), Modifier.weight(1f), style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp), color = LocalPalette.current.accentText, maxLines = 1)
-            Wordmark(TextStyle(fontSize = 22.sp, color = dash.text), dash.accent)
-        }
-        Text(
-            buildAnnotatedString { append(f.distanceValue(week.distanceM)); withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium)) { append(" " + f.distanceUnit) } },
-            Modifier.padding(top = 2.dp), style = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp), color = dash.text, maxLines = 1,
-        )
-        Text(
-            if (week.trips == 0) stringResource(R.string.week_none) else stringResource(R.string.week_line, pluralStringResource(R.plurals.trip_count, week.trips, week.trips), f.duration(week.movingMs)),
-            style = TextStyle(fontSize = 13.sp), color = dash.muted,
-        )
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = more).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(syncLine(state, f), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (state.error != null && !state.offline) MaterialTheme.colorScheme.error else dash.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = dash.muted)
+        Wordmark(TextStyle(fontSize = 28.sp, color = ink), LocalPalette.current.accentText)
+        Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = more).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(syncLine(state, f), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (state.error != null && !state.offline) MaterialTheme.colorScheme.error else ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = ink)
         }
         Button(if (state.connected) sync else more, Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp), enabled = state.busy == null) {
             Text(if (!state.connected) "Connect to GitHub" else stringResource(if (state.busy == null) R.string.github_sync_now else R.string.github_syncing), style = MaterialTheme.typography.titleSmall)
@@ -241,10 +212,7 @@ internal fun syncLine(s: Desk.State, f: Formatter): String = when {
 }
 
 @Composable
-internal fun Chip(on: Boolean, text: String, click: () -> Unit) = FilterChip(
-    on, click, { Text(text, maxLines = 1) },
-    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
-)
+internal fun Chip(on: Boolean, text: String, click: () -> Unit) = Pick(on, click, { Text(text, maxLines = 1) })
 
 /** A chip that opens a list to choose one from. */
 @Composable

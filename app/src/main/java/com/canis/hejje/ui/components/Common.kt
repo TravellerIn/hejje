@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,17 +59,24 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
@@ -195,16 +205,34 @@ fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground,
 )
 
+private val WITH_UNIT = Regex("^(.*\\d)( ?)([^\\d\\s]+)$")
+
+/** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter. */
+private fun figure(value: String, muted: Color): AnnotatedString {
+    val quiet = SpanStyle(fontSize = .66.em, fontWeight = FontWeight.SemiBold)
+    val cut = value.indexOf(" / ").takeIf { it > 0 && value.any { c -> c.isLetter() } } ?: value.length
+    return buildAnnotatedString {
+        val m = WITH_UNIT.matchEntire(value.take(cut))
+        if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3]) } }
+        if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(value.substring(cut)) }
+    }
+}
+
+/** The colour of a [StatTile]: distance and time stand out in the figures of a trip. */
+enum class Tone { PLAIN, DISTANCE, TIME }
+
 /** Label above a value: the building block of every stats grid. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueStyle: TextStyle = FigureStyle) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueStyle: TextStyle = FigureStyle, tone: Tone = Tone.PLAIN) {
+    val colors = MaterialTheme.colorScheme
+    val ink = when (tone) { Tone.PLAIN -> colors.onSurface; Tone.DISTANCE -> colors.onPrimaryContainer; Tone.TIME -> colors.onSecondaryContainer }
     Column(
-        modifier.fillMaxHeight().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 14.dp, vertical = 12.dp)
+        modifier.fillMaxHeight().clip(TileShape).background(when (tone) { Tone.PLAIN -> colors.surfaceContainerLow; Tone.DISTANCE -> colors.primaryContainer; Tone.TIME -> colors.secondaryContainer }).padding(horizontal = 14.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) {},
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink, maxLines = 2)
         Spacer(Modifier.height(2.dp))
-        Text(value, style = valueStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+        Text(figure(value, if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink), style = valueStyle, color = ink, maxLines = 2)
     }
 }
 
@@ -315,5 +343,41 @@ fun StatGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) =
     val rows = tiles.chunked(2)
     rows.forEachIndexed { i, row ->
         StatRow(first = i == 0, last = i == rows.lastIndex) { row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) } }
+    }
+}
+
+/** Whether the rows below stand in a [RowGroup], which gives them their edges. */
+val LocalRowGroup = staticCompositionLocalOf { false }
+
+/** Rows that belong together: tiles close to each other, rounded as one. */
+@Composable
+fun RowGroup(modifier: Modifier = Modifier, inset: Dp = ScreenPadding, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalRowGroup provides true) {
+        Column(modifier.padding(horizontal = inset).fillMaxWidth().clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
+    }
+
+/** The ground of one row: a tile of a [RowGroup], or one on its own, [inset] from the page's edge. */
+@Composable
+fun Modifier.rowTile(inset: Dp = ScreenPadding): Modifier {
+    val grouped = LocalRowGroup.current
+    return (if (grouped) this else padding(horizontal = inset, vertical = 4.dp)).fillMaxWidth()
+        .clip(RoundedCornerShape(if (grouped) 6.dp else 20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+}
+
+/** A row that opens something: a mark, its name with a line below, and what stands at its end. */
+@Composable
+fun LinkRow(title: String, summary: String? = null, icon: ImageVector? = null, end: String? = null, chevron: Boolean = true, inset: Dp = ScreenPadding, onClick: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.rowTile(inset).clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = muted)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = muted)
+        }
+        if (end != null) Text(end, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText)
+        if (chevron) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = muted)
     }
 }

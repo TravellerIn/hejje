@@ -1,20 +1,30 @@
 package com.canis.hejje.ui.search
 
-import com.canis.hejje.domain.Garage
 import android.content.Context
 import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canis.hejje.AppContainer
+import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
+import com.canis.hejje.data.toMoment
+import com.canis.hejje.data.toPlace
+import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.MapHit
+import com.canis.hejje.domain.Moment
+import com.canis.hejje.domain.Moments
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.SearchTrip
 import com.canis.hejje.domain.TripNear
 import com.canis.hejje.domain.TripSearch
 import com.canis.hejje.domain.TripTrack
+import com.canis.hejje.domain.Zone
+import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.map.MapRoute
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,14 +36,12 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import com.canis.hejje.data.toPlace
-import com.canis.hejje.domain.Zone
-import com.canis.hejje.domain.Geo
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** One result: the trip, why it matched, and how near it came to the place found on the map. */
 class SearchRow(val trip: TripWithTags, val why: String?, val near: TripNear.Near?)
+
+/** A moment that was found, and the trip it was marked on. */
+class FoundMoment(val moment: Moment, val trip: TripEntity?)
 
 /** Searching the map for the typed text (keyboard Search): what was found and how near counts. */
 data class MapSearch(
@@ -176,6 +184,19 @@ class SearchViewModel(private val container: AppContainer) : ViewModel() {
             Triple(SearchRow(t, text[id]?.why, near[id]), score, t.trip.startTime)
         }.sortedWith(compareByDescending<Triple<SearchRow, Double, Long>> { it.second }.thenByDescending { it.third }).map { it.first }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The moments the typed words are about, latest first, each with the trip it was marked on (null: on none). Only while the filters leave all trips in. */
+    val moments: StateFlow<List<FoundMoment>> = combine(container.db.moments().observe(), container.trips.trips, query, filtersFlow) { all, trips, q, fl ->
+        if (q.isBlank() || fl.any) return@combine emptyList()
+        val zone = ZoneId.systemDefault()
+        all.map { it.toMoment() }.sortedByDescending { it.time }.mapNotNull { m ->
+            val day = Insights.dayOf(m.time, zone)
+            val kind = MomentIcons.label(container.app.resources, m.kind)
+            val dates = listOf(day.dayOfMonth.toString(), day.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()), day.year.toString())
+            if (!Moments.matches(q, listOf(kind, m.name, m.note) + dates)) return@mapNotNull null
+            FoundMoment(m, trips.firstOrNull { m.time in it.trip.startTime..it.trip.endTime }?.trip)
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private fun distanceRange(index: Int): ClosedFloatingPointRange<Double>? {
         if (index < 0) return null

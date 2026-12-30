@@ -1,6 +1,8 @@
 package com.canis.hejje.ui.detail
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
+import com.canis.hejje.ui.components.GraphEnds
+import com.canis.hejje.ui.components.GraphTime
+import com.canis.hejje.ui.components.graphTime
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.abs
 import kotlin.math.max
@@ -39,7 +44,7 @@ import kotlin.math.max
 @Composable
 fun HardEventsChart(
     events: List<HardEvent>, start: Long, end: Long, selected: HardEvent?, onSelect: (HardEvent?) -> Unit, f: Formatter,
-    accelLabel: String, brakeLabel: String, cursorAt: Long? = null,
+    accelLabel: String, brakeLabel: String, cursorAt: Long? = null, chart: ChartSeries? = null,
 ) {
     val accel = LocalPalette.current.accent
     val brake = LocalPalette.current.brake
@@ -47,53 +52,60 @@ fun HardEventsChart(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val top = max(0.4f, events.maxOf { it.g } * 1.15f)
     val span = (end - start).coerceAtLeast(1)
-    val label = MaterialTheme.typography.labelSmall
+    val label = MaterialTheme.typography.labelMedium
+    val ink = MaterialTheme.colorScheme.onSurface
+    val palette = LocalPalette.current
+    val over = remember(chart, f) { chart?.over(f) }
+    // In line with the graphs above it when it is one of a trip's.
+    fun along(t: Long) = if (chart != null && chart.size > 1) chart.at(t) else ((t - start).toFloat() / span).coerceIn(0f, 1f)
     Column {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Legend(accel, accelLabel)
             Legend(brake, brakeLabel)
         }
         Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("+%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.TopStart))
-            Text("−%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.BottomStart))
             Canvas(
-                Modifier.fillMaxWidth().height(150.dp).padding(start = 42.dp)
+                Modifier.fillMaxWidth().height(150.dp)
                     .semantics { contentDescription = "${events.count { !it.brake }} / ${events.count { it.brake }}" }
-                    .pointerInput(events) {
-                        detectTapGestures { p ->
+                    .pointerInput(events, chart) {
+                        fun near(p: Offset): HardEvent? {
                             val mid = size.height / 2f
-                            val near = events.minByOrNull { e ->
-                                val x = (e.at - start).toFloat() / span * size.width
-                                val y = mid - (if (e.brake) -e.g else e.g) / top * mid
-                                abs(x - p.x) + abs(y - p.y) * .5f
-                            }
-                            val hit = near?.let { e -> abs((e.at - start).toFloat() / span * size.width - p.x) < 28.dp.toPx() }
-                            onSelect(if (hit == true) near else null)
+                            return events.minByOrNull { e -> abs(along(e.at) * size.width - p.x) + abs(mid - (if (e.brake) -e.g else e.g) / top * mid - p.y) * .5f }
+                                ?.takeIf { abs(along(it.at) * size.width - p.x) < 28.dp.toPx() }
+                        }
+                        detectTapGestures { onSelect(near(it)) }
+                    }
+                    .pointerInput(events, chart) {
+                        // Dragged along, it goes from one to the next.
+                        var last: HardEvent? = null
+                        detectHorizontalDragGestures { change, _ ->
+                            val e = events.minBy { abs(along(it.at) * size.width - change.position.x) }
+                            if (e != last) { last = e; onSelect(e) }
                         }
                     },
             ) {
                 val mid = size.height / 2f
+                graphTime(over, palette.night, muted)
                 drawLine(axis, Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx())
                 // Guides at the labelled ± values.
-                for (y in listOf(1f, size.height - 1f)) drawLine(axis, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+                for (y in listOf(1f, size.height - 1f)) drawLine(axis, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 6.dp.toPx())))
                 if (cursorAt != null && cursorAt in start..end) {
-                    val x = (cursorAt - start).toFloat() / span * size.width
-                    drawLine(muted.copy(alpha = .6f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                    val x = along(cursorAt) * size.width
+                    drawLine(ink, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
                 }
                 for (e in events) {
-                    val x = (e.at - start).toFloat() / span * size.width
+                    val x = along(e.at) * size.width
                     val y = mid - (if (e.brake) -e.g else e.g) / top * mid
                     val c = if (e.brake) brake else accel
-                    drawLine(c.copy(alpha = .5f), Offset(x, mid), Offset(x, y), 2.dp.toPx())
+                    drawLine(c.copy(alpha = .6f), Offset(x, mid), Offset(x, y), 2.5.dp.toPx())
                     drawCircle(c, if (e == selected) 7.dp.toPx() else 5.dp.toPx(), Offset(x, y))
-                    if (e == selected) drawCircle(c, 11.dp.toPx(), Offset(x, y), style = Stroke(2.dp.toPx()))
+                    if (e == selected) drawCircle(c, 11.dp.toPx(), Offset(x, y), style = Stroke(2.4.dp.toPx()))
                 }
             }
+            Text("+%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.TopStart).padding(start = 4.dp, top = 4.dp))
+            Text("−%.1f g".format(top), style = label, color = muted, modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(start = 42.dp, top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(f.time(start), style = label, color = muted)
-            Text(f.time(end), style = label, color = muted)
-        }
+        GraphEnds(over ?: GraphTime(emptyList(), emptyList(), f.time(start), f.time(end)))
         if (selected != null) {
             Text(
                 stringResource(

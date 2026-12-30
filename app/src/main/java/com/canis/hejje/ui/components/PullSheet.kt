@@ -1,10 +1,5 @@
 package com.canis.hejje.ui.components
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -17,15 +12,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import com.canis.hejje.ui.theme.LocalReduceMotion
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 
 /**
  * A page pulled up and down over what is behind it, resting at one of three heights. The page itself
@@ -64,6 +64,9 @@ class PullSheet internal constructor(private val scope: CoroutineScope, saved: M
             animate(top, at(stop), velocity, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) { v, _ -> top = v.coerceIn(stops[0], stops[2]) }
         }
     }
+
+    /** The next of the three heights, for a tap on its handle: from half way up to the page alone, then the map alone, and back. */
+    fun step() = go(when (rest) { Stop.MIDDLE -> Stop.UP; Stop.UP -> Stop.DOWN; Stop.DOWN -> Stop.MIDDLE })
 
     /** Moves with the finger; returns how much of [by] was used. */
     internal fun drag(by: Float): Float {

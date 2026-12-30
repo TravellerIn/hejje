@@ -5,6 +5,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,6 +70,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -84,6 +90,7 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.domain.Insights
+import com.canis.hejje.domain.Moment
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.TimelineEntry
@@ -91,11 +98,13 @@ import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.Tone
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.countUp
@@ -111,15 +120,18 @@ import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapLook
 import com.canis.hejje.ui.map.MapSizeButton
 import com.canis.hejje.ui.map.OverlayButton
-import com.canis.hejje.ui.map.PartSlider
+import com.canis.hejje.ui.map.PartPicker
 import com.canis.hejje.ui.map.RecentreButton
 import com.canis.hejje.ui.map.RouteSketch
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.map.WildMark
 import com.canis.hejje.ui.map.mapFrame
+import com.canis.hejje.ui.map.partText
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.share.PaperMap
 import com.canis.hejje.ui.share.ShareCard
+import com.canis.hejje.ui.share.SharePage
 import com.canis.hejje.ui.share.TripReport
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
@@ -127,10 +139,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private enum class EditMode { TRIM, SPLIT }
 
@@ -180,7 +190,6 @@ fun TripDetailScreen(
     val msgMerged = stringResource(R.string.detail_merged)
     val msgFailed = stringResource(R.string.detail_edit_failed)
     val msgGpxSaved = stringResource(R.string.detail_gpx_saved)
-    val msgPdfSaved = stringResource(R.string.detail_pdf_saved)
     val shareTitle = stringResource(R.string.action_share)
     val labelDistance = stringResource(R.string.stat_distance)
     val labelDuration = stringResource(R.string.stat_duration)
@@ -200,65 +209,72 @@ fun TripDetailScreen(
     val places = com.canis.hejje.ui.LocalPlaces.current
     val title = trip?.let { tripTitle(it, f, places) }.orEmpty()
     val res = androidx.compose.ui.platform.LocalResources.current
-    val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        val t = state.item?.trip
-        val s = state.stats
-        if (uri == null || t == null || s == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val hidden = vm.zones()
-            val names = vm.timelineNames.names.value
-            // Hidden places stay out of the report, as on the share card: the route is cut and their names left out.
-            fun named(lat: Double, lon: Double, name: String?) = if (PrivacyZones.inside(lat, lon, hidden)) res.getString(R.string.pdf_private) else name
-            val content = TripReport.Content(
-                title = if (PrivacyZones.inside(t.startLat, t.startLon, hidden) || PrivacyZones.inside(t.endLat, t.endLon, hidden)) {
-                    Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy"))
-                } else title,
-                date = Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + "  ·  " + f.time(t.startTime) + " – " + f.time(t.endTime) +
-                    "  ·  " + state.settings.vehicle(t.vehicleId).tripLabel(context, t.passenger),
-                stats = s, cruising = t.cruising,
-                routes = state.segments.flatMap { PrivacyZones.trim(it.data.route, hidden) },
-                timeline = state.timeline.map { e ->
-                    when (e) {
-                        is TimelineEntry.Point -> {
-                            val kind = res.getString(
-                                when (e.kind) { TimelineEntry.Kind.START -> R.string.tl_start; TimelineEntry.Kind.PARKED -> R.string.stop_parked; TimelineEntry.Kind.UNRECORDED -> R.string.stat_unrecorded; TimelineEntry.Kind.END -> R.string.tl_finish },
-                            )
-                            val name = named(
-                                e.lat, e.lon,
-                                Places.placeAt(e.lat, e.lon, places)?.name
-                                    ?: (if (e.kind == TimelineEntry.Kind.START) t.startPlace else null)
-                                    ?: (if (e.kind == TimelineEntry.Kind.END) t.endPlace else null)
-                                    ?: names[PlaceRepository.keyOf(e.lat, e.lon)],
-                            )
-                            TripReport.Row(f.time(e.time), name ?: kind, if (e.kind == TimelineEntry.Kind.PARKED || e.kind == TimelineEntry.Kind.UNRECORDED) kind + " · " + f.duration(e.durationMs) else kind)
-                        }
-                        is TimelineEntry.Leg -> TripReport.Row(
-                            "", "",
-                            listOf(
-                                f.distance(e.distanceM), f.duration(e.end - e.start),
-                                res.getString(R.string.tl_avg, f.speed(e.avgSpeed)), res.getString(R.string.tl_top, f.speed(e.maxSpeed)),
-                            ).joinToString(" · "),
-                        )
-                    }
-                },
-                speeds = state.chart.speeds, alts = state.chart.alts,
-                events = if (t.passenger || state.settings.vehicle(t.vehicleId).unset) emptyList() else HardEvents.of(state.segments, state.settings.vehicle(t.vehicleId)).filterNot { PrivacyZones.inside(it.lat, it.lon, hidden) },
-                obd = if (state.settings.obdEnabled && !t.passenger) state.obd else null,
-                passenger = t.passenger, unset = state.settings.vehicle(t.vehicleId).unset,
-                baro = t.baro, tags = item?.tags?.map { it.name }.orEmpty(), note = t.note,
-                gapNote = state.startGap?.let { startGapText(res, it, state.startGapM, f) }.orEmpty(),
-                cover = vm.cover.value,
-            )
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri)!!.use { TripReport.write(context, content, f, it) } }.isSuccess
+    /** The trip as its report tells it. Hidden places stay out: the route is cut and their names left out. */
+    suspend fun report(): TripReport.Content? {
+        val t = state.item?.trip ?: return null
+        val s = state.stats ?: return null
+        val hidden = vm.zones()
+        val names = vm.timelineNames.names.value
+        // Hidden places stay out of the report, as on the share card: the route is cut and their names left out.
+        fun named(lat: Double, lon: Double, name: String?) = if (PrivacyZones.inside(lat, lon, hidden)) res.getString(R.string.pdf_private) else name
+        fun row(e: TimelineEntry): TripReport.Row = when (e) {
+            is TimelineEntry.Point -> {
+                val kind = res.getString(
+                    when (e.kind) { TimelineEntry.Kind.START -> R.string.tl_start; TimelineEntry.Kind.PARKED -> R.string.stop_parked; TimelineEntry.Kind.UNRECORDED -> R.string.stat_unrecorded; TimelineEntry.Kind.END -> R.string.tl_finish },
+                )
+                val name = named(
+                    e.lat, e.lon,
+                    Places.placeAt(e.lat, e.lon, places)?.name
+                        ?: (if (e.kind == TimelineEntry.Kind.START) t.startPlace else null)
+                        ?: (if (e.kind == TimelineEntry.Kind.END) t.endPlace else null)
+                        ?: names[PlaceRepository.keyOf(e.lat, e.lon)],
+                )
+                TripReport.Row(f.time(e.time), name ?: kind, if (e.kind == TimelineEntry.Kind.PARKED || e.kind == TimelineEntry.Kind.UNRECORDED) kind + " · " + f.duration(e.durationMs) else kind)
             }
-            undo.show(if (ok) msgPdfSaved else msgFailed)
+            is TimelineEntry.Leg -> TripReport.Row(
+                "", "",
+                listOf(
+                    f.distance(e.distanceM), f.duration(e.end - e.start),
+                    res.getString(R.string.tl_avg, f.speed(e.avgSpeed)), res.getString(R.string.tl_top, f.speed(e.maxSpeed)),
+                ).joinToString(" · "),
+            )
         }
+        // Moments keep their number on the map, in the order they came; those in private places stay out.
+        val marked = vm.moments.value.filter { m -> m.lat == null || m.lon == null || !PrivacyZones.inside(m.lat, m.lon, hidden) }
+        val numbers = marked.withIndex().associate { (n, m) -> m.id to "${n + 1}" }
+        val rows = state.timeline.map { e -> (if (e is TimelineEntry.Point) e.time else (e as TimelineEntry.Leg).start) to row(e) } +
+            marked.map { m ->
+                val kind = MomentIcons.label(res, m.kind)
+                m.time to TripReport.Row(f.time(m.time), m.name.ifEmpty { kind }, listOf(if (m.name.isEmpty()) "" else kind, m.note).filter { it.isNotEmpty() }.joinToString(" · "), numbers[m.id])
+            }
+        return TripReport.Content(
+            title = if (PrivacyZones.inside(t.startLat, t.startLon, hidden) || PrivacyZones.inside(t.endLat, t.endLon, hidden)) {
+                Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy"))
+            } else title,
+            date = Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) + "  ·  " + f.time(t.startTime) + " – " + f.time(t.endTime) +
+                "  ·  " + state.settings.vehicle(t.vehicleId).tripLabel(context, t.passenger),
+            stats = s, cruising = t.cruising,
+            routes = state.segments.flatMap { PrivacyZones.trim(it.data.route, hidden) },
+            timeline = rows.sortedBy { it.first }.map { it.second },
+            marks = marked.mapNotNull { m -> if (m.lat != null && m.lon != null) PaperMap.Mark(m.lat, m.lon, numbers.getValue(m.id)) else null },
+            speeds = state.chart.speeds, alts = state.chart.alts,
+            events = if (t.passenger || state.settings.vehicle(t.vehicleId).unset) emptyList() else HardEvents.of(state.segments, state.settings.vehicle(t.vehicleId)).filterNot { PrivacyZones.inside(it.lat, it.lon, hidden) },
+            obd = if (state.settings.obdEnabled && !t.passenger) state.obd else null,
+            passenger = t.passenger, unset = state.settings.vehicle(t.vehicleId).unset,
+            baro = t.baro, tags = item?.tags?.map { it.name }.orEmpty(), note = t.note,
+            gapNote = state.startGap?.let { startGapText(res, it, state.startGapM, f) }.orEmpty(),
+            cover = vm.cover.value,
+        )
     }
+    var sharing by rememberSaveable { mutableStateOf(false) }
     // A stop or leg tapped in the timeline: where the map flies to, and the stop's spot.
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     // Naming a parked stop from the timeline.
     var naming by remember { mutableStateOf<TimelineEntry.Point?>(null) }
+    val moments by vm.moments.collectAsStateWithLifecycle()
+    var saying by remember { mutableStateOf<Moment?>(null) }
+    // Where a finger on a graph is: the map goes along.
+    var follow by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var spot by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The map can fill the screen; it shows the drive's own light, the whole of it or one day or night at a time.
     val usual by vm.usual.collectAsStateWithLifecycle()
@@ -269,13 +285,14 @@ fun TripDetailScreen(
     val hiding by vm.hiding.collectAsStateWithLifecycle()
     var wildPlace by rememberSaveable { mutableIntStateOf(-1) }
     // The animals of each wild part of the drive, loosely in it (without the land, one on the road), and the user's own.
-    val marks = remember(wild, mine, hiding) {
+    val marks = remember(wild, mine, moments, hiding) {
         wild.places.flatMapIndexed { i, p ->
             val s = p.found.stretch
             if (p.spots.isEmpty()) listOfNotNull(p.found.mark?.let { WildMark("w$i", s.lat, s.lon, it, false, s.time, beside = true) })
             else Wildlife.shown(p.found).zip(p.spots).mapIndexed { n, (animal, at) -> WildMark("w$i", at.first, at.second, animal, false, s.time, rank = n) }
         } +
-            mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hiding) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) }
+            mine.filterNot { PrivacyZones.inside(it.entity.lat, it.entity.lon, hiding) }.map { WildMark("m${it.entity.id}", it.entity.lat, it.entity.lon, it.animal, true, it.passed) } +
+            moments.mapNotNull { m -> m.lat?.let { la -> m.lon?.let { lo -> WildMark("k${m.id}", la, lo, null, true, m.time, moment = m.kind) } } }.filterNot { PrivacyZones.inside(it.lat, it.lon, hiding) }
     }
     val sky by vm.sky.collectAsStateWithLifecycle()
     val sheet = rememberPullSheet()
@@ -284,10 +301,10 @@ fun TripDetailScreen(
     var part by rememberSaveable { mutableIntStateOf(0) }
     var look by remember { mutableStateOf(MapLook()) }
     BackHandler(full) { sheet.go(PullSheet.Stop.MIDDLE) }
-    StatusIcons(if (sky.scene != null) look.topDark else null)
+    StatusIcons(look.topDark)
     val centre = remember { MapCentre() }
-    // Showing a place shows it in the light it had then.
-    fun showPartAt(time: Long) { sky.scene?.let { part = it.partAt(time) } }
+    // While one day or night is shown, a place in another one brings that one.
+    fun showPartAt(time: Long) { if (part != 0) sky.scene?.takeIf { it.parts.isNotEmpty() }?.let { part = it.partAt(time) } }
     val highlightIndex = if (edit != null) editPoint else selected
     val highlight = spot ?: state.chart.takeIf { highlightIndex in 0 until it.size }?.let { it.lat[highlightIndex] to it.lon[highlightIndex] }
 
@@ -297,13 +314,24 @@ fun TripDetailScreen(
         val height = constraints.maxHeight.toFloat()
         val navigation = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         var headPx by rememberSaveable { mutableIntStateOf(0) }
+        var touched by remember { mutableFloatStateOf(0f) }
+        // Up, the page has the screen, with a strip of the map behind the buttons.
+        val strip = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
         val up = with(density) {
             val low = height - (if (headPx > 0) headPx.toFloat() else 96.dp.toPx()) - navigation.toPx()
-            remember(height, low) {
-                maxOf(height * 0.32f, 230.dp.toPx()).coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
+            remember(height, low, strip) {
+                strip.toPx().coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
             }
         }
-        val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(sheet.rest)).toDp() })
+        // With the page all the way up the map is a strip: it comes down half way, and what was touched stays in view.
+        fun showMap() {
+            if (sheet.rest != PullSheet.Stop.UP) return
+            val at = sheet.at(PullSheet.Stop.MIDDLE) + touched
+            val over = at - (height - with(density) { 200.dp.toPx() })
+            sheet.go(PullSheet.Stop.MIDDLE)
+            if (over > 0) scope.launch { list.animateScrollBy(over) }
+        }
+        val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(if (sheet.rest == PullSheet.Stop.UP) PullSheet.Stop.MIDDLE else sheet.rest)).toDp() })
         // Read by a screen reader, the list scrolls without a finger: the sheet comes up with it.
         LaunchedEffect(list) {
             snapshotFlow { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
@@ -322,16 +350,16 @@ fun TripDetailScreen(
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = mapReady && state.routes.isNotEmpty() && sky.ready,
+                    visible = mapReady && state.routes.isNotEmpty(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
                     exit = androidx.compose.animation.ExitTransition.None,
                 ) {
                     TripMap(
                         routes = state.routes, modifier = Modifier.fillMaxSize(),
                         bySpeed = bySpeed, byFuel = byFuel, markers = state.markers, highlight = highlight, dashed = state.startGapLine,
-                        description = stringResource(R.string.detail_map_description, title), focus = focus,
-                        light = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
-                        wild = marks, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { if (id[0] == 'w') wildPlace = it.toInt() else onSighting(it) } },
+                        description = stringResource(R.string.detail_map_description, title), focus = focus, follow = follow,
+                        scene = sky.scene, ground = sky.ground, part = part, frame = frame, onLook = { look = it }, centre = centre, onDrawn = { mapDrawn = true },
+                        wild = marks, onWild = { id -> haptics.tick(); id.drop(1).toLong().let { when (id[0]) { 'w' -> wildPlace = it.toInt(); 'k' -> saying = moments.firstOrNull { m -> m.id == it }; else -> onSighting(it) } } },
                     )
                 }
                 // The route itself is there from the first moment; the map comes in behind it.
@@ -340,8 +368,8 @@ fun TripDetailScreen(
                     exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(260, delayMillis = 120)),
                 ) { RouteSketch(state.routes, state.markers, frame, Modifier.fillMaxSize()) }
             }
-            // These ride on the sheet's edge.
-            Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
+            // These ride on the sheet's edge, and go when it comes up to the buttons on top.
+            if (sheet.top > up + with(density) { 96.dp.toPx() }) Box(Modifier.fillMaxSize().offset { IntOffset(0, (sheet.top - height).roundToInt()) }) {
                 // The route's colour: speed, then fuel economy (trips with OBD fuel figures), then plain;
                 // a small legend beside the chip shows the colour scale.
                 RecentreButton(centre, Modifier.align(Alignment.BottomEnd).padding(end = ScreenPadding, bottom = MapEdge + MapButton + 8.dp + frame.bottom))
@@ -416,8 +444,9 @@ fun TripDetailScreen(
                 }
             }
             Surface(
-                Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.background, shadowElevation = 4.dp,
+                Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll)
+                    .pointerInput(Unit) { awaitEachGesture { touched = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.y } },
+                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), color = colors.background, shadowElevation = 4.dp,
             ) {
             LazyColumn(
                 Modifier.fillMaxSize().imePadding().onlyHeadWhenDown(sheet, headPx, colors.background), list,
@@ -433,11 +462,14 @@ fun TripDetailScreen(
                         Box(
                             Modifier.align(Alignment.CenterHorizontally).size(64.dp, 24.dp)
                                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {
-                                    sheet.go(if (sheet.rest == PullSheet.Stop.MIDDLE) PullSheet.Stop.UP else PullSheet.Stop.MIDDLE)
+                                    sheet.step()
                                 }.semantics { contentDescription = pull },
                             contentAlignment = Alignment.TopCenter,
                         ) { Box(Modifier.padding(top = 8.dp).size(32.dp, 4.dp).clip(CircleShape).background(colors.outlineVariant)) }
-                        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                        // Its place is kept while the light is worked out, so that the name does not jump.
+                        if (!sky.ready) Spacer(Modifier.height(62.dp))
+                        sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
+                        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                         val zone = ZoneId.systemDefault()
                         // The row is as tall as its touch target, so the gaps around the text come with it.
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -464,18 +496,17 @@ fun TripDetailScreen(
                         }
                     }
                     val parkedMs = parkedMs(trip.stoppedMs, cover)
-                    StatRow {
-                        val small = MaterialTheme.typography.titleMedium
-                        StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), small)
-                        StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f), small)
+                    StatRow(last = false) {
+                        StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), tone = Tone.DISTANCE)
+                        StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1f), tone = Tone.TIME)
+                        StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f))
                     }
-                    StatRow {
-                        val small = MaterialTheme.typography.titleMedium
-                        StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f), small)
+                    StatRow(first = false) {
+                        StatTile(labelAvg, f.speed(countUp(trip.avgMovingSpeed)), Modifier.weight(1f))
+                        StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f))
+                        StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
                     }
+                    sky.scene?.let { partText(it, part, f) }?.let { Text(it, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
                     // Started by motion: the first part isn't in the figures above, and the page says so.
                     state.startGap?.let { gap ->
                         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Top) {
@@ -491,7 +522,7 @@ fun TripDetailScreen(
                 // The car's figures, only with OBD on and for trips the adapter saw.
                 val obdStats = if (state.settings.obdEnabled && !trip.passenger) state.obd else null
                 item(key = "tags") {
-                    FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.allTags.forEach { tag ->
                             val on = item.tags.any { it.id == tag.id }
                             Pick(
@@ -526,22 +557,26 @@ fun TripDetailScreen(
                 val stats = state.stats
                 if (stats != null) {
                     val chart = state.chart
-                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null; if (part != 0) chart.times.getOrNull(it)?.let(::showPartAt) }
+                    val pick: (Int) -> Unit = { if (it != selected) haptics.tick(); selected = it; spot = null; picked = null
+                        chart.times.getOrNull(it)?.let(::showPartAt)
+                        if (it in 0 until chart.size) { follow = chart.lat[it] to chart.lon[it]; showMap() }
+                    }
                     item(key = "timeline") {
                         TimeSection(stats, f, cover) {
-                            if (state.timeline.size > 2) {
+                            if (state.timeline.size > 2 || moments.isNotEmpty()) {
                                 val names by vm.timelineNames.names.collectAsStateWithLifecycle()
                                 val lookups = timelineLookups(state.timeline, trip.startPlace, trip.endPlace)
                                 LaunchedEffect(lookups) { vm.timelineNames.lookUp(lookups) }
                                 Spacer(Modifier.height(8.dp))
                                 TripTimeline(
                                     state.timeline, names, trip.startPlace, trip.endPlace, f,
-                                    onName = { naming = it },
+                                    onName = { naming = it }, moments = moments, onMoment = { haptics.tick(); saying = it },
                                 ) { points, at, time ->
                                     haptics.tick()
                                     showPartAt(time)
                                     focus = points
                                     spot = at
+                                    showMap()
                                 }
                             }
                         }
@@ -573,19 +608,19 @@ fun TripDetailScreen(
                                 picked = e
                                 // Show where it happened on the map, and line the other charts up with it.
                                 spot = e?.let { it.lat to it.lon }
-                                focus = e?.let { listOf(it.lat to it.lon) }
+                                if (e != null) { haptics.tick(); follow = e.lat to e.lon; showPartAt(e.at); showMap() }
                                 if (e != null && chart.size > 0) {
                                     selected = chart.times.indices.minBy { kotlin.math.abs(chart.times[it] - e.at) }
                                 }
                             },
                             cursorAt = chart.times.getOrNull(selected),
-                            passenger = trip.passenger, unset = vehicle.unset, seen = cover?.hardSeen,
+                            passenger = trip.passenger, unset = vehicle.unset, seen = cover?.hardSeen, chart = chart,
                         )
                     }
                     if (obdStats != null) item(key = "obd") {
                         val intake by vm.intake.collectAsStateWithLifecycle()
                         val codes by vm.codes.collectAsStateWithLifecycle()
-                        ObdSections(obdStats, f, codes, cover?.healthRead) { IntakeSection(intake, selected, pick) }
+                        ObdSections(obdStats, f, codes, cover?.healthRead) { IntakeSection(intake, selected, pick, remember(chart, f) { chart.over(f) }) }
                     }
                     item(key = "route") { RouteSection(stats.shape, f) }
                     // The engine rests here, past everything else; only when the adapter saw the drive.
@@ -594,9 +629,11 @@ fun TripDetailScreen(
                         val context = LocalContext.current
                         val lines = remember(engine, f) { com.canis.hejje.engine.EngineVoice.trip(context, engine, f) }
                         com.canis.hejje.ui.engine.EngineRest(engine.main, lines) {
-                            com.canis.hejje.ui.engine.MoodGraph(engine, f) { run ->
+                            com.canis.hejje.ui.engine.MoodGraph(engine, f, chart, chart.times.getOrNull(selected)) { run ->
                                 if (run == null) { focus = null; spot = null; return@MoodGraph }
                                 haptics.tick()
+                                showMap()
+                                showPartAt((run.from + run.to) / 2)
                                 val points = vm.pointsBetween(run.from, run.to)
                                 focus = points
                                 spot = points.getOrNull(points.size / 2)
@@ -615,36 +652,9 @@ fun TripDetailScreen(
         // Floating buttons over the map.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = ScreenPadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             OverlayButton(HejjeIcons.Back, stringResource(R.string.action_back)) { if (full) sheet.go(PullSheet.Stop.MIDDLE) else onBack() }
-            // The days and nights of the drive, only when it had both.
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-                sky.scene?.parts?.takeIf { it.isNotEmpty() }?.let { PartSlider(it, part, f) { p -> haptics.tick(); part = p } }
-            }
+            Spacer(Modifier.weight(1f))
             Row {
-                OverlayButton(HejjeIcons.Share, shareTitle) {
-                    val t = trip ?: return@OverlayButton
-                    haptics.confirm()
-                    scope.launch {
-                        val zones = vm.zones()
-                        val vehicleOfTrip = (context.applicationContext as com.canis.hejje.HejjeApp).container.trips.vehicleOf(t.vehicleId)
-                        val bitmap = withContext(Dispatchers.Default) {
-                            ShareCard.render(
-                                context, state.segments.flatMap { PrivacyZones.trim(it.data.route, zones) },
-                                // Place names could reveal a hidden place, so the card shows only the date and time.
-                                date = Insights.dayOf(t.startTime, ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE · d MMM yyyy")),
-                                time = "${f.time(t.startTime)} – ${f.time(t.endTime)}",
-                                distance = t.distanceM / if (f.miles) 1609.344 else 1000.0,
-                                unit = f.distanceUnit.uppercase(),
-                                stats = listOf(
-                                    ShareCard.Stat(labelDuration, f.duration(t.driveMs)), ShareCard.Stat(labelShareAvg, f.speed(t.avgMovingSpeed)),
-                                    ShareCard.Stat(labelTop, f.speed(t.maxSpeed)),
-                                    if (vehicleOfTrip.hasFluidity(t.passenger) && vm.cover.value?.hardSeen != false) ShareCard.Stat(labelFluidity, "${t.smoothness}/100")
-                                    else ShareCard.Stat(labelMoving, f.duration(t.movingMs)),
-                                ),
-                            )
-                        }
-                        runCatching { ShareCard.share(context, bitmap, shareTitle) }
-                    }
-                }
+                OverlayButton(HejjeIcons.Share, shareTitle) { if (trip != null) { haptics.confirm(); sharing = true } }
                 Spacer(Modifier.width(8.dp))
                 Box {
                     OverlayButton(HejjeIcons.More, stringResource(R.string.action_more)) { menu = true }
@@ -661,14 +671,7 @@ fun TripDetailScreen(
                         entry(R.string.detail_split, state.chart.size > 2) { editPoint = state.chart.size / 2; edit = EditMode.SPLIT }
                         entry(R.string.detail_merge, state.previous != null || state.next != null) { merging = true }
                         HorizontalDivider()
-                        entry(R.string.detail_export_pdf, state.stats != null) {
-                            val day = trip?.let { Insights.dayOf(it.startTime, ZoneId.systemDefault()) } ?: LocalDate.now()
-                            pdf.launch("hejje-$day-${trip?.let { f.time(it.startTime).replace(":", "") }}.pdf")
-                        }
-                        entry(R.string.detail_export_gpx) {
-                            val day = trip?.let { Insights.dayOf(it.startTime, ZoneId.systemDefault()) } ?: LocalDate.now()
-                            gpx.launch("hejje-$day-${trip?.let { f.time(it.startTime).replace(":", "") }}.gpx")
-                        }
+                        entry(R.string.share_trip, state.stats != null) { sharing = true }
                         HorizontalDivider()
                         entry(R.string.action_delete) { vm.delete { u -> haptics.confirm(); undo.show(if (u != null) msgDeleted else msgFailed, u) } }
                     }
@@ -677,13 +680,56 @@ fun TripDetailScreen(
         }
     }
 
+    if (sharing && trip != null) {
+        // Hidden places are cut out before anything is drawn; no name of the trip is on the picture, for it could tell one.
+        var hidden by remember { mutableStateOf<List<com.canis.hejje.domain.Zone>?>(null) }
+        LaunchedEffect(Unit) { hidden = vm.zones() }
+        val card = remember(state.segments, hidden, cover, trip) {
+            hidden?.let { zones ->
+                val zone = ZoneId.systemDefault()
+                val from = Insights.dayOf(trip.startTime, zone)
+                val to = Insights.dayOf(trip.endTime, zone)
+                val day = DateTimeFormatter.ofPattern("EEE d MMM")
+                val year = DateTimeFormatter.ofPattern("EEE d MMM yyyy")
+                ShareCard.Content(
+                    state.segments.flatMap { PrivacyZones.trim(it.data.route, zones) },
+                    if (from == to) "${from.format(year)}, ${f.time(trip.startTime)} – ${f.time(trip.endTime)}"
+                    else "${from.format(if (from.year == to.year) day else year)} ${f.time(trip.startTime)} – ${to.format(year)} ${f.time(trip.endTime)}",
+                    f.distanceValue(trip.distanceM), f.distanceUnit,
+                    listOf(
+                        ShareCard.Stat(labelDuration, f.duration(trip.driveMs)), ShareCard.Stat(labelShareAvg, f.speed(trip.avgMovingSpeed)),
+                        ShareCard.Stat(labelTop, f.speed(trip.maxSpeed)),
+                        if (state.settings.vehicle(trip.vehicleId).hasFluidity(trip.passenger) && cover?.hardSeen != false) ShareCard.Stat(labelFluidity, "${trip.smoothness} / 100")
+                        else ShareCard.Stat(labelMoving, f.duration(trip.movingMs)),
+                    ),
+                )
+            }
+        }
+        val name = "hejje-${Insights.dayOf(trip.startTime, ZoneId.systemDefault())}-${f.time(trip.startTime).replace(":", "").replace(" ", "")}"
+        val cut = hidden.orEmpty().any { z -> state.segments.any { s -> (0 until s.data.route.size).any { i -> com.canis.hejje.domain.Geo.distance(s.data.route.lat[i], s.data.route.lon[i], z.lat, z.lon) < z.radiusM } } }
+        SharePage(card, ::report, f, name, cut, onGpx = { gpx.launch("$name.gpx") }) { sharing = false }
+    }
+
     wild.places.getOrNull(wildPlace)?.let { WildPlaceSheet(it, wild.month, f) { wildPlace = -1 } }
 
-    naming?.let { p ->
-        StopNameSheet(onDismiss = { naming = null }) { purpose, name ->
+    val own by vm.ownKinds.collectAsStateWithLifecycle()
+    val kept = stringResource(R.string.moment_not_marked)
+    val gone = stringResource(R.string.moment_deleted)
+    if (naming != null || saying != null) {
+        val m = saying
+        val stop = naming
+        val names by vm.timelineNames.names.collectAsStateWithLifecycle()
+        val lat = m?.lat ?: stop?.lat
+        val lon = m?.lon ?: stop?.lon
+        val where = if (lat != null && lon != null) Places.placeAt(lat, lon, places)?.name ?: names[PlaceRepository.keyOf(lat, lon)] else null
+        fun close() { naming = null; saying = null }
+        MomentSheet(
+            m, listOfNotNull(where, f.time(m?.time ?: stop!!.time)).joinToString(", "), own, onDismiss = ::close,
+            onDelete = if (m == null) null else ({ haptics.confirm(); close(); vm.deleteMoment(m) { back -> if (back != null) undo.offer(gone) { back() } else undo.show(msgFailed) } }),
+        ) { kind, name, note ->
             haptics.confirm()
-            vm.nameStop(p, purpose, name)
-            naming = null
+            vm.saveMoment(m, stop, kind, name, note) { ok -> if (!ok) undo.show(kept) }
+            close()
         }
     }
 
@@ -739,7 +785,7 @@ fun TripDetailScreen(
         var range by remember(mode) { mutableStateOf(0f..last) }
         var cut by remember(mode) { mutableFloatStateOf(last / 2) }
         val sliderColors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent)
-        ModalBottomSheet(onDismissRequest = { edit = null }, containerColor = colors.surfaceContainerLow) {
+        ModalBottomSheet(onDismissRequest = { edit = null }, containerColor = colors.background) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
                 Text(stringResource(if (mode == EditMode.TRIM) R.string.detail_trim else R.string.detail_split), style = MaterialTheme.typography.titleMedium)
                 Text(

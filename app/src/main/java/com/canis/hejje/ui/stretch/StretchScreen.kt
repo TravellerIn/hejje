@@ -317,7 +317,7 @@ fun StretchScreen(
         val saved = state.saved
         var name by remember { mutableStateOf((saved?.name ?: known).orEmpty().take(NAME_MAX)) }
         val colors = MaterialTheme.colorScheme
-        ModalBottomSheet(onDismissRequest = { naming = false }, containerColor = colors.surfaceContainerLow) {
+        ModalBottomSheet(onDismissRequest = { naming = false }, containerColor = colors.background) {
             Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
                 Text(stringResource(if (saved != null) R.string.segment_rename else R.string.segment_save), style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(

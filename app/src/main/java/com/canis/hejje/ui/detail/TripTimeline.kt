@@ -3,7 +3,6 @@ package com.canis.hejje.ui.detail
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -15,17 +14,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -45,11 +38,13 @@ import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Moment
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TimelineEntry.Kind
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.MomentIcons
+import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.rememberFlags
@@ -106,11 +101,16 @@ internal fun TripTimeline(
     f: Formatter,
     /** Name a parked stop that is not one of your places yet. */
     onName: ((TimelineEntry.Point) -> Unit)? = null,
+    /** What the user marked on the way; [onMoment] opens one. */
+    moments: List<Moment> = emptyList(),
+    onMoment: (Moment) -> Unit = {},
     /** The drive goes on: it ends where the vehicle is now. */
     ongoing: Boolean = false,
     onFocus: (points: List<Pair<Double, Double>>, spot: Pair<Double, Double>?, time: Long) -> Unit,
 ) {
     val places = LocalPlaces.current
+    // Each moment stands after the leg or the stop it fell in.
+    val after = remember(entries, moments) { moments.groupBy { m -> entries.indexOfLast { (if (it is TimelineEntry.Leg) it.start else (it as TimelineEntry.Point).time) <= m.time }.coerceIn(0, (entries.size - 2).coerceAtLeast(0)) } }
     Column(Modifier.fillMaxWidth()) {
         entries.forEachIndexed { i, e ->
             when (e) {
@@ -118,7 +118,7 @@ internal fun TripTimeline(
                     val here = Places.placeAt(e.lat, e.lon, places)
                     // One small control on parked stops: say what it was.
                     val parked = e.kind == Kind.PARKED
-                    val nameIt = if (parked && here == null && onName != null) ({ onName(e) }) else null
+                    val nameIt = if (parked && here == null && onName != null && after[i].isNullOrEmpty()) ({ onName(e) }) else null
                     val name = here?.name
                         ?: (if (e.kind == Kind.START) startName else null)
                         ?: (if (e.kind == Kind.END) endName else null)
@@ -130,6 +130,7 @@ internal fun TripTimeline(
                     onFocus(e.lat.indices.step(step).map { e.lat[it] to e.lon[it] } + (e.lat.last() to e.lon.last()), null, (e.start + e.end) / 2)
                 }
             }
+            after[i]?.sortedBy { it.time }?.forEach { m -> MomentRow(m, last = i == entries.size - 1, f) { onMoment(m) } }
         }
     }
 }
@@ -171,6 +172,24 @@ private fun PointRow(
         if (onName != null) {
             TextButton(onClick = onName) { Text(stringResource(R.string.tl_name), color = LocalPalette.current.accentText) }
         }
+    }
+}
+
+@Composable
+private fun MomentRow(m: Moment, last: Boolean, f: Formatter, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button },
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(f.time(m.time), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium), modifier = Modifier.width(TIME_WIDTH))
+    Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Rail(top = true, bottom = !last)
+        MomentMark(m.kind, 34.dp)
+    }
+    Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+        val kind = MomentIcons.label(m.kind)
+        Text(m.name.ifEmpty { kind }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2)
+        val under = listOfNotNull(kind.takeIf { m.name.isNotEmpty() && m.kind.isNotEmpty() }, m.note.ifEmpty { null }, if (m.kind.isEmpty() && m.name.isEmpty() && m.note.isEmpty()) stringResource(R.string.moment_what) else null)
+        if (under.isNotEmpty()) Text(under.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
     }
 }
 
@@ -233,41 +252,5 @@ private fun Marker(kind: Kind) {
             Modifier.size(22.dp).background(palette.accent, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) { Text("P", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = Color.White) }
-    }
-}
-
-/** Name a parked stop later: what it was for (food, coffee or your own word) and the place's name. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun StopNameSheet(onDismiss: () -> Unit, onSave: (purpose: String, name: String) -> Unit) {
-    var purpose by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text(stringResource(R.string.food_sheet_title), style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(R.string.food_action_food, R.string.food_action_coffee).forEach { res ->
-                    val word = stringResource(res)
-                    Pick(
-                        selected = purpose.trim().equals(word, ignoreCase = true), onClick = { purpose = word }, label = { Text(word) }
-                    )
-                }
-            }
-            OutlinedTextField(
-                value = purpose, onValueChange = { purpose = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                label = { Text(stringResource(R.string.food_purpose_hint)) },
-            )
-            OutlinedTextField(
-                value = name, onValueChange = { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                label = { Text(stringResource(R.string.food_name_hint)) },
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
-                TextButton(onClick = { onSave(purpose.trim(), name.trim()) }, enabled = purpose.isNotBlank()) {
-                    Text(stringResource(R.string.action_save), color = if (purpose.isNotBlank()) LocalPalette.current.accentText else colors.onSurfaceVariant)
-                }
-            }
-        }
     }
 }

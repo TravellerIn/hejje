@@ -4,12 +4,18 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.canis.hejje.AppContainer
+import com.canis.hejje.data.ExtraForm
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.Undo
 import com.canis.hejje.data.db.TagEntity
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.data.db.TripWithTags
+import com.canis.hejje.data.held
+import com.canis.hejje.data.toMoment
 import com.canis.hejje.domain.Coverage
+import com.canis.hejje.domain.Extras
+import com.canis.hejje.domain.Moment
+import com.canis.hejje.domain.Moments
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.StatsCalculator
@@ -17,9 +23,6 @@ import com.canis.hejje.domain.Timeline
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Zone
-import com.canis.hejje.data.ExtraForm
-import com.canis.hejje.data.held
-import com.canis.hejje.domain.Extras
 import com.canis.hejje.obd.FuelScale
 import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapMarker
@@ -32,10 +35,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -283,9 +286,23 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         container.scope.launch(start = CoroutineStart.UNDISPATCHED) { noteLock.withLock { trips.setNote(tripId, note) } }
     }
 
-    /** Says what a parked stop was: a moment, at its time. */
-    fun nameStop(p: TimelineEntry.Point, purpose: String, name: String) = container.scope.launch {
-        runCatching { container.moments.add(p.time, p.lat, p.lon, purpose, name) }
+    /** What the user marked during this trip. */
+    val moments: StateFlow<List<Moment>> = combine(container.db.moments().observe(), item) { all, t -> if (t == null) emptyList() else Moments.during(all.map { it.toMoment() }, t.trip.startTime, t.trip.endTime) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val ownKinds: StateFlow<List<String>> = container.moments.ownKinds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Says what [moment] was, or keeps a parked stop as one, at its time. */
+    fun saveMoment(moment: Moment?, stop: TimelineEntry.Point?, kind: String, name: String, note: String, done: (Boolean) -> Unit) = container.scope.launch {
+        val ok = runCatching {
+            if (moment != null) container.moments.edit(moment.uuid, kind, name, note)
+            else if (stop != null) container.moments.add(stop.time, stop.lat, stop.lon, kind, name, note)
+        }.isSuccess
+        withContext(Dispatchers.Main) { done(ok) }
+    }
+
+    fun deleteMoment(moment: Moment, done: ((suspend () -> Unit)?) -> Unit) = container.scope.launch {
+        val back = runCatching { container.moments.delete(moment.uuid) }.getOrNull()
+        withContext(Dispatchers.Main) { done(back) }
     }
 
     /** The route's colouring: by speed, by fuel economy (wins), or neither (plain). */

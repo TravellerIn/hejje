@@ -1,44 +1,30 @@
 package com.canis.hejje.ui
 
 import android.graphics.Bitmap
-import androidx.activity.BackEventCompat
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.MainActivity
-import com.canis.hejje.data.db.ZoneEntity
+import com.canis.hejje.domain.BtDevice
 import com.canis.hejje.domain.DriveSim
-import com.canis.hejje.domain.Geo
+import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Segment
+import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.VehicleKind
+import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -46,13 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import com.canis.hejje.domain.BtDevice
-import com.canis.hejje.domain.Garage
-import com.canis.hejje.domain.Vehicle
-import com.canis.hejje.domain.VehicleKind
 
 /**
  * The garage: several vehicles, a motorbike ride with its honest (approximate) figures, a passenger
@@ -116,7 +95,7 @@ class GarageScreensTest {
 
     /** Waits for the Trips tab with its list fully loaded, so taps and navigation don't race the list. */
     private fun awaitTrips() {
-        await("This week")
+        rule.home()
         rule.waitUntil("the trip list to load", 20_000) {
             rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -150,7 +129,7 @@ class GarageScreensTest {
     @Test fun garage_listsVehicles_andEachHasItsOwnSettings() {
         awaitTrips()
         shot("garage-trips")
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Garage")
         rule.onNodeWithText("Garage").performClick()
         await("Pulsar")
@@ -198,7 +177,7 @@ class GarageScreensTest {
         shot("garage-passenger-trip")
         back()
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("My vehicles")
         shot("garage-insights")
     }

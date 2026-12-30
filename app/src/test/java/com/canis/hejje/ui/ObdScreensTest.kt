@@ -2,9 +2,8 @@ package com.canis.hejje.ui
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -12,6 +11,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -21,12 +21,12 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.MainActivity
 import com.canis.hejje.domain.DriveSim
-import com.canis.hejje.domain.VehicleKind
-import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.SegmentData
 import com.canis.hejje.domain.TripRaw
+import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdLive
@@ -35,6 +35,7 @@ import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.obd.ObdTrack
 import com.canis.hejje.obd.Pid
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,7 +46,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** The OBD parts of the app, with OBD on and a trip recorded with the adapter; saved under build/screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -113,7 +113,7 @@ class ObdScreensTest {
 
     /** Waits for the Trips tab with its list fully loaded, so taps and navigation don't race the list. */
     private fun awaitTrips() {
-        await("This week")
+        rule.home()
         rule.waitUntil("the trip list to load", 20_000) {
             rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty()
         }
@@ -171,7 +171,7 @@ class ObdScreensTest {
         shot("$name-trip")
         back()
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         scrollTo("Rode along on one drive.")
         await("Rode along")
@@ -180,7 +180,7 @@ class ObdScreensTest {
 
     @Test fun insights_showIdleTimeAndTimeBySpeedAndRpm() {
         awaitTrips()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         rule.onNodeWithText("All").performClick()
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("5,600+ rpm"))
@@ -190,7 +190,7 @@ class ObdScreensTest {
 
     @Test fun settings_showsTheAdapter() {
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Car data (OBD)")
         rule.onNodeWithText("Car data (OBD)").performClick()
         // The adapter, and the car that uses it.
@@ -230,7 +230,7 @@ class ObdScreensTest {
         shot("obd-detail-left-out")
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Car data (OBD)")
         // The highest RPM is the car's own: on its page in the Garage.
         rule.onNodeWithText("Garage").performClick()
@@ -264,7 +264,7 @@ class ObdScreensTest {
             assertEquals(0.97f, s.car(1).speedScale)
         }
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Car data (OBD)")
         rule.onNodeWithText("Car data (OBD)").performClick()
         await("Used by My car, Swift")
@@ -322,7 +322,7 @@ class ObdScreensTest {
             assertEquals(null, com.canis.hejje.obd.ObdSearch.owner(s, first.id, 1))
         }
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Garage")
         rule.onNodeWithText("Garage").performClick()
         await("Pulsar")
@@ -359,7 +359,7 @@ class ObdScreensTest {
         shot("obd-bike-limited-trip")
         back()
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Garage")
         rule.onNodeWithText("Garage").performClick()
         await("Pulsar")
@@ -403,7 +403,7 @@ class ObdScreensTest {
         app.container.obd.showForTest(ObdLive(ObdStatus.LIVE, sample.copy(t = System.currentTimeMillis(), coolant = 112f), 0, 6.2f, 15.8f, "L"))
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithText("Engine hot", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("$name-hot")
-        rule.onNodeWithContentDescription("Live map").performClick()
+        rule.onAllNodesWithContentDescription("Live map").onFirst().performClick()
         rule.waitUntil(10_000) { rule.mainClock.advanceTimeBy(200); rule.onAllNodesWithContentDescription("Full screen map").fetchSemanticsNodes().isNotEmpty() }
         shot("$name-hot-page")
         rule.onNodeWithContentDescription("Full screen map").performClick()

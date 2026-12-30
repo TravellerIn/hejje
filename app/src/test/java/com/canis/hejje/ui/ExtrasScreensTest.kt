@@ -1,7 +1,7 @@
 package com.canis.hejje.ui
 
-import androidx.activity.compose.setContent
 import android.graphics.Bitmap
+import androidx.activity.compose.setContent
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -28,9 +29,10 @@ import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdHealth
 import com.canis.hejje.obd.ObdSample
 import com.canis.hejje.obd.ObdTrack
+import java.io.File
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -38,7 +40,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** Everything that is kept with a trip, as it shows on the trip's page, in Insights and in Settings. */
 @RunWith(RobolectricTestRunner::class)
@@ -100,7 +101,7 @@ class ExtrasScreensTest {
         File(File("build/screens").apply { mkdirs() }, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
     private fun open(to: String) {
-        await("This week")
+        rule.home()
         rule.waitUntil(20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(to, substring = true))
         rule.onAllNodesWithText(to, substring = true).onFirst().performClick()
@@ -136,7 +137,7 @@ class ExtrasScreensTest {
     }
 
     private fun insights(look: String) {
-        await("This week"); rule.onNodeWithText("Insights").performClick(); await("Per trip")
+        rule.home(); rule.onNodeWithContentDescription("Insights").performClick(); await("Per trip")
         rule.onNodeWithText("All").performClick(); await("Since")
         rule.waitUntil(15_000) { rule.mainClock.advanceTimeBy(200); runCatching { scrollTo("Kinds of road") }.isSuccess }
         rule.onNodeWithText("of 3 trips", substring = true).assertExists()
@@ -149,7 +150,7 @@ class ExtrasScreensTest {
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun insights_onASmallPhone() = insights("-small")
 
     private fun settings(look: String) {
-        await("This week"); rule.onNodeWithText("Settings").performClick(); await("Places and privacy")
+        rule.home(); rule.onNodeWithContentDescription("Settings").performClick(); await("Places and privacy")
         scrollTo("Backup"); rule.onNodeWithText("Backup").performClick(); await("Trip details"); scrollTo("Database health"); shot("extras-settings$look")
         rule.onNodeWithText("Database health").performClick()
         await("On this device")

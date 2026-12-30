@@ -50,7 +50,7 @@ fun SchemaSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val words = remember(list) { list.associate { it.substringBefore('=') to it.substringAfter('=') } }
     val f = find.trim().lowercase()
     fun about(table: String, column: String) = words["$table.$column"] ?: words[column].orEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxHeight()) {
             SheetTitle(stringResource(R.string.query_schema), stringResource(R.string.query_schema_text))
             OutlinedTextField(

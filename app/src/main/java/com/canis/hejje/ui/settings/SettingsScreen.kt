@@ -35,9 +35,11 @@ import com.canis.hejje.R
 import com.canis.hejje.data.BackupManager
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.ui.Routes
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
@@ -134,19 +136,20 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         R.string.settings_notifications to R.string.settings_notifications_summary,
         R.string.settings_backup to R.string.settings_backup_summary,
     )
+    val icons = listOf(HejjeIcons.Record, HejjeIcons.Warning, HejjeIcons.Sun, HejjeIcons.Pin, HejjeIcons.Bell, HejjeIcons.Download)
 
     Column(Modifier.fillMaxSize()) {
         if (group < 0) HejjeTopBar(stringResource(R.string.tab_settings), onBack)
         else HejjeTopBar(stringResource(groups[group].first), onBack = { group = -1 })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            if (group < 0) item {
-                SettingRow(stringResource(R.string.garage), stringResource(R.string.garage_summary), chevron = true) { onOpen(Routes.GARAGE) }
+            if (group < 0) item { RowGroup {
+                SettingRow(stringResource(R.string.garage), stringResource(R.string.garage_summary), chevron = true, icon = HejjeIcons.Car) { onOpen(Routes.GARAGE) }
                 groups.forEachIndexed { i, (title, summary) ->
-                    SettingRow(stringResource(title), stringResource(summary), chevron = true) { group = i }
+                    SettingRow(stringResource(title), stringResource(summary), chevron = true, icon = icons[i]) { group = i }
                 }
-                SettingRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), chevron = true) { onOpen(Routes.ABOUT) }
-            }
-            if (group == 0) item {
+                SettingRow(stringResource(R.string.settings_about), stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), chevron = true, icon = HejjeIcons.Info) { onOpen(Routes.ABOUT) }
+            } }
+            if (group == 0) item { RowGroup {
                 SwitchRow(stringResource(R.string.settings_auto_record), stringResource(R.string.settings_auto_record_summary), s.autoRecord) { v -> set { it.copy(autoRecord = v) } }
                 SwitchRow(stringResource(R.string.settings_location_prompts), stringResource(R.string.settings_location_prompts_summary), s.locationPrompts) { v -> set { it.copy(locationPrompts = v) } }
                 SettingRow(stringResource(R.string.settings_merge_gap), mergeGapLabel(s.mergeGapMin)) { picker = Picker.MERGE_GAP }
@@ -156,13 +159,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 ) { picker = Picker.MIN_TRIP }
                 SettingRow(stringResource(R.string.settings_gps), stringResource(if (s.gpsMode == 0) R.string.settings_gps_best else R.string.settings_gps_saver)) { picker = Picker.GPS }
                 SettingRow(stringResource(R.string.settings_health), stringResource(R.string.settings_health_summary), chevron = true) { onOpen(Routes.HEALTH) }
-            }
+            } }
             if (group == 1) item { ObdSettings(s, onOpen) }
-            if (group == 2) item {
+            if (group == 2) item { RowGroup {
                 SettingRow(stringResource(R.string.settings_units), stringResource(if (s.miles) R.string.settings_units_mi else R.string.settings_units_km)) { picker = Picker.UNITS }
                 SettingRow(stringResource(R.string.settings_theme), stringResource(themeLabels[s.theme.coerceIn(0, 2)])) { picker = Picker.THEME }
                 SwitchRow(stringResource(R.string.settings_route_speed), stringResource(R.string.settings_route_speed_summary), s.routeBySpeed) { v -> set { it.copy(routeBySpeed = v) } }
+                }
                 Header(R.string.settings_maps)
+                RowGroup {
                 SwitchRow(stringResource(R.string.settings_map_weather), stringResource(R.string.settings_map_weather_summary), s.mapWeather) { v -> set { it.copy(mapWeather = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
                 SwitchRow(stringResource(R.string.settings_map_land), stringResource(R.string.settings_map_land_summary), s.mapLand) { v -> set { it.copy(mapLand = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
                 SwitchRow(stringResource(R.string.settings_map_wildlife), stringResource(R.string.settings_map_wildlife_summary), s.mapWildlife) { v -> set { it.copy(mapWildlife = v) }; com.canis.hejje.work.ExtrasWorker.enqueue(context) }
@@ -174,8 +179,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                 SettingRow(stringResource(R.string.settings_cache), stringResource(R.string.settings_cache_value, s.tileCacheMb)) { picker = Picker.CACHE }
                 SettingRow(stringResource(R.string.settings_cache_clear)) { MapEngine.clearCache(context); container.scope.launch(kotlinx.coroutines.Dispatchers.IO) { container.landTiles.clear() }; undo.show(msgCacheCleared) }
                 SwitchRow(stringResource(R.string.settings_engine), stringResource(R.string.settings_engine_summary), s.showEngine) { v -> set { it.copy(showEngine = v) } }
-            }
-            if (group == 3) item {
+            } }
+            if (group == 3) item { RowGroup {
                 SettingRow(
                     stringResource(R.string.settings_zones),
                     if (zones.isEmpty()) stringResource(R.string.settings_zones_none) else pluralStringResource(R.plurals.zone_count, zones.size, zones.size),
@@ -186,11 +191,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     set { it.copy(placeLookup = v) }
                     if (v) com.canis.hejje.work.PlaceWorker.enqueue(context)
                 }
-            }
+            } }
             if (group == 4) item {
                 SettingRow(stringResource(R.string.settings_summary), stringResource(summaryLabels[s.summaryTiming.coerceIn(0, 3)])) { picker = Picker.SUMMARY }
             }
-            if (group == 5) item {
+            if (group == 5) item { RowGroup {
                 SettingRow(stringResource(R.string.settings_export), stringResource(R.string.settings_export_summary)) { export.launch(BackupManager.backupName()) }
                 SettingRow(stringResource(R.string.settings_import), stringResource(R.string.settings_import_summary)) { import.launch(arrayOf("*/*")) }
                 val folderName = s.backupUri?.let { runCatching { DocumentFile.fromTreeUri(context, it.toUri())?.name }.getOrNull() }
@@ -228,11 +233,13 @@ fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     SettingRow(stringResource(R.string.settings_backup_keep), pluralStringResource(R.plurals.backup_count, s.backupKeep, s.backupKeep)) { picker = Picker.KEEP }
                     SettingRow(stringResource(R.string.settings_auto_backup_stop)) { set { it.copy(backupUri = null) } }
                 }
+                }
                 TripDetailsProgress()
                 Header(R.string.settings_data)
+                RowGroup {
                 SettingRow(stringResource(R.string.db_title), stringResource(R.string.db_summary), chevron = true) { onOpen(Routes.DB_HEALTH) }
                 SettingRow(stringResource(R.string.settings_delete_all), stringResource(R.string.settings_delete_all_summary)) { confirmDelete = true }
-            }
+            } }
         }
     }
 

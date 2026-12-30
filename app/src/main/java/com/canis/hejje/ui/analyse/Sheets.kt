@@ -3,8 +3,8 @@ package com.canis.hejje.ui.analyse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -53,7 +53,7 @@ fun SheetTitle(title: String, text: String? = null) {
 fun NameSheet(title: String, start: String, over: Boolean, onDismiss: () -> Unit, onSave: (name: String, asNew: Boolean) -> Unit) {
     var name by rememberSaveable { mutableStateOf(start) }
     val accent = LocalPalette.current.accentText
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.imePadding().padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(

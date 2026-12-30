@@ -78,6 +78,9 @@ object DriveLight {
         /** The part a moment falls in, or 0 when the drive has none. */
         fun partAt(time: Long): Int = if (parts.isEmpty()) 0 else parts.indexOfFirst { time <= it.to }.let { if (it < 0) parts.size else it + 1 }
 
+        /** Whether most of a drive without parts was by day. */
+        val allDay: Boolean get() = samples.count { it.sunEl >= HORIZON } * 2 >= samples.size
+
         fun within(part: Int, from: Long, to: Long = from): Boolean = parts.getOrNull(part - 1)?.let { from <= it.to && to >= it.from } ?: true
 
         private fun of(part: Int) = samples.filter { within(part, it.time) }.ifEmpty { samples }

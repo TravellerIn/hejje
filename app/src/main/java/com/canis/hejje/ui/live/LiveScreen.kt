@@ -76,8 +76,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.canis.hejje.R
+import com.canis.hejje.data.toMoment
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
+import com.canis.hejje.domain.Moments
 import com.canis.hejje.recording.LiveState
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
@@ -110,6 +112,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -194,7 +197,9 @@ internal fun LiveScreen(onBack: () -> Unit) {
                     // Where the vehicle is now is never looked up: it is gone again in a moment.
                     val lookups = timelineLookups(told.timeline, null, "")
                     LaunchedEffect(lookups) { vm.names.lookUp(lookups) }
-                    TripTimeline(told.timeline, names, null, place.road, f, ongoing = true) { points, _, _ -> haptics.tick(); look = points.toList() }
+                    val container = LocalContainer.current
+                    val moments by remember(live.startedAt) { container.db.moments().observe().map { all -> Moments.during(all.map { it.toMoment() }, live.startedAt, Long.MAX_VALUE) } }.collectAsStateWithLifecycle(emptyList())
+                    TripTimeline(told.timeline, names, null, place.road, f, moments = moments, ongoing = true) { points, _, _ -> haptics.tick(); look = points.toList() }
                 }
             }
             item(key = "speed") { TripSpeed(told.stats, told.chart, selected, { selected = it }, f, null, R.string.live_chart_hint) }

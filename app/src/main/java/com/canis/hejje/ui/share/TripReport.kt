@@ -1,50 +1,36 @@
 package com.canis.hejje.ui.share
 
-import com.canis.hejje.domain.Coverage
-import com.canis.hejje.domain.VehicleKind
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
-import android.graphics.pdf.PdfDocument
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.withSave
-import androidx.core.graphics.withTranslation
-import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.Route
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
-import com.canis.hejje.ui.theme.LightPalette
 import java.io.OutputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * A trip as a printable report: ISO A4 portrait, the figures first and then the trip page's own
- * sections in the same order (Timeline, Speed, Elevation, Driving style, Engine, Route). What the
- * app keeps behind an ⓘ is printed as a small note under each section, and every page carries the
- * trip's name and "Page n of N".
+ * A trip as a printable report: ISO A4 portrait, the drive on a light map and its figures first, then the trip page's
+ * own sections in the same order (Timeline, Speed, Elevation, Driving style, Engine, Route). What the app keeps
+ * behind an ⓘ is printed as a small note under each section, and every page carries the trip's name and "Page n of N".
  */
 object TripReport {
-    /** A4 in points (1/72 inch). */
-    const val WIDTH = 595
-    const val HEIGHT = 842
-    private const val MARGIN = 48f
-    private const val CONTENT = WIDTH - 2 * MARGIN
-    private const val FOOTER = 28f
+    const val WIDTH = Paper.WIDTH
+    const val HEIGHT = Paper.HEIGHT
+    private const val MAP_W = WIDTH - 2 * 48
+    private const val MAP_H = 280
 
-    class Row(val time: String, val title: String, val detail: String)
+    /** A line of the timeline; [mark]: the number of a moment on the map. */
+    class Row(val time: String, val title: String, val detail: String, val mark: String? = null)
 
     class Content(
         val title: String,
@@ -67,113 +53,40 @@ object TripReport {
         val gapNote: String = "",
         /** What was not measured. */
         val cover: Coverage? = null,
+        /** The moments of the drive that have a place, as numbered in [timeline]. */
+        val marks: List<PaperMap.Mark> = emptyList(),
     )
 
-    private val ink = 0xFF1D1B1A.toInt()
-    private val muted = 0xFF5F5A55.toInt()
-    private val rule = 0xFFE2DDD8.toInt()
-    private val panel = 0xFFF4F1EE.toInt()
-    private val accent = LightPalette.accent.toArgb()
-    private val accentText = LightPalette.accentText.toArgb()
-    private val brake = LightPalette.brake.toArgb()
+    /** The land under the drive; null without internet: the report then says so. */
+    suspend fun map(context: Context, c: Content): Bitmap? = frame(c)?.let { PaperMap.load(context, it, 3f, com.canis.hejje.ui.map.MapStyle.Names.ALL) }
+
+    private fun frame(c: Content) = if (c.routes.any { it.size >= 2 }) PaperFrame.around(c.routes, MAP_W, MAP_H, 34) else null
+
+    private fun paper(context: Context, c: Content, map: Bitmap?) = Paper(context, context.getString(R.string.pdf_report), "${c.title}  ·  ${c.date}", map != null)
 
     /** Writes the report as a PDF. */
-    fun write(context: Context, c: Content, f: Formatter, out: OutputStream) {
-        val doc = PdfDocument()
-        try {
-            val pages = paginate(blocks(context, c, f))
-            pages.forEachIndexed { i, page ->
-                val p = doc.startPage(PdfDocument.PageInfo.Builder(WIDTH, HEIGHT, i + 1).create())
-                drawPage(context, p.canvas, page, i, pages.size, c)
-                doc.finishPage(p)
-            }
-            doc.writeTo(out)
-        } finally {
-            doc.close()
-        }
-    }
+    fun write(context: Context, c: Content, f: Formatter, out: OutputStream, map: Bitmap? = null) = paper(context, c, map).let { it.write(blocks(it, c, f, map), out) }
 
-    /** Draws every page onto canvases from [page], e.g. bitmaps for a preview. */
-    fun draw(context: Context, c: Content, f: Formatter, page: (Int) -> Canvas) {
-        val pages = paginate(blocks(context, c, f))
-        pages.forEachIndexed { i, blocks -> drawPage(context, page(i), blocks, i, pages.size, c) }
-    }
+    /** Draws its pages, the first [only] of them, onto canvases from [page]. */
+    fun draw(context: Context, c: Content, f: Formatter, map: Bitmap? = null, only: Int = Int.MAX_VALUE, page: (Int) -> Canvas) =
+        paper(context, c, map).let { it.draw(blocks(it, c, f, map), only, page) }
 
-    /** A piece of the report: its height, whether it must stay with the next one, and how to draw it at [top]. */
-    private class Block(val height: Float, val keepWithNext: Boolean = false, val gapBefore: Float = 0f, val withPrevious: Boolean = false, val draw: (Canvas, Float) -> Unit)
-
-    private fun paginate(blocks: List<Block>): List<List<Pair<Block, Float>>> {
-        val pages = ArrayList<MutableList<Pair<Block, Float>>>()
-        var page = ArrayList<Pair<Block, Float>>().also { pages += it }
-        val bottom = HEIGHT - MARGIN - FOOTER
-        var y = MARGIN
-        var i = 0
-        while (i < blocks.size) {
-            val b = blocks[i]
-            // A title moves to the next page with what follows it.
-            val need = b.gapBefore + b.height + if (b.keepWithNext) blocks.getOrNull(i + 1)?.let { it.gapBefore + it.height } ?: 0f else 0f
-            if (y + need > bottom && page.isNotEmpty()) {
-                // A note never starts a page on its own: the line above it comes along.
-                val carried = if (b.withPrevious && page.size > 1) page.removeAt(page.lastIndex).first else null
-                page = ArrayList<Pair<Block, Float>>().also { pages += it }
-                y = MARGIN + 22f // room for the running header
-                if (carried != null) {
-                    page += carried to y
-                    y += carried.height
-                }
-            }
-            val top = if (page.isEmpty() && pages.size > 1) y else y + b.gapBefore
-            page += b to top
-            y = top + b.height
-            i++
-        }
-        return pages
-    }
-
-    private fun drawPage(context: Context, canvas: Canvas, blocks: List<Pair<Block, Float>>, index: Int, count: Int, c: Content) {
-        canvas.drawColor(0xFFFFFFFF.toInt())
-        val small = text(8.5f, muted)
-        if (index > 0) {
-            canvas.drawText(ellipsize("${c.title}  ·  ${c.date}", small, CONTENT), MARGIN, MARGIN, small)
-            line(canvas, MARGIN + 8f)
-        }
-        for ((b, top) in blocks) b.draw(canvas, top)
-        val base = HEIGHT - MARGIN + 6f
-        line(canvas, base - 14f)
-        canvas.drawText(context.getString(R.string.pdf_made, BuildConfig.VERSION_NAME), MARGIN, base, small)
-        val pageText = context.getString(R.string.pdf_page, index + 1, count)
-        canvas.drawText(pageText, WIDTH - MARGIN - small.measureText(pageText), base, small)
-    }
-
-    private fun blocks(context: Context, c: Content, f: Formatter): List<Block> {
+    private fun blocks(paper: Paper, c: Content, f: Formatter, map: Bitmap?): List<Paper.Block> = with(paper) {
         val s = c.stats
-        val out = ArrayList<Block>()
-        fun str(id: Int, vararg args: Any) = context.getString(id, *args)
-
-        // Header: the wordmark, then the trip's name and when it was.
-        val mallige = runCatching { ResourcesCompat.getFont(context, R.font.mallige_bold) }.getOrNull() ?: Typeface.DEFAULT_BOLD
-        out += Block(78f) { cv, top ->
-            val mark = text(22f, accent).apply { typeface = mallige }
-            cv.drawText("ಹೆಜ್ಜೆ", MARGIN, top + 22f, mark)
-            val label = text(9f, muted, medium = true).apply { letterSpacing = 0.08f }
-            val report = str(R.string.pdf_report).uppercase()
-            cv.drawText(report, WIDTH - MARGIN - label.measureText(report), top + 18f, label)
-            val title = text(19f, ink, medium = true)
-            cv.drawText(ellipsize(c.title, title, CONTENT), MARGIN, top + 52f, title)
-            cv.drawText(c.date, MARGIN, top + 70f, text(10.5f, muted))
-        }
-        // The route.
-        if (c.routes.any { it.size >= 2 }) {
-            out += Block(210f, gapBefore = 10f) { cv, top ->
-                val box = RectF(MARGIN, top, WIDTH - MARGIN, top + 210f)
-                cv.drawRoundRect(box, 10f, 10f, fill(LightPalette.mapBackground.toArgb()))
-                val area = RectF(box.left + 30f, box.top + 34f, box.right - 30f, box.bottom - 18f)
-                ShareCard.drawRoute(context, cv, c.routes, area, k = 0.32f, palette = LightPalette, glow = false)
+        val out = ArrayList<Paper.Block>()
+        out += header(c.title, c.date)
+        frame(c)?.let { frame ->
+            val h = MAP_H.toFloat()
+            out += Paper.Block(h, gapBefore = 8f) { cv, top ->
+                val box = RectF(Paper.MARGIN, top, WIDTH - Paper.MARGIN, top + h)
+                PaperMap.draw(context, cv, box, frame, map, c.routes, bySpeed = false, marks = c.marks, corner = 12f)
+                cv.drawRoundRect(box, 12f, 12f, stroke(Paper.RULE, .8f))
             }
+            if (map == null) out += paragraph(str(R.string.pdf_no_map), 8.5f, Paper.MUTED, gap = 5f, withPrevious = true)
         }
         // The headline figures, as on the trip page.
         val parked = com.canis.hejje.ui.detail.parkedMs(s.stoppedMs, c.cover)
-        out += figures(
+        out += panel(
             listOf(
                 str(R.string.stat_distance) to f.distance(s.distanceM),
                 str(if (parked > 0) R.string.stat_time_parked else R.string.stat_time) to com.canis.hejje.ui.detail.timeText(s.driveMs, parked, f),
@@ -182,16 +95,16 @@ object TripReport {
                 str(R.string.stat_cruising) to (c.cruising?.takeUnless { it.isNaN() }?.let { str(R.string.approx_value, f.speed(it)) } ?: "–"),
                 str(R.string.stat_max_speed) to f.speed(s.maxSpeed),
             ),
-            gap = 14f,
+            columns = 3,
         )
-        if (c.gapNote.isNotBlank()) out += paragraph(c.gapNote, 10f, muted, gap = 4f)
-        if (c.tags.isNotEmpty()) out += paragraph(str(R.string.pdf_tags, c.tags.joinToString(", ")), 10f, ink, gap = 4f)
-        if (c.note.isNotBlank()) out += paragraph(str(R.string.pdf_note, c.note.trim()), 10f, ink, gap = 4f)
+        if (c.gapNote.isNotBlank()) out += paragraph(c.gapNote, 10f, Paper.MUTED, gap = 4f)
+        if (c.tags.isNotEmpty()) out += paragraph(str(R.string.pdf_tags, c.tags.joinToString(", ")), 10f, Paper.INK, gap = 4f)
+        if (c.note.isNotBlank()) out += paragraph(str(R.string.pdf_note, c.note.trim()), 10f, Paper.INK, gap = 4f)
 
         // Timeline.
         out += title(str(R.string.detail_timeline))
-        out += timeBar(context, s, c.cover, f)
-        c.cover?.let { com.canis.hejje.ui.detail.coverText(context.resources, it, f) }?.let { out += paragraph(it, 10f, muted, gap = 4f) }
+        out += timeBar(s, c.cover, f)
+        c.cover?.let { com.canis.hejje.ui.detail.coverText(context.resources, it, f) }?.let { out += paragraph(it, 10f, Paper.MUTED, gap = 4f) }
         val stops = c.cover?.parked(s.stops) ?: s.stops
         out += figures(
             listOf(
@@ -200,26 +113,26 @@ object TripReport {
             ),
             columns = 3,
         )
-        c.timeline.forEach { r -> out += tableRow(listOf(r.time, r.title, r.detail), listOf(0.14f, 0.36f, 0.5f)) }
+        c.timeline.forEach { r -> out += timelineRow(r.time, r.mark, r.title, r.detail) }
         out += note(str(R.string.timeline_note))
 
         // Speed.
         out += title(str(R.string.detail_speed))
-        if (c.speeds.size >= 2) out += chart(c.speeds, 0f, max(1f, c.speeds.max()) * 1.1f, f.speed(max(1f, c.speeds.max())), accent)
+        if (c.speeds.size >= 2) out += chart(c.speeds, 0f, max(1f, c.speeds.max()) * 1.1f, f.speed(max(1f, c.speeds.max())), Paper.ACCENT)
         out += bands(str(R.string.detail_speed_bands), s.bandsMs.toList(), f) { f.band(it, s.kind) + " " + f.speedUnit }
         out += note(str(R.string.cruising_note))
 
         // Elevation.
         out += title(str(R.string.detail_elevation))
         if (s.altMin.isNaN()) {
-            out += paragraph(str(R.string.detail_no_elevation), 10f, muted)
+            out += paragraph(str(R.string.detail_no_elevation), 10f, Paper.MUTED)
         } else {
             val known = c.alts.filter { !it.isNaN() }
             if (known.size >= 2) {
                 val lo = known.min()
                 val hi = known.max()
                 val span = maxOf(20f, hi - lo)
-                out += chart(c.alts, (lo + hi) / 2 - span / 2, (lo + hi) / 2 + span / 2, f.height(hi), accent)
+                out += chart(c.alts, (lo + hi) / 2 - span / 2, (lo + hi) / 2 + span / 2, f.height(hi), Paper.ACCENT)
             }
             out += figures(
                 listOf(
@@ -247,9 +160,9 @@ object TripReport {
         fun hard(n: Int, g: Float) =
             if (n == 0 || g.isNaN()) n.toString() else str(if (approx) R.string.stat_hard_value_approx else R.string.stat_hard_value, n, "%.2f".format(g))
         if (c.passenger) {
-            out += paragraph(str(R.string.detail_passenger), 10f, muted, gap = 4f)
+            out += paragraph(str(R.string.detail_passenger), 10f, Paper.MUTED, gap = 4f)
         } else if (c.unset) {
-            out += paragraph(str(R.string.detail_style_unset), 10f, muted, gap = 4f)
+            out += paragraph(str(R.string.detail_style_unset), 10f, Paper.MUTED, gap = 4f)
         } else {
         out += figures(
             listOf(
@@ -269,11 +182,11 @@ object TripReport {
             c.events.sortedBy { it.at }.forEach { e ->
                 out += tableRow(
                     listOf(f.time(e.at), str(if (e.brake) R.string.hard_brake_short else R.string.hard_accel_short), (if (approx) "≈ " else "") + "%.2f g".format(e.g), f.speed(e.speed)),
-                    COLS_EVENTS, dot = if (e.brake) brake else accent,
+                    COLS_EVENTS, dot = if (e.brake) Paper.BRAKE else Paper.ACCENT,
                 )
             }
         } else if (s.hardAccels + s.hardBrakes == 0 && (c.cover == null || c.cover.hardSeen != null)) {
-            out += paragraph(str(if (c.cover?.hardSeen != false) R.string.hard_none else R.string.hard_not_seen), 10f, muted, gap = 4f)
+            out += paragraph(str(if (c.cover?.hardSeen != false) R.string.hard_none else R.string.hard_not_seen), 10f, Paper.MUTED, gap = 4f)
         }
         out += note(
             when {
@@ -304,7 +217,7 @@ object TripReport {
                 },
             )
             val pct = (o.share * 100).roundToInt()
-            if (pct < com.canis.hejje.ui.detail.ALL_READ) out += paragraph(str(R.string.obd_part_read, pct), 10f, muted, gap = 4f)
+            if (pct < com.canis.hejje.ui.detail.ALL_READ) out += paragraph(str(R.string.obd_part_read, pct), 10f, Paper.MUTED, gap = 4f)
             o.rpmBandsMs?.takeIf { it.sum() > 0 }?.let { out += bands(str(R.string.insights_rpm_bands), it.toList(), f) { i -> ObdFormat.rpmBand(i, o.rpmEdges) } }
         }
 
@@ -331,157 +244,4 @@ object TripReport {
 
     private val COLS_EVENTS = listOf(0.2f, 0.3f, 0.25f, 0.25f)
 
-    private fun title(t: String) = Block(24f, keepWithNext = true, gapBefore = 18f) { cv, top ->
-        val p = text(9.5f, accentText, medium = true).apply { letterSpacing = 0.06f }
-        cv.drawText(t.uppercase(), MARGIN, top + 14f, p)
-        line(cv, top + 21f)
-    }
-
-    /** Label over value, in a grid like the app's tiles. */
-    private fun figures(items: List<Pair<String, String>>, columns: Int = 3, gap: Float = 6f): List<Block> =
-        items.chunked(columns).mapIndexed { i, row ->
-            Block(36f, gapBefore = if (i == 0) gap else 2f) { cv, top ->
-                val w = CONTENT / columns
-                row.forEachIndexed { j, (label, value) ->
-                    val x = MARGIN + j * w
-                    val lp = text(8.5f, muted)
-                    cv.drawText(ellipsize(label, lp, w - 8f), x, top + 10f, lp)
-                    val vp = text(14f, ink, medium = true)
-                    cv.drawText(ellipsize(value, vp, w - 8f), x, top + 28f, vp)
-                }
-            }
-        }
-
-    private fun paragraph(t: String, size: Float, color: Int, gap: Float = 6f, withPrevious: Boolean = false): Block {
-        val layout = wrap(t, text(size, color))
-        return Block(layout.height.toFloat(), gapBefore = gap, withPrevious = withPrevious) { cv, top -> cv.withTranslation(MARGIN, top) { layout.draw(this) } }
-    }
-
-    /** What the app keeps behind an ⓘ, printed small under the section. */
-    private fun note(t: String) = paragraph(t, 8.5f, muted, gap = 6f, withPrevious = true)
-
-    private fun timeBar(context: Context, s: TripStats, cover: Coverage?, f: Formatter): Block {
-        val times = com.canis.hejje.ui.detail.TimeParts.of(s, cover)
-        val parts = listOf(
-            Triple(context.getString(R.string.stat_moving), times.moving, accent),
-            Triple(context.getString(R.string.stat_idle), times.idle, (accent and 0x00FFFFFF) or 0x66000000),
-            Triple(context.getString(R.string.stat_stopped), times.parked, rule),
-            Triple(context.getString(R.string.stat_no_gps), times.noGps, muted),
-            Triple(context.getString(R.string.stat_unrecorded), times.unrecorded, (muted and 0x00FFFFFF) or 0x99000000.toInt()),
-        ).filter { it.second > 0 }
-        val total = parts.sumOf { it.second }.coerceAtLeast(1).toFloat()
-        return Block(30f, gapBefore = 6f) { cv, top ->
-            var x = MARGIN
-            cv.withSave {
-                clipPath(Path().apply { addRoundRect(RectF(MARGIN, top, WIDTH - MARGIN, top + 8f), 4f, 4f, Path.Direction.CW) })
-                for ((_, ms, colour) in parts) {
-                    val w = CONTENT * ms / total
-                    drawRect(x, top, x + w, top + 8f, fill(colour))
-                    x += w
-                }
-            }
-            var lx = MARGIN
-            val p = text(8.5f, muted)
-            for ((label, ms, colour) in parts) {
-                cv.drawCircle(lx + 3f, top + 21f, 3f, fill(colour))
-                val t = "$label ${f.duration(ms)}"
-                cv.drawText(t, lx + 10f, top + 24f, p)
-                lx += 10f + p.measureText(t) + 16f
-            }
-        }
-    }
-
-    /** A line chart of [values] (NaN where unknown) between [low] and [high]. */
-    private fun chart(values: FloatArray, low: Float, high: Float, topLabel: String, colour: Int) = Block(86f, gapBefore = 8f) { cv, top ->
-        val h = 70f
-        val y0 = top + 14f
-        cv.drawText(topLabel, MARGIN, top + 8f, text(8f, muted))
-        cv.drawLine(MARGIN, y0, WIDTH - MARGIN, y0, stroke(rule, 0.5f))
-        cv.drawLine(MARGIN, y0 + h, WIDTH - MARGIN, y0 + h, stroke(rule, 0.5f))
-        val span = max(1e-3f, high - low)
-        fun x(i: Int) = MARGIN + CONTENT * i / (values.size - 1).coerceAtLeast(1)
-        fun y(v: Float) = y0 + h - h * ((v - low) / span).coerceIn(0f, 1f)
-        val line = Path()
-        val area = Path()
-        var open = false
-        var first = 0
-        values.forEachIndexed { i, v ->
-            if (v.isNaN()) {
-                if (open) { area.lineTo(x(i - 1), y0 + h); area.lineTo(x(first), y0 + h); area.close() }
-                open = false
-            } else if (!open) {
-                line.moveTo(x(i), y(v)); area.moveTo(x(i), y(v)); first = i; open = true
-            } else {
-                line.lineTo(x(i), y(v)); area.lineTo(x(i), y(v))
-            }
-        }
-        if (open) { area.lineTo(x(values.size - 1), y0 + h); area.lineTo(x(first), y0 + h); area.close() }
-        cv.drawPath(area, fill((colour and 0x00FFFFFF) or 0x22000000))
-        cv.drawPath(line, stroke(colour, 1.4f))
-    }
-
-    /** Time per band as labelled bars, like the app's. */
-    private fun bands(heading: String, ms: List<Long>, f: Formatter, label: (Int) -> String): List<Block> {
-        val peak = ms.maxOrNull()?.coerceAtLeast(1) ?: 1
-        val head = Block(16f, keepWithNext = true, gapBefore = 8f) { cv, top -> cv.drawText(heading, MARGIN, top + 10f, text(8.5f, muted, medium = true)) }
-        return listOf(head) + ms.mapIndexed { i, v ->
-            Block(15f) { cv, top ->
-                val p = text(9f, ink)
-                cv.drawText(label(i), MARGIN, top + 10f, p)
-                val bx = MARGIN + 110f
-                val bw = CONTENT - 110f - 60f
-                cv.drawRoundRect(RectF(bx, top + 4f, bx + bw, top + 10f), 3f, 3f, fill(panel))
-                if (v > 0) cv.drawRoundRect(RectF(bx, top + 4f, bx + max(6f, bw * v / peak), top + 10f), 3f, 3f, fill(accent))
-                val t = f.duration(v)
-                cv.drawText(t, WIDTH - MARGIN - p.measureText(t), top + 10f, p)
-            }
-        }
-    }
-
-    private fun tableRow(cells: List<String>, widths: List<Float>, header: Boolean = false, dot: Int? = null): Block {
-        val p = if (header) text(8.5f, muted, medium = true) else text(9.5f, ink)
-        // The last column wraps; the others are short.
-        val lastW = CONTENT * widths.last() - 4f
-        val last = wrap(cells.last(), p, lastW)
-        val h = max(16f, last.height + 6f)
-        return Block(h, gapBefore = if (header) 6f else 0f) { cv, top ->
-            var x = MARGIN
-            cells.forEachIndexed { i, cell ->
-                val w = CONTENT * widths[i]
-                if (i == cells.lastIndex) {
-                    cv.withTranslation(x, top + 2f) { last.draw(this) }
-                } else {
-                    var tx = x
-                    if (i == 1 && dot != null) { cv.drawCircle(x + 3f, top + 9f, 3f, fill(dot)); tx += 10f }
-                    cv.drawText(ellipsize(cell, p, w - 6f - (tx - x)), tx, top + 12f, p)
-                }
-                x += w
-            }
-            cv.drawLine(MARGIN, top + h - 1f, WIDTH - MARGIN, top + h - 1f, stroke(rule, 0.5f))
-        }
-    }
-
-    private fun text(size: Float, color: Int, medium: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = size
-        this.color = color
-        typeface = Typeface.create(if (medium) "sans-serif-medium" else "sans-serif", Typeface.NORMAL)
-    }
-
-    private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-
-    private fun stroke(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color; style = Paint.Style.STROKE; strokeWidth = width; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
-    }
-
-    private fun line(cv: Canvas, y: Float) = cv.drawLine(MARGIN, y, WIDTH - MARGIN, y, stroke(rule, 0.6f))
-
-    private fun wrap(t: String, p: TextPaint, width: Float = CONTENT): StaticLayout =
-        StaticLayout.Builder.obtain(t, 0, t.length, p, width.toInt()).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(1.5f, 1f).build()
-
-    private fun ellipsize(t: String, p: Paint, width: Float): String {
-        if (p.measureText(t) <= width) return t
-        var end = t.length
-        while (end > 1 && p.measureText(t, 0, end) + p.measureText("…") > width) end--
-        return t.substring(0, end).trimEnd() + "…"
-    }
 }

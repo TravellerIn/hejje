@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import com.canis.hejje.domain.Animal
 import com.canis.hejje.ui.components.AnimalIcons
+import com.canis.hejje.ui.components.MomentIcons
+import kotlin.math.hypot
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -22,13 +24,14 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
-import kotlin.math.hypot
 
 /**
  * An animal on the map: [mine] when the user saw it. [time] is when the drive went by. Where marks would
  * cover each other the lowest [rank] shows, the rest once zoomed in. [beside]: its place is on the road, so it stands next to it.
  */
-data class WildMark(val id: String, val lat: Double, val lon: Double, val animal: Animal, val mine: Boolean, val time: Long, val rank: Int = 0, val beside: Boolean = false)
+data class WildMark(val id: String, val lat: Double, val lon: Double, val animal: Animal?, val mine: Boolean, val time: Long, val rank: Int = 0, val beside: Boolean = false, /** A moment of the user's, by its kind, instead of an animal. */ val moment: String? = null) {
+    fun picture(dark: Boolean, density: Float, dp: Float = 30f) = if (animal != null) AnimalIcons.mark(animal, mine, dark, density, dp) else MomentIcons.mark(moment.orEmpty(), dark, density, dp)
+}
 
 internal object WildLayers {
     fun sync(style: Style, marks: List<WildMark>, pin: WildMark?, dark: Boolean, density: Float) {
@@ -39,8 +42,8 @@ internal object WildLayers {
 
     private fun draw(style: Style, id: String, marks: List<WildMark>, dark: Boolean, density: Float, dp: Float) {
         if (marks.isEmpty() && style.getSource(id) == null) return
-        fun image(m: WildMark) = "$id-${m.animal}-${m.mine}"
-        for (m in marks) if (style.getImage(image(m)) == null) style.addImage(image(m), AnimalIcons.mark(m.animal, m.mine, dark, density, dp))
+        fun image(m: WildMark) = "$id-${m.animal ?: MomentIcons.key(m.moment.orEmpty())}-${m.mine}"
+        for (m in marks) if (style.getImage(image(m)) == null) style.addImage(image(m), m.picture(dark, density, dp))
         val json = buildJsonObject {
             put("type", "FeatureCollection")
             putJsonArray("features") {

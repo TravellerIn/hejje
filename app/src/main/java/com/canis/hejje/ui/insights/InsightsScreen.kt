@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -77,11 +78,13 @@ import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
 import com.canis.hejje.ui.components.HeatmapKey
-import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
@@ -306,6 +309,7 @@ class Sections {
 fun InsightsScreen(
     onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
     onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
+    onLogbook: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     beside: (@Composable (Sections) -> Unit)? = null,
     /** What is chosen, for Ask Engine: it begins with the same. */
     onChoice: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
@@ -380,18 +384,17 @@ fun InsightsScreen(
             }
             item(key = "overview") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
-                    HejjeCard(Modifier.fillMaxWidth()) {
-                        Text(f.distanceValue(countUp(data.totals.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, style = MaterialTheme.typography.displaySmall)
+                    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                        BigFigure(f.distanceValue(countUp(data.totals.distanceM.toFloat()).toDouble()), f.distanceUnit)
                         compareLine(data, state.today)?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         StatRow {
-                            val small = MaterialTheme.typography.titleMedium
-                            StatTile(stringResource(R.string.insights_trips), data.totals.trips.toString(), Modifier.weight(1f), small)
-                            StatTile(stringResource(R.string.stat_moving), f.duration(data.totals.movingMs), Modifier.weight(1f), small)
+                            StatTile(stringResource(R.string.insights_trips), data.totals.trips.toString(), Modifier.weight(1f))
+                            StatTile(stringResource(R.string.stat_moving), f.duration(data.totals.movingMs), Modifier.weight(1f))
                             StatTile(
                                 stringResource(R.string.insights_per_trip), f.distance(if (data.totals.trips > 0) data.totals.distanceM / data.totals.trips else 0.0),
-                                Modifier.weight(1f), small,
+                                Modifier.weight(1f),
                             )
                         }
                         if (data.buckets.size > 1 && data.totals.trips > 0) {
@@ -467,7 +470,7 @@ fun InsightsScreen(
                             )
                             Spacer(Modifier.weight(1f))
                         }
-                        Text(stringResource(R.string.detail_speed_bands), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                        PartTitle(stringResource(R.string.detail_speed_bands))
                         BandBars(data.bandsMs.toList(), f, label = { "${f.band(it, data.bandsKind)} ${f.speedUnit}" })
                         val rpms = ids.mapNotNull { state.rpm[it] }
                         if (rpms.isNotEmpty()) {
@@ -475,7 +478,7 @@ fun InsightsScreen(
                             // One vehicle's bands read in rpm; several vehicles' as shares of each one's highest RPM.
                             val edges = rpms.map { it.edges.toList() }.distinct().singleOrNull()?.toIntArray()
                             if (sum.sum() > 0) {
-                                Text(stringResource(if (edges != null) R.string.insights_rpm_bands else R.string.insights_rpm_bands_share), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+                                PartTitle(stringResource(if (edges != null) R.string.insights_rpm_bands else R.string.insights_rpm_bands_share))
                                 BandBars(sum.toList(), f, label = { i -> if (edges != null) ObdFormat.rpmBand(i, edges) else ObdFormat.rpmShareBand(i) })
                             }
                         }
@@ -487,7 +490,7 @@ fun InsightsScreen(
                         RoadsCard(driven, f) { haptics.tick(); onRoads(kind, back, who) }
                         ground?.let { g -> GroundParts(g, f, open, ::toggle) { TripList(null, tripsOf(it), f, onTrip) } }
                         if (data.places.isNotEmpty()) {
-                            Text(stringResource(R.string.insights_places), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                            PartTitle(stringResource(R.string.insights_places))
                             val top = data.places.maxOf { it.ids.size }
                             data.places.forEach { g ->
                                 BarRow(g.name, pluralStringResource(R.plurals.trip_count, g.ids.size, g.ids.size), g.ids.size.toFloat() / top, open == "place:${g.name}") { toggle("place:${g.name}") }
@@ -495,7 +498,7 @@ fun InsightsScreen(
                             }
                         }
                         if (data.tags.isNotEmpty()) {
-                            Text(stringResource(R.string.insights_tags), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                            PartTitle(stringResource(R.string.insights_tags))
                             val top = max(1.0, data.tags.maxOf { it.distanceM })
                             data.tags.forEach { g ->
                                 BarRow(
@@ -521,21 +524,26 @@ fun InsightsScreen(
                     }
                 }
             }
+            if (onLogbook != null) item(key = "logbook") {
+                Column(Modifier.padding(top = 28.dp)) { RowGroup { LinkRow(stringResource(R.string.logbook), stringResource(R.string.logbook_summary), HejjeIcons.Bookmark) { haptics.tick(); onLogbook(kind, back, who) } } }
+            }
             if (onNewSegment != null) item(key = "segments") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
                     SectionTitle(stringResource(R.string.segments_title))
                     if (segments.isEmpty() && found.isEmpty()) {
                         Text(stringResource(R.string.segments_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    segments.forEach { s -> SegmentRow(s.name, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } }
+                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(s.name, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
                     if (found.isNotEmpty()) {
                         Text(
                             stringResource(R.string.segments_found), style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (segments.isEmpty()) 0.dp else 12.dp, bottom = 2.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = if (segments.isEmpty()) 0.dp else 16.dp, bottom = 8.dp),
                         )
-                        found.forEach { s ->
-                            val title = s.title()
-                            SegmentRow(title, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
+                        RowGroup(inset = 0.dp) {
+                            found.forEach { s ->
+                                val title = s.title()
+                                SegmentRow(title, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
+                            }
                         }
                     }
                     OutlinedButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.padding(top = 10.dp).heightIn(min = 48.dp)) {
@@ -658,7 +666,7 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
     val description = stringResource(R.string.insights_bars_description, f.distance(peak))
     Spacer(Modifier.height(8.dp))
     Canvas(
-        Modifier.fillMaxWidth().height(96.dp).semantics { contentDescription = description }
+        Modifier.fillMaxWidth().height(120.dp).semantics { contentDescription = description }
             .pointerInput(n) { detectTapGestures { o -> onPick((o.x / size.width * n).toInt().coerceIn(0, n - 1)) } },
     ) {
         val slot = size.width / n
@@ -666,7 +674,7 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
         d.buckets.forEachIndexed { i, b ->
             val x = slot * i + (slot - w) / 2
             val h = (size.height * (b.distanceM / peak)).toFloat().coerceAtLeast(if (b.distanceM > 0) 3.dp.toPx() else 0f)
-            drawRoundRect(track, Offset(x, 0f), Size(w, size.height), CornerRadius(w / 4))
+            if (h <= 0f) drawRoundRect(track, Offset(x, size.height - 4.dp.toPx()), Size(w, 4.dp.toPx()), CornerRadius(2.dp.toPx()))
             if (h > 0) drawRoundRect(if (picked == null || picked == i) palette.accent else palette.accent.copy(alpha = 0.35f), Offset(x, size.height - h), Size(w, h), CornerRadius(w / 4))
         }
     }
@@ -698,26 +706,17 @@ private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, on
 }
 
 @Composable
-private fun SegmentRow(name: String, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text(
-                pluralStringResource(R.plurals.stretch_drives, drives, drives) +
-                    (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.exact(it)) } ?: ""),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        bestMs?.let { Text(stringResource(R.string.segment_best, f.exact(it)), style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText) }
-        Icon(HejjeIcons.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
-    }
-}
+private fun SegmentRow(name: String, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) = LinkRow(
+    name,
+    pluralStringResource(R.plurals.stretch_drives, drives, drives) + (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.exact(it)) } ?: ""),
+    end = bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) }, onClick = onClick,
+)
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */
 @Composable
 private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (String) -> Unit, trips: @Composable (Set<Long>) -> Unit) {
     @Composable
-    fun head(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+    fun head(text: Int) = PartTitle(stringResource(text))
 
     @Composable
     fun rows(key: String, list: List<ExtraSums.Entry>, name: @Composable (ExtraSums.Entry) -> String) {
@@ -742,6 +741,13 @@ private fun GroundParts(g: ExtraSums, f: Formatter, open: String?, toggle: (Stri
 }
 
 private const val MOST_ROWS = 6
+
+/** The page's one large figure, its unit small beside it. */
+@Composable
+private fun BigFigure(value: String, unit: String) = Row(Modifier.semantics(mergeDescendants = true) {}) {
+    Text(value, Modifier.alignByBaseline(), style = MaterialTheme.typography.displayLarge.copy(fontSize = 64.sp, lineHeight = 68.sp), maxLines = 1)
+    Text(unit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.titleLarge)
+}
 
 @Composable
 private fun BarRow(title: String, value: String, share: Float, expanded: Boolean, onClick: () -> Unit) {

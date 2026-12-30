@@ -455,7 +455,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                         ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     composable(Routes.INSIGHTS) {
-                        ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
+                        ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }, onLogbook = { kind, back, who -> nav.navigate("logbook/${kind.name}/$back/$who") }) }
                     }
                     composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
                     composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
@@ -475,6 +475,14 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     ) { back ->
                         ScreenBackground {
                             com.canis.hejje.ui.detail.SightingScreen(back.arguments?.getLong("trip") ?: -1L, back.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
+                        }
+                    }
+                    composable("logbook/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
+                        ScreenBackground {
+                            com.canis.hejje.ui.insights.LogbookScreen(
+                                com.canis.hejje.domain.PeriodKind.valueOf(at.arguments?.getString("kind") ?: "MONTH"), at.arguments?.getInt("back") ?: 0,
+                                at.arguments?.getString("who") ?: com.canis.hejje.ui.insights.WHO_MINE, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) },
+                            )
                         }
                     }
                     composable("roads/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->

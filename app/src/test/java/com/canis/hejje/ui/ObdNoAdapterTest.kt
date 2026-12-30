@@ -1,18 +1,15 @@
 package com.canis.hejje.ui
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -26,6 +23,7 @@ import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.obd.ObdProfile
 import com.canis.hejje.obd.ObdStatus
 import com.canis.hejje.obd.Pid
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -34,7 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * A whole drive with OBD on and an adapter saved, but the adapter never answers (switched off).
@@ -83,7 +80,7 @@ class ObdNoAdapterTest {
     }
 
     @Test fun handStartedDrive_searchesQuietly_andGoesOnWithoutObd() {
-        await("This week")
+        rule.home()
         val controller = app.container.controller
         val obd = app.container.obd
         rule.runOnIdle { controller.manualStart() }
@@ -98,7 +95,7 @@ class ObdNoAdapterTest {
     }
 
     @Test fun wholeDrive_adapterNeverAnswers() {
-        await("This week")
+        rule.home()
         val controller = app.container.controller
         val obd = app.container.obd
         val start = System.currentTimeMillis()
@@ -134,14 +131,14 @@ class ObdNoAdapterTest {
         driveUntil(102)
         // The trip is saved while another screen is open: the trips list changing shape while it is
         // laid out (the first trip replacing "no trips yet") trips Compose's lazy list in tests.
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         rule.runOnIdle { controller.manualStop() }
         rule.waitUntil(15_000) { obd.live.value.status == ObdStatus.OFF }
         rule.waitUntil(20_000) { runBlocking { app.container.db.trips().all().size } == 1 }
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
-        await("This week")
+        rule.home()
         rule.waitUntil(20_000) { rule.onAllNodesWithText("km", substring = true).fetchSemanticsNodes().size >= 2 }
         shot("4-trip-list")
         rule.onAllNodesWithText("Drive").onFirst().performClick()
@@ -152,8 +149,8 @@ class ObdNoAdapterTest {
         println("OBD section on detail: " + rule.onAllNodesWithText("Engine").fetchSemanticsNodes().isNotEmpty())
 
         rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        await("This week")
-        rule.onNodeWithText("Settings").performClick()
+        rule.home()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         rule.onNodeWithText("Recording").performClick()
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Recording health"))

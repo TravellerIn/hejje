@@ -31,7 +31,6 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,6 +45,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,15 +81,20 @@ import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalGarage
+import com.canis.hejje.ui.components.MomentIcons
+import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RouteThumb
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.TripVehicleIcon
 import com.canis.hejje.ui.components.label
+import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.tripTitle
 import java.time.Instant
 import java.time.LocalDate
@@ -110,6 +115,7 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
     val filters by vm.filters.collectAsState()
     val results by vm.results.collectAsState()
     val map by vm.mapSearch.collectAsState()
+    val moments by vm.moments.collectAsState()
     val start by vm.start.collectAsState()
     val f = rememberFormatter(vm.miles)
     val focus = LocalFocusManager.current
@@ -121,7 +127,6 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         SearchField(text, vm::type, onBack, search, field)
         FilterRow(filters, start.tags, vm, f)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val today = LocalDate.now()
         val rows = results
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -132,6 +137,14 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                     Suggestion(HejjeIcons.Pin, stringResource(R.string.search_map_row, text.trim())) { search() }
                 }
                 map?.let { m -> item(key = "map") { MapFound(m, f, vm::allowLookup, vm::pickPlace, vm::pickRadius) } }
+                if (moments.isNotEmpty()) item(key = "moments") {
+                    Header(pluralStringResource(R.plurals.moment_count, moments.size, moments.size), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 8.dp))
+                    var all by rememberSaveable(text) { mutableStateOf(false) }
+                    RowGroup {
+                        (if (all) moments else moments.take(MOST_MOMENTS)).forEach { MomentFound(it, f, today) { id -> vm.remember(); onTrip(id) } }
+                    }
+                    if (!all && moments.size > MOST_MOMENTS) TextButton(onClick = { all = true }, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.analyse_show_all, moments.size), color = LocalPalette.current.accentText) }
+                }
                 item(key = "count") {
                     Text(
                         if (rows.isEmpty()) stringResource(R.string.search_none) else pluralStringResource(R.plurals.trip_count, rows.size, rows.size),
@@ -149,6 +162,30 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                 }
             }
         }
+    }
+}
+
+private const val MOST_MOMENTS = 5
+
+/** What was marked, when and what was written to it; it opens the trip it was on. */
+@Composable
+private fun MomentFound(m: FoundMoment, f: Formatter, today: LocalDate, onTrip: (Long) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val kind = MomentIcons.label(m.moment.kind)
+    Row(
+        Modifier.rowTile().then(if (m.trip != null) Modifier.clickable { onTrip(m.trip.id) } else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        MomentMark(m.moment.kind, 40.dp)
+        Column(Modifier.weight(1f)) {
+            Text(m.moment.name.ifEmpty { kind }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(kind.takeIf { m.moment.name.isNotEmpty() }, f.dayLabel(Insights.dayOf(m.moment.time, ZoneId.systemDefault()), today) + ", " + f.time(m.moment.time)).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium, color = muted,
+            )
+            if (m.moment.note.isNotEmpty()) Text(m.moment.note, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (m.trip != null) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = muted)
     }
 }
 
@@ -256,7 +293,7 @@ private fun MenuChip(label: String, selected: Boolean, options: List<String>, on
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatePick(onDismiss: () -> Unit, onPick: (LocalDate, LocalDate?) -> Unit) {
+internal fun DatePick(onDismiss: () -> Unit, onPick: (LocalDate, LocalDate?) -> Unit) {
     val state = rememberDateRangePickerState()
     val day = { ms: Long? -> ms?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() } }
     DatePickerDialog(
@@ -296,7 +333,7 @@ private fun Header(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Suggestion(icon: ImageVector, text: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = ScreenPadding),
+        Modifier.rowTile().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -314,7 +351,7 @@ private fun ResultRow(row: SearchRow, words: List<String>, place: String, f: For
     val reason = row.near?.let { nearText(it, place, f) } ?: why
     val stats = listOf(f.distance(trip.distanceM), f.duration(trip.driveMs)).joinToString(" · ") { it.replace(' ', ' ') }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = ScreenPadding, vertical = 10.dp),
+        Modifier.rowTile().clickable(onClick = onClick).heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RouteThumb(trip.thumb, Modifier.size(48.dp))

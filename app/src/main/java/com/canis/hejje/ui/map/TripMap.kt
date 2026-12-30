@@ -55,7 +55,6 @@ import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Season
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.ui.components.LocalContainer
-import com.canis.hejje.ui.components.AnimalIcons
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
@@ -186,13 +185,15 @@ fun TripMap(
     onCenterChanged: ((Double, Double) -> Unit)? = null,
     /** Fly the camera to these points (one point: close up), e.g. a stop tapped in the timeline. */
     focus: List<Pair<Double, Double>>? = null,
+    /** Bring this place to the middle, close enough to see where it is: a moment picked in a graph. */
+    follow: Pair<Double, Double>? = null,
     /** Straight dashed lines for what was not recorded (from the probable start to the first GPS position). */
     dashed: List<MapRoute> = emptyList(),
-    /** The light the drive had; the map then looks as the places did, instead of following the app's theme. */
-    light: DriveLight.Scene? = null,
+    /** The light the drive had: a [part] of it looks as the places did then. The whole drive follows the app's theme. */
+    scene: DriveLight.Scene? = null,
     /** The land around the drive as satellites saw it; the usual season's colours until it is there. */
     ground: List<LandCover.Picture>? = null,
-    /** Which day or night of the drive is shown, from 1; 0 is the whole drive. */
+    /** Which day or night of the drive is shown, from 1; 0 is the whole drive. A drive that was all day or all night has one part, itself. */
     part: Int = 0,
     /** Set when the map has its controls on it: what they cover, and whether it fills the screen. */
     frame: MapFrame? = null,
@@ -208,6 +209,7 @@ fun TripMap(
     pin: WildMark? = null,
     onPin: ((Double, Double) -> Unit)? = null,
 ) {
+    val light = scene?.takeIf { part > 0 }
     val own = remember { MapCentre() }
     val back = centre ?: own
     // In dark mode the drive's own light is dimmed: the map never takes the light colours there.
@@ -380,6 +382,15 @@ fun TripMap(
         }
     }
 
+    LaunchedEffect(map, follow) {
+        val m = map ?: return@LaunchedEffect
+        val at = follow?.let { latLngOrNull(it.first, it.second) } ?: return@LaunchedEffect
+        if (frame != null) back.moved = true
+        val zoom = max(m.cameraPosition.zoom, min(14.0, max(fit ?: 0.0, 11.0) + 1.5))
+        val camera = CameraUpdateFactory.newLatLngZoom(at, zoom)
+        runCatching { if (reduceMotion) m.moveCamera(camera) else m.animateCamera(camera, GLIDE_MS) }
+    }
+
     LaunchedEffect(style, routes, markers, circles, dashed, lightKey) {
         val s = style ?: return@LaunchedEffect
         val routes = if (light == null) routes else withContext(Dispatchers.Default) { litRoutes(routes, light) }
@@ -423,6 +434,7 @@ fun TripMap(
         val bitmaps = withContext(Dispatchers.Default) { pictures.map { Bitmap.createBitmap(it.argb, it.width, it.height, Bitmap.Config.ARGB_8888) } }
         runCatching { LightLayers.ground(s, pictures, bitmaps, if (reduceMotion) 0 else 600) }
     }
+    LaunchedEffect(light == null, palette.isDark) { if (light == null) { sky = null; lookCallback?.invoke(MapLook(topDark = palette.isDark)) } }
     // What the middle of the map had for a sky, and what is behind the buttons.
     DisposableEffect(map, style, light, part, pictured, fit, frame) {
         val m = map
@@ -812,7 +824,7 @@ fun RouteCanvas(
     val flags = rememberFlags(palette)
     val flagImages = remember(flags) { flags.first.asImageBitmap() to flags.second.asImageBitmap() }
     val density = LocalDensity.current.density
-    val animals = remember(wild, palette.isDark) { wild.map { AnimalIcons.mark(it.animal, it.mine, palette.isDark, density).asImageBitmap() } }
+    val animals = remember(wild, palette.isDark) { wild.map { it.picture(palette.isDark, density).asImageBitmap() } }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(palette.mapBackground)

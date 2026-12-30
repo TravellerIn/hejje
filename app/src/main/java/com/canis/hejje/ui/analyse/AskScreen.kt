@@ -1,14 +1,12 @@
 package com.canis.hejje.ui.analyse
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,13 +50,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -74,9 +69,12 @@ import com.canis.hejje.ui.LocalFocusRest
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.LinkRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.rememberFormatter
@@ -171,7 +169,7 @@ fun AskScreen(vm: AnalyseViewModel, onBack: (() -> Unit)?, toTrip: (Long) -> Uni
         }
         if (!large) Box(Modifier.weight(1f).fillMaxWidth()) {
             if (asked.isEmpty()) Hello(all, pins, vm.beginning) { q, uuid -> haptics.tick(); vm.place(q, uuid) }
-            else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 112.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(asked, key = { it.id }) { q ->
                     val state = answers[q.id]
                     LaunchedEffect(q.id, state == null) { if (state == null) vm.load(q.id) }
@@ -253,31 +251,29 @@ private fun badWord(e: QueryError): String? = e.detail.takeIf { e.kind == QueryE
 /** Before the first question: the engine asleep, and queries to begin with. */
 @Composable
 private fun Hello(all: AnalyseState, pins: List<Pinned>, beginning: String, onPick: (String, String?) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(top = 24.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (engineShown()) {
-            EngineFace(null, 190.dp)
-            Text(stringResource(R.string.ask_asleep), Modifier.padding(top = 16.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 16.dp)) {
+        val colors = MaterialTheme.colorScheme
+        val face = engineShown()
+        Row(Modifier.padding(horizontal = ScreenPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (face) EngineFace(null, 120.dp)
+            Surface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp, 24.dp, 24.dp, if (face) 6.dp else 24.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                Column(Modifier.padding(16.dp)) {
+                    if (face) Text(stringResource(R.string.ask_asleep), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ask_about), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
-        Text(stringResource(R.string.ask_about), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        FlowRow(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-            val pinned = pins.filter { it.sql != null }.take(CHIPS)
-            pinned.forEach { p -> Chip(p.e.name, true) { onPick(p.sql!!, p.e.uuid) } }
-            Chip(stringResource(R.string.ask_insights), false) { onPick(beginning, null) }
-            EXAMPLES.take((3 - pinned.size).coerceAtLeast(0)).forEach { (name, q) -> Chip(stringResource(name), false) { onPick(q, null) } }
+        SectionTitle(stringResource(R.string.ask_begin), Modifier.padding(horizontal = ScreenPadding))
+        val pinned = pins.filter { it.sql != null }.take(CHIPS)
+        RowGroup {
+            pinned.forEach { p -> LinkRow(p.e.name, stringResource(R.string.ask_pinned), HejjeIcons.Pushpin) { onPick(p.sql!!, p.e.uuid) } }
+            LinkRow(stringResource(R.string.ask_insights), icon = HejjeIcons.Insights) { onPick(beginning, null) }
+            EXAMPLES.take((3 - pinned.size).coerceAtLeast(0)).forEach { (name, q) -> LinkRow(stringResource(name), icon = HejjeIcons.Insights) { onPick(q, null) } }
         }
     }
 }
 
 private const val CHIPS = 6
-
-@Composable
-private fun Chip(name: String, pinned: Boolean, onClick: () -> Unit) = SuggestionChip(
-    onClick, { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    icon = if (pinned) { { Icon(HejjeIcons.Pushpin, null, Modifier.size(18.dp), tint = LocalPalette.current.accentText) } } else null,
-)
 
 /** What was sent, on the right as in any chat; a long query opens with a tap. */
 @Composable
@@ -350,8 +346,8 @@ private fun Writer(
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
-        modifier.padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier.padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)) {
             SqlEditor(

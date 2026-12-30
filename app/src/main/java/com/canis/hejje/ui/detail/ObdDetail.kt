@@ -17,6 +17,7 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
+import com.canis.hejje.ui.components.GraphTime
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.PartTitle
@@ -124,7 +125,7 @@ private fun CodeRow(code: String, codes: FaultCodes?) {
 
 /** The air going into the engine over the drive ([values], see [com.canis.hejje.obd.IntakeTrend]), in line with the other charts. */
 @Composable
-internal fun IntakeSection(values: FloatArray, selected: Int, onSelect: (Int) -> Unit) {
+internal fun IntakeSection(values: FloatArray, selected: Int, onSelect: (Int) -> Unit, over: GraphTime? = null) {
     val known = values.filter { !it.isNaN() }
     if (known.size < 2) return
     val lo = known.min()
@@ -136,7 +137,7 @@ internal fun IntakeSection(values: FloatArray, selected: Int, onSelect: (Int) ->
     SeriesChart(
         values, low, high, ObdFormat.temp(high), ObdFormat.temp(low),
         stringResource(R.string.obd_intake_description, ObdFormat.temp(lo), ObdFormat.temp(hi)),
-        selected = selected, onSelect = onSelect, valueLabel = { ObdFormat.temp(it) },
+        selected = selected, onSelect = onSelect, valueLabel = { ObdFormat.temp(it) }, over = over,
     )
     StatRow {
         StatTile(stringResource(R.string.obd_intake_low), ObdFormat.temp(lo), Modifier.weight(1f))

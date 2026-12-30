@@ -1,6 +1,10 @@
 package com.canis.hejje.ui.detail
 
+import com.canis.hejje.domain.DriveLight
+import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
+import com.canis.hejje.ui.components.GraphTime
 import kotlin.math.max
 
 /** Speed-over-time series for the chart, with the place and time of every sample. */
@@ -10,6 +14,30 @@ class ChartSeries(
     val spanMs: Long = 0,
 ) {
     val size: Int get() = speeds.size
+
+    /** Where [time] lies along the graphs, 0 to 1. The graphs leave out the time between two parts of a trip. */
+    fun at(time: Long): Float {
+        if (size < 2) return 0f
+        val i = times.indexOfLast { it <= time }
+        if (i < 0) return 0f
+        if (i == size - 1) return 1f
+        return (i + ((time - times[i]).toFloat() / (times[i + 1] - times[i]).coerceAtLeast(1)).coerceIn(0f, 1f)) / (size - 1)
+    }
+
+    /** What the graphs lie over: the nights of the drive, and where it was parked between two parts. */
+    fun over(f: Formatter): GraphTime? {
+        if (size < 2) return null
+        fun x(i: Int) = i.toFloat() / (size - 1)
+        val nights = ArrayList<Pair<Float, Float>>()
+        var from = -1
+        for (i in 0 until size) {
+            val dark = Geo.valid(lat[i], lon[i]) && Geo.sunAltitudeDeg(times[i], lat[i], lon[i]) < DriveLight.DARK_EL
+            if (dark && from < 0) from = i
+            if (from >= 0 && (!dark || i == size - 1)) { nights += x(from) to x(i); from = -1 }
+        }
+        val parked = (1 until size).filter { times[it] - times[it - 1] > spanMs + 60_000 }.map { (x(it - 1) + x(it)) / 2 }
+        return GraphTime(nights, parked, f.time(times[0]), f.time(times[size - 1]))
+    }
 
     companion object {
         val EMPTY = ChartSeries(FloatArray(0), LongArray(0), DoubleArray(0), DoubleArray(0), FloatArray(0))

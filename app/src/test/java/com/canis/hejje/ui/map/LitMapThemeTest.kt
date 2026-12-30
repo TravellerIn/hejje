@@ -29,7 +29,7 @@ class LitMapThemeTest {
         val seen = ArrayList<Boolean>()
         rule.setContent {
             for (p in listOf(DarkPalette, LightPalette)) CompositionLocalProvider(LocalPalette provides p, LocalContainer provides (rule.activity.application as HejjeApp).container) {
-                TripMap(routes, light = DriveLight.scene(listOf(at)), onLook = { seen += it.topDark })
+                TripMap(routes, part = 1, scene = DriveLight.scene(listOf(at)), onLook = { seen += it.topDark })
             }
         }
         rule.waitForIdle()

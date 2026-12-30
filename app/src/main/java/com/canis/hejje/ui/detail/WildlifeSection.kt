@@ -34,8 +34,8 @@ import com.canis.hejje.R
 import com.canis.hejje.data.db.SightingEntity
 import com.canis.hejje.domain.Animal
 import com.canis.hejje.domain.DriveLight
-import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Forest
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.LandCover
@@ -47,14 +47,14 @@ import com.canis.hejje.ui.components.AnimalIcons
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.ScreenPadding
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import java.io.IOException
 import java.time.Month
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 /** A wild part of the drive with what was recorded there, and the name of a place in it once known. */
 class WildPlace(
@@ -259,7 +259,7 @@ private fun AnimalRow(animal: Animal, mine: Boolean, title: String, note: String
 @Composable
 internal fun WildPlaceSheet(place: WildPlace, month: Int, f: Formatter, onDismiss: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
             item {
                 val years = place.found.years

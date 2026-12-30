@@ -92,11 +92,11 @@ class AnalyseScreensTest {
         rule.mainClock.advanceTimeBy(1_500)
         rule.waitUntil("the trip list to load", 20_000) { rule.onAllNodes(androidx.compose.ui.test.hasTestTag(com.canis.hejje.ui.trips.TRIPS_READY)).fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
-        rule.onNodeWithText("Insights").performClick()
+        rule.onNodeWithContentDescription("Insights").performClick()
         await("Per trip")
         shot("insights")
         tap("All")
-        rule.onNodeWithText("Ask Engine").performClick()
+        rule.onNodeWithContentDescription("Ask").performClick()
         await("As in Insights")
     }
 
@@ -171,7 +171,7 @@ class AnalyseScreensTest {
         rule.waitUntil("the trip to open", 10_000) { rule.onAllNodesWithText("Schema").fetchSemanticsNodes().isEmpty() }
         back(); await("3 rows")
         back(); await("Per trip")
-        rule.onNodeWithText("Ask Engine").performClick(); await("The engine is asleep")
+        rule.onNodeWithContentDescription("Ask").performClick(); await("The engine is asleep")
         assertEquals(0, rule.onAllNodesWithText("3 rows", substring = true).fetchSemanticsNodes().size)
     }
 
