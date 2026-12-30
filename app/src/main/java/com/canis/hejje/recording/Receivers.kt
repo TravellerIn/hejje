@@ -13,6 +13,7 @@ import androidx.core.content.IntentCompat
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.data.DriveLog
 import com.canis.hejje.domain.Garage
+import com.canis.hejje.ui.formatter
 import kotlinx.coroutines.launch
 
 private val Context.container get() = (applicationContext as HejjeApp).container
@@ -100,6 +101,36 @@ class ControlReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_STOP -> context.container.controller.manualStop()
             ACTION_KEEP -> context.container.controller.keepRecording()
+            ACTION_PAUSE -> context.container.controller.pause()
+            ACTION_RESUME -> context.container.controller.resumeDrive()
+            ACTION_MARK -> {
+                val c = context.container
+                // The moment is now, however long the writing takes.
+                val at = c.controller.time()
+                val live = c.controller.live.value ?: return
+                val obd = c.obd.live.value.sample
+                val done = goAsync()
+                c.scope.launch {
+                    try {
+                        runCatching { c.moments.mark(at, live, obd) }
+                            .onSuccess { c.notifier.momentMarked(it, context.formatter().time(at)) }.onFailure { c.notifier.momentNotMarked() }
+                    } finally {
+                        done.finish()
+                    }
+                }
+            }
+            ACTION_UNMARK -> {
+                val uuid = intent.getStringExtra(EXTRA_MOMENT) ?: return
+                val done = goAsync()
+                val c = context.container
+                c.scope.launch {
+                    try {
+                        if (runCatching { c.moments.delete(uuid) }.isSuccess) c.notifier.cancelMoment()
+                    } finally {
+                        done.finish()
+                    }
+                }
+            }
             ACTION_SET_VEHICLE -> {
                 val trip = intent.getLongExtra(EXTRA_TRIP, -1)
                 if (trip < 0) return
@@ -121,6 +152,11 @@ class ControlReceiver : BroadcastReceiver() {
 
     companion object {
         const val ACTION_STOP = "com.canis.hejje.action.STOP"
+        const val ACTION_PAUSE = "com.canis.hejje.action.PAUSE"
+        const val ACTION_RESUME = "com.canis.hejje.action.RESUME"
+        const val ACTION_MARK = "com.canis.hejje.action.MARK"
+        const val ACTION_UNMARK = "com.canis.hejje.action.UNMARK"
+        const val EXTRA_MOMENT = "moment"
         const val ACTION_KEEP = "com.canis.hejje.action.KEEP"
         const val ACTION_SET_VEHICLE = "com.canis.hejje.action.SET_VEHICLE"
         const val EXTRA_TRIP = "trip"

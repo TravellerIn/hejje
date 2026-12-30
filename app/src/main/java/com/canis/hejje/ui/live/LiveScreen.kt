@@ -276,7 +276,7 @@ internal fun LiveFigures(live: LiveState, f: Formatter, text: Color, muted: Colo
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
         figure(R.string.stat_distance, f.distance(live.distanceM), Modifier.width(FIRST))
-        figure(R.string.live_time, elapsed(now - live.startedAt), Modifier.weight(1f))
+        figure(R.string.live_time, elapsed(live.driveMs(now)), Modifier.weight(1f))
     }
 }
 

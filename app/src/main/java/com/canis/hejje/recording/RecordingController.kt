@@ -15,6 +15,7 @@ import com.canis.hejje.data.db.RawDao
 import com.canis.hejje.domain.FusedReading
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.MotionState
+import com.canis.hejje.domain.Pauses
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.RecordingStateMachine
 import com.canis.hejje.domain.RecordingStateMachine.Effect
@@ -55,7 +56,17 @@ data class LiveState(
     val passenger: Boolean = false,
     /** What is recorded cannot be written (storage full): it is held in memory only. */
     val unwritten: Boolean = false,
-)
+    /** Paused by hand since then; 0: not paused. */
+    val pausedAt: Long = 0,
+    /** Paused before, all together: no part of the drive's time. */
+    val pausedMs: Long = 0,
+    /** Started by hand, with no vehicle's Bluetooth to tell of a stop: it can be paused. */
+    val canPause: Boolean = false,
+) {
+    val paused: Boolean get() = pausedAt > 0
+    /** The time of the drive at [now], without what was paused. */
+    fun driveMs(now: Long): Long = max(0L, (if (paused) pausedAt else now) - startedAt - pausedMs)
+}
 
 /** A drive just ended by standing still while its vehicle's Bluetooth stayed connected: moving on restarts it. */
 data class Watch(
@@ -186,6 +197,31 @@ class RecordingController(
                 .putString("device", s.device)
         }
         _active.value = s.recording || finishingCount.get() > 0 || _watch.value != null
+        _live.value?.let { if (it.canPause != canPause()) _live.value = it.copy(canPause = canPause()) }
+    }
+
+    private fun canPause() = machine.state.recording && machine.state.manual && !machine.state.carConnected
+
+    private var pauses = Pauses()
+    /** Driven since the vehicle moved off in a pause, until it is sure that it did. */
+    private var movedOffM = 0.0
+
+    /** Parked for a while, on a drive started by hand: this time is no part of the drive's. */
+    fun pause() = onMain { if (canPause() && _live.value != null) paused(pauses.pause(now())) }
+
+    fun resumeDrive() = onMain { if (pauses.on) paused(pauses.resume(now())) }
+
+    private fun paused(p: Pauses) {
+        val id = session ?: return
+        val was = pauses
+        pauses = p
+        if (p.on == was.on && p.done == was.done) return
+        finalizer.pauses(id, p)
+        movedOffM = 0.0
+        cancelStillWarning()
+        // Standing is counted anew from here.
+        if (!p.on) { still?.let { it.state = it.state.copy(slowSince = if (it.state.slowSince == 0L) 0 else now(), holdUntil = 0, warned = false) }; persistStill() }
+        _live.value = _live.value?.copy(pausedAt = p.since, pausedMs = p.doneMs)
     }
 
     private fun onMain(block: () -> Unit) {
@@ -207,6 +243,8 @@ class RecordingController(
             pendingPassenger = false
         }
         apply(machine.onCarConnected(now(), s.autoRecord && vehicle.autoStart, address))
+        // From here the vehicle itself tells when it stops.
+        if (machine.state.recording && machine.state.carConnected && pauses.on) paused(pauses.resume(now()))
         pendingVehicle = null
         // A drive started by hand that the vehicle's own Bluetooth then joins is that vehicle's.
         if (adopting && machine.state.device != null) setTripVehicle(vehicle.id)
@@ -325,8 +363,10 @@ class RecordingController(
 
     private val timer = Runnable { apply(machine.onTimer(now())) }
 
-    private fun apply(effects: List<Effect>) {
+    private fun apply(given: List<Effect>) {
         val startedAt = _live.value?.startedAt ?: prefs.getLong("startedAt", 0)
+        // Stopped in a pause: the drive ended when that began.
+        val effects = given.map { if (it is Effect.Stop && pauses.on) Effect.Stop(minOf(it.endAt, pauses.since)) else it }
         // Noted before the state says it is over: killed in between, whose drive it was and when it ended is still known.
         for (e in effects) if (e is Effect.Stop) session?.let { finalizer.note(it, startedAt, max(e.endAt, startedAt + 1), currentVehicle, currentPassenger, joins, discardNext) }
         persist()
@@ -346,6 +386,8 @@ class RecordingController(
         toldUnwritten = false
         session = UUID.randomUUID().toString()
         lastPoint = null
+        pauses = Pauses()
+        movedOffM = 0.0
         trace.reset()
         autoStartPending = !e.manual
         val s = settings.current
@@ -363,7 +405,7 @@ class RecordingController(
         still = newStill(vehicleId, e.at)
         stillWarningShown = false
         persistStill()
-        _live.value = LiveState(e.at, e.manual, vehicleId = vehicleId, passenger = currentPassenger)
+        _live.value = LiveState(e.at, e.manual, vehicleId = vehicleId, passenger = currentPassenger, canPause = canPause())
         log?.add(LogKind.REC_STARTED, if (e.manual) DriveLog.MANUAL else DriveLog.AUTO)
         locationPrompt.onDriveStart(settings.current.locationPrompts)
         if (launchService() && vehicleId == Vehicle.UNSET_ID) detectVehicle()
@@ -451,6 +493,7 @@ class RecordingController(
         // Killed while saving, the next start still knows whose drive it was and when it ended.
         finalizer.note(id, startedAt, max(endAt, startedAt + 1), vehicleId, passenger, join, discard)
         session = null
+        pauses = Pauses()
         driveClock?.end()
         _live.value = null
         still = null
@@ -501,14 +544,22 @@ class RecordingController(
                 if (moving && speed < 70) distance += d
             }
             lastPoint = p
-            trace.add(p, moving = !stopped)
+            if (!pauses.on) trace.add(p, moving = !stopped)
+        }
+        if (pauses.on) {
+            // What was moved in a pause is only driven once it is sure that the vehicle moved off.
+            val speed = if (!p.fSpeed.isNaN()) p.fSpeed else p.speed
+            movedOffM = if (!speed.isNaN() && speed * 3.6f < settings.current.vehicle(currentVehicle).kind.movingKmh) 0.0 else movedOffM + distance - live.distanceM
+            val driven = movedOffM
+            paused(pauses.onFix(p.t, speed, settings.current.vehicle(currentVehicle).kind.movingKmh))
+            distance = live.distanceM + if (pauses.on) 0.0 else driven
         }
         when {
             live.lastFixAt == 0L -> log?.add(LogKind.FIRST_FIX, ((p.t - live.startedAt) / 1000).coerceAtLeast(0).toString())
             !live.hasFix -> log?.add(LogKind.GPS_REGAINED, ((p.t - live.lastFixAt) / 1000).toString())
         }
         val gap = p.fState >= 0 && p.fSpeed.isNaN()
-        _live.value = live.copy(distanceM = distance, hasFix = true, lastFixAt = p.t, last = p, speed = shown, gap = gap)
+        _live.value = (_live.value ?: live).copy(distanceM = distance, hasFix = true, lastFixAt = p.t, last = p, speed = shown, gap = gap)
         val was = still?.state
         still?.onFix(p.t, if (!p.fSpeed.isNaN()) p.fSpeed else p.speed)
         // That it moved must outlive the app: else a drive resumed later is taken for one that never began.
@@ -592,6 +643,11 @@ class RecordingController(
     private fun checkStill() {
         val w = still ?: return
         if (!machine.state.recording) return
+        if (pauses.on) {
+            // Paused is standing on purpose: only a pause nobody came back from ends the drive.
+            if (now() - pauses.since >= Pauses.LONGEST_MS) { log?.add(LogKind.STILL_ENDED); apply(machine.onStill(max(pauses.since, startedAt + 1))) }
+            return
+        }
         val before = w.state
         when (val a = w.check(now())) {
             StillWatch.Action.Warn -> {
@@ -718,7 +774,8 @@ class RecordingController(
             // The drive is over, but whether the car is still connected is not: keep it, so its disconnect still counts.
             machine.state = RecordingStateMachine.State(carConnected = s.carConnected, device = s.device.takeIf { s.carConnected })
             main.removeCallbacks(timer)
-            stop(s.startedAt, lastSeen)
+            val p = finalizer.pauses(activeId).after(points, settings.current.vehicle(currentVehicle).kind.movingKmh)
+            stop(s.startedAt, if (p.on) minOf(lastSeen, p.since) else lastSeen)
             persist()
             // The device that connected meanwhile was taken for the old drive's: it begins a new one.
             val new = arrived
@@ -728,7 +785,8 @@ class RecordingController(
         }
         log?.add(LogKind.RECOVERED)
         restoreStill(currentVehicle, s.startedAt, points)
-        if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0, vehicleId = currentVehicle, passenger = currentPassenger)
+        pauses = finalizer.pauses(activeId).after(points, settings.current.vehicle(currentVehicle).kind.movingKmh)
+        if (_live.value == null) _live.value = LiveState(s.startedAt, s.manual, distance, lastFixAt = lastTime ?: 0, vehicleId = currentVehicle, passenger = currentPassenger, pausedAt = pauses.since, pausedMs = pauses.doneMs, canPause = canPause())
         driveClock?.resume(lastSeen)
         if (!launchService()) return
         if (s.disconnectAt != 0L) {

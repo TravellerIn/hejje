@@ -24,6 +24,8 @@
     <string name="action_search">Search trips</string>
     <string name="action_share">Share trip</string>
     <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
     <string name="action_undo">Undo</string>
 
     <!-- Units and times -->
@@ -114,6 +116,12 @@
     <string name="notif_location_off_text">Location was off before this drive. Turn it off again?</string>
     <string name="notif_location_off_action">Location settings</string>
     <string name="notif_recording">Recording drive</string>
+    <string name="notif_paused">Paused</string>
+    <string name="moment_mark">Mark moment</string>
+    <string name="moment_marked">Moment marked, %1$s</string>
+    <string name="moment_marked_text">Say later what it was, on the trip.</string>
+    <string name="moment_not_marked">The moment could not be saved</string>
+    <string name="channel_moment">Marked moments</string>
     <string name="notif_saving">Saving trip…</string>
     <string name="notif_waiting_gps">Waiting for GPS…</string>
     <string name="notif_summary_title">Trip finished: %1$s in %2$s</string>

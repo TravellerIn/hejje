@@ -110,7 +110,7 @@ class AppContainer(val app: Application) {
     val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)
     val engineVoice by lazy { com.canis.hejje.obd.EngineSpeaker(app, settings, controller, obd.live, scope, { faultCodes }) }
     init { engineVoice.watch() }
-    init { finalizer.saved = { moments.fill(listOf(it)) } }
+    init { finalizer.saved = { moments.fill(it) } }
     val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
         finalizer.afterParked = { at ->
             f.onParked(at)

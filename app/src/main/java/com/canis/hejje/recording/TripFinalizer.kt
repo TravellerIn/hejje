@@ -30,6 +30,7 @@ import kotlin.math.roundToLong
 
 /** Marks a recording whose positions were too poor for a trip. */
 private const val WEAK = "weak:"
+private const val PAUSES = "pauses:"
 
 /** The sixth of what is noted about a recording that ended. */
 private operator fun List<String>.component6() = this[5]
@@ -44,9 +45,9 @@ class TripFinalizer(
     private val zones: com.canis.hejje.data.db.ZoneDao? = null,
     private val obd: com.canis.hejje.data.db.ObdDao? = null,
 ) {
-    /** Told when the car is parked after a saved drive (for food and coffee stops). */
     /** After a drive was looked at, also one too short to keep: with what was recorded. */
-    var saved: (suspend (Segment) -> Unit)? = null
+    var saved: (suspend (List<Segment>) -> Unit)? = null
+    /** Told when the car is parked after a saved drive (for food and coffee stops). */
     var afterParked: (suspend (parkedAt: Long) -> Unit)? = null
 
     /** How a recording that ended is to be saved, until it is: the app may be killed before. */
@@ -56,6 +57,10 @@ class TripFinalizer(
     fun note(session: String, start: Long, end: Long, vehicleId: Long, passenger: Boolean, join: Boolean, discard: Boolean) =
         ended.edit(commit = true) { putString(session, listOf(start, end, vehicleId, passenger, join, discard).joinToString(",")) }
 
+    /** The pauses of a recording, kept until it is saved. */
+    fun pauses(session: String): com.canis.hejje.domain.Pauses = com.canis.hejje.domain.Pauses.of(ended.getString(PAUSES + session, null))
+    fun pauses(session: String, p: com.canis.hejje.domain.Pauses) = ended.edit(commit = true) { putString(PAUSES + session, p.toString()) }
+
     /** Its positions were too poor for a trip; they are kept as they are. */
     fun tooWeak(session: String) = ended.contains(WEAK + session)
 
@@ -63,7 +68,7 @@ class TripFinalizer(
     suspend fun discard(session: String) = withContext(Dispatchers.Default) {
         rawDao.delete(session)
         obd?.delete(session)
-        ended.edit { remove(session) }
+        ended.edit { remove(session); remove(PAUSES + session) }
         HejjeWidget.refresh(context)
     }
 
@@ -74,7 +79,7 @@ class TripFinalizer(
      */
     suspend fun finalize(
         session: String, start: Long, end: Long, vehicleId: Long? = null, passenger: Boolean = false, join: Boolean = false,
-    ): Long? = one.withLock { save(session, start, end, vehicleId, passenger, join).also { ended.edit { remove(session) } } }
+    ): Long? = one.withLock { save(session, start, end, vehicleId, passenger, join).also { ended.edit { remove(session); if (!tooWeak(session)) remove(PAUSES + session) } } }
 
     private suspend fun save(session: String, from: Long, to: Long, vehicleId: Long?, passenger: Boolean, join: Boolean): Long? = withContext(Dispatchers.Default) {
         val raw = rawDao.points(session).map(RawBuffer::toRaw)
@@ -84,11 +89,10 @@ class TripFinalizer(
         val end = if (back) raw.maxOf { it.t } else to
         val s = settings.current
         val vehicle = s.vehicle(vehicleId ?: s.lastVehicleId)
-        val processed = TripProcessor.process(
-            raw, start, end,
-            ProcessorConfig(vehicle.brakeThreshold, vehicle.accelThreshold, useSensors = !vehicle.kind.twoWheeler),
-        )
-        if (processed == null) {
+        val cfg = ProcessorConfig(vehicle.brakeThreshold, vehicle.accelThreshold, useSensors = !vehicle.kind.twoWheeler)
+        val spans = pauses(session).after(raw, vehicle.kind.movingKmh).parts(start, end)
+        val processed = spans.mapNotNull { TripProcessor.process(raw, it.first, it.last, cfg) }
+        if (processed.isEmpty()) {
             log?.add(LogKind.NO_GPS)
             // Positions too poor to draw are still what was recorded: they stay, and are not tried again.
             if (raw.isNotEmpty()) ended.edit(commit = true) { putString(WEAK + session, listOf(start, end, vehicle.id, passenger, join).joinToString(",")) }
@@ -98,28 +102,29 @@ class TripFinalizer(
             }
             return@withContext null
         }
-        val segment = withObd(processed, session, s, vehicle.id)
+        val segments = processed.map { withObd(it, session, s, vehicle.id, only = spans.size > 1) }
+        val segment = segments.last()
         // Every reading stays with the trip; only then does the recording's own copy go.
         val pieces = com.canis.hejje.domain.TripRaw.pieces(raw, obd?.points(session).orEmpty())
-        val tripId = trips.keep({ trips.addRecording(segment, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join) }, { pieces }) { rawDao.delete(session); obd?.delete(session) }
-        val distance = segment.data.profile.dist.sum().toDouble().roundToLong().toString()
+        val tripId = trips.keep({ trips.addRecording(segments, s.mergeGapMs, s.minTripM, vehicle.id, passenger, join) }, { pieces }) { rawDao.delete(session); obd?.delete(session) }
+        val distance = segments.sumOf { it.data.profile.dist.sum().toDouble() }.roundToLong().toString()
         when {
             tripId == null -> log?.add(LogKind.TRIP_SHORT, distance)
-            (trips.trip(tripId)?.startTime ?: segment.start) < segment.start -> log?.add(LogKind.TRIP_MERGED, distance, tripId)
+            (trips.trip(tripId)?.startTime ?: segments.first().start) < segments.first().start -> log?.add(LogKind.TRIP_MERGED, distance, tripId)
             else -> log?.add(LogKind.TRIP_SAVED, distance, tripId)
         }
         if (tripId != null) {
-            val share = StatsCalculator.compute(listOf(segment), vehicle).sensorShare
+            val share = StatsCalculator.compute(segments, vehicle).sensorShare
             log?.add(LogKind.SENSORS, (share * 100).roundToInt().toString(), tripId)
         }
         val route = segment.data.route
         // A passenger did not park anything; nor did an unknown vehicle (until you say which it was).
         if (route.size > 0 && !passenger && !vehicle.unset) {
-            settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = end, lastVehicleId = vehicle.id) }
-            ParkedFix.note(context, end, segment.start + route.t.last() * 1000L)
-            runCatching { afterParked?.invoke(end) }
+            settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = segment.end, lastVehicleId = vehicle.id) }
+            ParkedFix.note(context, segment.end, segment.start + route.t.last() * 1000L)
+            runCatching { afterParked?.invoke(segment.end) }
         }
-        runCatching { saved?.invoke(segment) }
+        runCatching { saved?.invoke(segments) }
         if (tripId != null) {
             autoTag(tripId)
             if (vehicle.unset && !passenger) trips.trip(tripId)?.let { trip ->
@@ -136,8 +141,9 @@ class TripFinalizer(
     }
 
     /** The segment with the car's readings from this recording added, when there are any. */
-    private suspend fun withObd(segment: Segment, session: String, s: com.canis.hejje.data.SettingsData, vehicleId: Long): Segment {
-        val rows = obd?.points(session).orEmpty()
+    private suspend fun withObd(segment: Segment, session: String, s: com.canis.hejje.data.SettingsData, vehicleId: Long, only: Boolean): Segment {
+        // Of a paused drive each part has its own readings.
+        val rows = obd?.points(session).orEmpty().filter { !only || it.t in segment.start..segment.end }
         if (rows.isEmpty()) return segment
         val p = segment.data.profile
         // The engine settings of the car the trip was made in.

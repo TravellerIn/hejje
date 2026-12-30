@@ -261,17 +261,23 @@ class TripRepository(
      * @return the trip id, or null if the trip was shorter than the minimum length.
      */
     suspend fun addRecording(
-        segment: Segment,
+        segment: Segment, mergeGapMs: Long, minTripM: Int, vehicleId: Long? = null, passenger: Boolean = false, join: Boolean = false,
+    ): Long? = addRecording(listOf(segment), mergeGapMs, minTripM, vehicleId, passenger, join)
+
+    /** The [parts] of one recording: more than one when it was paused. */
+    suspend fun addRecording(
+        parts: List<Segment>,
         mergeGapMs: Long,
         minTripM: Int,
         vehicleId: Long? = null,
         passenger: Boolean = false,
         join: Boolean = false,
     ): Long? = db.withTransaction {
+        val segment = parts.first()
         val last = dao.latest()
         // You said it is the same drive.
         if (join && last != null && TripEditor.continuesTrip(last.endTime, segment.start, JOIN_MS)) {
-            return@withTransaction save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
+            return@withTransaction save(last, last.uuid, segments(last.id) + parts).also { edited(it) }
         }
         // Only the same vehicle (and the same driver) continues a trip: a car drive and a bike
         // ride half an hour later are two trips.
@@ -279,10 +285,10 @@ class TripRepository(
         val sameRide = last != null && vehicleOf(last.vehicleId).id == vehicleOf(vehicleId).id && last.passenger == passenger &&
             !vehicleOf(vehicleId).unset
         if (last != null && sameRide && TripEditor.continuesTrip(last.endTime, segment.start, mergeGapMs)) {
-            return@withTransaction save(last, last.uuid, segments(last.id) + segment).also { edited(it) }
+            return@withTransaction save(last, last.uuid, segments(last.id) + parts).also { edited(it) }
         }
-        if (minTripM > 0 && StatsCalculator.compute(listOf(segment)).distanceM < minTripM) return@withTransaction null
-        save(null, UUID.randomUUID().toString(), listOf(segment), vehicleId, passenger)
+        if (minTripM > 0 && StatsCalculator.compute(parts).distanceM < minTripM) return@withTransaction null
+        save(null, UUID.randomUUID().toString(), parts, vehicleId, passenger)
     }
 
     /**

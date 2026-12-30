@@ -61,6 +61,8 @@ class RecordingService : Service() {
     private var shownDistance: String? = null
     private var shownAt = 0L
     private var shownFinishing: Boolean? = null
+    private var shownPause: Boolean? = null
+    private var shownPausedMs: Long? = null
     private lateinit var motion: MotionSensors
     private var fixes = Fixes()
     /** When positions were first asked for, by the clock that nobody can set. */
@@ -139,7 +141,7 @@ class RecordingService : Service() {
                 val finishing = finishingAny as Boolean
                 val active = activeAny as Boolean
                 val watching = watchAny != null && live == null
-                if (live != null) startUpdates() else stopUpdates()
+                if (live != null) { startUpdates(); if (updating) requestUpdates() } else stopUpdates()
                 if (watching) startWatching() else stopWatching()
                 if (!active) {
                     shutdown()
@@ -190,15 +192,19 @@ class RecordingService : Service() {
         val container = (application as HejjeApp).container
         val signal = live?.let { com.canis.hejje.ui.trips.Signal.text(this, it, container.obd.live.value.takeIf { container.settings.current.obdEnabled }, now) }
         val text = if (signal == null) distance else (distance ?: getString(R.string.notif_waiting_gps)) + "  ·  " + signal
-        if (text == shownText && finishing == shownFinishing) return
+        val pause = live?.let { if (it.paused) true else if (it.canPause) false else null }
+        val turned = pause != shownPause || live?.pausedMs != shownPausedMs
+        if (!turned && text == shownText && finishing == shownFinishing) return
         // A signal that comes and goes is no reason to post every second.
-        if (distance == shownDistance && finishing == shownFinishing && shownText != null && now - shownAt < SIGNAL_EVERY_MS) return
+        if (!turned && distance == shownDistance && finishing == shownFinishing && shownText != null && now - shownAt < SIGNAL_EVERY_MS) return
         shownDistance = distance
         shownAt = now
         shownText = text
         shownFinishing = finishing
+        shownPause = pause
+        shownPausedMs = live?.pausedMs
         val chip = live?.takeIf { it.hasFix }?.let { f.chipDistance(it.distanceM) }
-        notifier.updateRecording(notifier.recording(onPhoneClock(live?.startedAt ?: controller.startedAt), text, finishing, chip))
+        notifier.updateRecording(notifier.recording(onPhoneClock((live?.startedAt ?: controller.startedAt) + (live?.pausedMs ?: 0)), text, finishing, chip, pause))
     }
 
     /** A moment of the drive for Android, which counts on by the phone's clock. */
@@ -261,7 +267,8 @@ class RecordingService : Service() {
     @SuppressLint("MissingPermission") // checked in startUpdates()
     private fun requestUpdates() {
         val saver = (application as HejjeApp).container.settings.current.gpsMode == 1
-        val wanted = if (saver) 5_000L else 1_000L
+        // Paused, a fix now and then is enough to see the vehicle move off.
+        val wanted = if (saver || controller.live.value?.paused == true) 5_000L else 1_000L
         if (wanted == intervalMs) return
         intervalMs = wanted
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, wanted)

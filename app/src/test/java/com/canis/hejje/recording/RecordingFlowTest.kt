@@ -646,4 +646,79 @@ class RecordingFlowTest {
         assertTrue(Fixes.fresh(9_000, 0)); assertFalse("from before the drive", Fixes.fresh(11_000, 2_000))
         assertTrue("late, but measured during the drive", Fixes.fresh(40_000, 60_000))
     }
+
+    @Test fun pausedByHand_isParked_notStandingStill() {
+        val c = controller()
+        c.manualStart()
+        assertTrue(c.live.value!!.canPause)
+        val sim = DriveSim(t = now).drive(300, 15f).drive(20, 0f, accel = 3f)
+        c.feed(sim)
+        c.pause()
+        val pausedAt = now
+        assertTrue(c.live.value!!.paused)
+        val shown = c.live.value!!.driveMs(now)
+        var n = sim.points.size
+        sim.drive(40 * 60, 0f); c.feed(sim, n)
+        assertTrue("standing on purpose does not end it", c.isRecording)
+        assertEquals("the time stands still", shown, c.live.value!!.driveMs(now))
+        c.resumeDrive()
+        val resumedAt = now
+        n = sim.points.size
+        sim.drive(300, 15f).drive(20, 0f, accel = 3f); c.feed(sim, n)
+        val end = now
+        c.manualStop()
+        eventually("saved as one trip") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(2, t.segmentCount)
+        assertEquals(resumedAt - pausedAt, t.stoppedMs)
+        assertEquals(end - DriveSim.T0 - (resumedAt - pausedAt), t.driveMs)
+        val fixes = runBlocking { trips.raw(t.id) }.sumOf { it.fixes().size }
+        assertEquals("everything recorded stays", sim.points.size, fixes)
+        eventually("nothing left behind") { app.getSharedPreferences("recording-ended", 0).all.isEmpty() }
+    }
+
+    @Test fun forgottenResume_losesNothing_alsoWhenTheAppWasKilled() {
+        val c = controller()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(300, 15f).drive(20, 0f, accel = 3f)
+        c.feed(sim)
+        c.pause()
+        var n = sim.points.size
+        sim.drive(300, 0f); c.feed(sim, n)
+        settle()
+        val again = controller()
+        again.recover()
+        eventually("still paused after a restart") { again.live.value?.paused == true }
+        val before = again.live.value!!.distanceM
+        n = sim.points.size
+        sim.drive(300, 15f); again.feed(sim, n)
+        assertFalse("it goes on by itself", again.live.value!!.paused)
+        assertTrue(again.live.value!!.distanceM - before > 4_000)
+        again.manualStop()
+        eventually("saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(2, t.segmentCount)
+        assertEquals(300_000.0, t.stoppedMs.toDouble(), 10_000.0)
+        assertTrue("both ways are there: ${t.distanceM}", t.distanceM > 8_000)
+    }
+
+    @Test fun stoppedWhilePaused_endsWhereThePauseBegan_andBluetoothHasNoPause() {
+        val c = controller()
+        c.manualStart()
+        val sim = DriveSim(t = now).drive(300, 15f).drive(20, 0f, accel = 3f)
+        c.feed(sim)
+        c.pause()
+        val pausedAt = now
+        val n = sim.points.size
+        sim.drive(600, 0f); c.feed(sim, n)
+        c.manualStop()
+        eventually("saved") { tripCount() == 1 }
+        val t = runBlocking { trips.all().single() }
+        assertEquals(pausedAt, t.endTime)
+        assertEquals(1, t.segmentCount)
+        now += 3 * 3_600_000L
+        c.carConnected()
+        c.pause()
+        assertFalse("the vehicle tells by itself", c.live.value!!.paused || c.live.value!!.canPause)
+    }
 }

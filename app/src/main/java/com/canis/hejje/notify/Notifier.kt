@@ -61,6 +61,9 @@ class Notifier(private val context: Context) {
         nm.createNotificationChannel(
             NotificationChannel(CH_SAVE, context.getString(R.string.channel_save), NotificationManager.IMPORTANCE_HIGH),
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_MOMENT, context.getString(R.string.channel_moment), NotificationManager.IMPORTANCE_LOW),
+        )
         nm.deleteNotificationChannel("navigation") // Android Auto's directions, until 1.41
         nm.createNotificationChannel(
             NotificationChannel(CH_FOOD_FEEDBACK, context.getString(R.string.channel_food_feedback), NotificationManager.IMPORTANCE_DEFAULT),
@@ -83,7 +86,11 @@ class Notifier(private val context: Context) {
      * distance changes. On Android 16 and newer it is a Live Update: it stays at the top of the
      * shade and on the lock screen, and shows [chip] (the distance) in the status bar.
      */
-    fun recording(startedAt: Long, distance: String?, finishing: Boolean, chip: String? = null): Notification {
+    /** @param pause what can be done about a pause: true while paused, false when it can be, null: nothing to do (the vehicle tells). */
+    fun recording(startedAt: Long, distance: String?, finishing: Boolean, chip: String? = null, pause: Boolean? = null): Notification {
+        fun control(request: Int, action: String) = PendingIntent.getBroadcast(
+            context, request, Intent(context, ControlReceiver::class.java).setAction(action), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val stop = PendingIntent.getBroadcast(
             context, 1, Intent(context, ControlReceiver::class.java).setAction(ControlReceiver.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -91,7 +98,7 @@ class Notifier(private val context: Context) {
         val b = NotificationCompat.Builder(context, CH_RECORDING)
             .setSmallIcon(R.drawable.ic_stat_hejje)
             .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(if (finishing) R.string.notif_saving else R.string.notif_recording))
+            .setContentTitle(context.getString(if (finishing) R.string.notif_saving else if (pause == true) R.string.notif_paused else R.string.notif_recording))
             .setContentIntent(open())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -103,11 +110,41 @@ class Notifier(private val context: Context) {
         else if (chip != null) b.setShortCriticalText(chip)
         if (!finishing) {
             b.setContentText(distance ?: context.getString(R.string.notif_waiting_gps))
-                .setWhen(startedAt).setUsesChronometer(true).setShowWhen(true)
-                .addAction(0, context.getString(R.string.action_stop), stop)
+                .setWhen(startedAt).setUsesChronometer(pause != true).setShowWhen(pause != true)
+                .addAction(0, context.getString(R.string.moment_mark), control(21, ControlReceiver.ACTION_MARK))
+            if (pause != null) b.addAction(0, context.getString(if (pause) R.string.action_resume else R.string.action_pause), control(22, if (pause) ControlReceiver.ACTION_RESUME else ControlReceiver.ACTION_PAUSE))
+            b.addAction(0, context.getString(R.string.action_stop), stop)
         }
         return b.build()
     }
+
+    /** One tap kept it; what it was can be said later. Quiet, and gone by itself. */
+    fun momentMarked(uuid: String, time: String) {
+        val undo = PendingIntent.getBroadcast(
+            context, uuid.hashCode(), Intent(context, ControlReceiver::class.java).setAction(ControlReceiver.ACTION_UNMARK).putExtra(ControlReceiver.EXTRA_MOMENT, uuid),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        notify(
+            ID_MOMENT,
+            NotificationCompat.Builder(context, CH_MOMENT)
+                .setSmallIcon(R.drawable.ic_stat_hejje)
+                .setColor(ContextCompat.getColor(context, R.color.accent))
+                .setContentTitle(context.getString(R.string.moment_marked, time))
+                .setContentText(context.getString(R.string.moment_marked_text))
+                .addAction(0, context.getString(R.string.action_undo), undo)
+                .setAutoCancel(true)
+                .setTimeoutAfter(5 * 60_000L)
+                .build(),
+        )
+    }
+
+    /** It could not be written, and is not said to be there. */
+    fun momentNotMarked() = notify(
+        ID_MOMENT,
+        NotificationCompat.Builder(context, CH_MOMENT).setSmallIcon(R.drawable.ic_stat_hejje).setContentTitle(context.getString(R.string.moment_not_marked)).setAutoCancel(true).build(),
+    )
+
+    fun cancelMoment() = manager.cancel(ID_MOMENT)
 
     private fun foodIntent(action: String, askId: Long, mutable: Boolean = false): PendingIntent = PendingIntent.getBroadcast(
         context, (askId * 8 + action.hashCode().mod(8)).toInt(),
@@ -508,10 +545,12 @@ class Notifier(private val context: Context) {
         const val ID_SYNC_OUT = 13
         const val ID_MERGED = 14
         const val ID_SAVE = 15
+        const val ID_MOMENT = 16
         private const val ID_VEHICLE = 2_000_000
         const val CH_VEHICLE = "vehicle"
         const val CH_START = "start"
         const val CH_SAVE = "save"
+        const val CH_MOMENT = "moment"
         const val CH_BACKUP = "backup"
         const val CH_REPLAY = "replay"
         const val EXTRA_OPEN_REPLAY = "open_replay"
