@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +89,14 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
     ) { onOpen(Routes.OBD) }
     if (s.adapters.isNotEmpty()) {
         SwitchRow(stringResource(R.string.obd_auto), stringResource(R.string.obd_auto_summary), s.obdAuto) { v -> set { it.copy(obdAuto = v) } }
+        SwitchRow(stringResource(R.string.engine_voice), stringResource(R.string.engine_voice_summary), s.engineVoice) { v -> set { it.copy(engineVoice = v) } }
+        if (s.engineVoice) {
+            val none = stringResource(R.string.engine_voice_none)
+            DisposableEffect(Unit) { onDispose { container.engineVoice.rest() } }
+            SettingRow(stringResource(R.string.engine_voice_test), stringResource(R.string.engine_voice_test_summary)) {
+                container.engineVoice.test { android.widget.Toast.makeText(context.applicationContext, none, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
     }
     SettingRow(stringResource(R.string.garage), stringResource(R.string.obd_cars_note), chevron = true) { onOpen(Routes.GARAGE) }
     Text(

@@ -8,6 +8,8 @@ object EngineLimits {
     const val CAUGHT_RPM = 500f
     /** Battery below this while the engine runs: the alternator is not charging it. */
     const val LOW_VOLTS = 12.5f
+    /** So long the battery has to stay low: it is read only every few seconds, and dips when the engine starts. */
+    const val LOW_FOR_MS = 60_000L
 
     /** Since when the engine runs without charging the battery, given what it was [before]; a reading that is missing changes nothing. */
     fun lowSince(before: Long?, s: ObdSample): Long? = when {

@@ -80,9 +80,19 @@ class ObdPoller(
     private var cycles = 0L
     private var failures = 0
 
+    /** The lamp and the number of codes, as last answered. */
+    private var lamp: Int? = null
+
+    /** [health] when the lamp or the number of codes is another than before; null when not, or without an answer. */
+    suspend fun healthIfChanged(): ObdHealth? {
+        val now = Elm.mode01(elm.send("0101").lines)[Pid.STATUS]?.firstOrNull() ?: return null
+        return if (now == lamp) null else health()
+    }
+
     /** Reads the check-engine lamp and, when it says there are any, the stored codes. */
     suspend fun health(): ObdHealth? {
         val status = Elm.mode01(elm.send("0101").lines)[Pid.STATUS] ?: return null
+        lamp = status.firstOrNull()
         val (mil, count) = Pid.status(status)
         val codes = if (count > 0) Elm.dtcs(elm.send("03", 4_000).lines, profile.can) else emptyList()
         return ObdHealth(mil, codes)

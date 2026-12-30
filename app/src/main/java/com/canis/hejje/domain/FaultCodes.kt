@@ -7,7 +7,10 @@ package com.canis.hejje.domain
  */
 class FaultCodes(text: String) {
     /** [title] is the standard's own name; [plain] says it in plain words, null when only the name is known. */
-    class Meaning(val title: String, val plain: String?)
+    class Meaning(val title: String, val plain: String?) {
+        /** One sentence of it, to be said aloud. */
+        val short: String get() = (plain ?: title).substringBefore(". ").trimEnd('.')
+    }
 
     private val meanings: Map<String, Meaning>
 
@@ -29,6 +32,8 @@ class FaultCodes(text: String) {
     companion object {
         /** The second digit says whose code it is: 0 is the standard's, 1 the maker's; 2 is the standard's for P only, and 3 the maker's up to P33. */
         fun ofMaker(code: String): Boolean = code.trim().uppercase().let { c -> c.length >= 3 && (c[1] == '1' || c[1] == '2' && c[0] != 'P' || c[1] == '3' && c[0] == 'P' && c[2] < '4') }
+        /** The cylinder a misfire code is about (P0301 to P0312). */
+        fun misfireOf(code: String): Int? = code.trim().uppercase().take(5).takeIf { it.startsWith("P03") }?.drop(3)?.toIntOrNull()?.takeIf { it in 1..12 }
         const val FILE = "codes.txt"
         @Volatile private var known: FaultCodes? = null
         fun load(read: () -> String): FaultCodes = known ?: FaultCodes(read()).also { known = it }

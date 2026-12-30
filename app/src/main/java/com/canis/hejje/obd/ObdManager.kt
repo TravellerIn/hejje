@@ -51,8 +51,10 @@ data class ObdLive(
     val fuelUnit: String = "L",
     /** The adapter answered at some point in this drive: when missing it was "lost", not "not found". */
     val connected: Boolean = false,
-    /** The check-engine lamp, read once each time the adapter connects. */
+    /** The check-engine lamp, read when the adapter connects and once a minute after. */
     val mil: Boolean = false,
+    /** The stored fault codes, read with the lamp. */
+    val codes: List<String> = emptyList(),
     /** What the car reports (everything while not known). */
     val reports: ObdReports = ObdReports.ALL,
     /** Since when the engine runs without charging the battery; null while all is well. */
@@ -76,8 +78,8 @@ class ObdManager(
     private val _live = MutableStateFlow(ObdLive())
     val live: StateFlow<ObdLive> = _live.asStateFlow()
 
-    /** The check-engine lamp from this connection's first reading of it. */
-    @Volatile private var mil = false
+    /** The check-engine lamp and its codes, as this connection last read them. */
+    @Volatile private var health = ObdHealth(false, emptyList())
 
     /** Gets every reading (the recording service passes them to the speed fusion). Any thread. */
     @Volatile var listener: ((ObdSample) -> Unit)? = null
@@ -219,12 +221,17 @@ class ObdManager(
                 connected = true
                 logged = false
                 log?.add(LogKind.OBD_CONNECTED, profile.protocolName)
-                mil = false
-                runCatching { poller.health() }.getOrNull()?.let { h ->
-                    mil = h.mil
-                    controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, controller.time(), h) } }
+                health = ObdHealth(false, emptyList())
+                runCatching { poller.health() }.getOrNull()?.let { keep(it) }
+                var asked = SystemClock.elapsedRealtime()
+                poller.run { sample ->
+                    deliver(sample)
+                    // The lamp may come on while driving. Between two readings: the adapter answers one question at a time.
+                    if (SystemClock.elapsedRealtime() - asked >= HEALTH_EVERY_MS) {
+                        poller.healthIfChanged()?.let { keep(it) }
+                        asked = SystemClock.elapsedRealtime()
+                    }
                 }
-                poller.run { sample -> deliver(sample) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -249,6 +256,11 @@ class ObdManager(
         }
     }
 
+    private suspend fun keep(h: ObdHealth) {
+        health = h
+        controller.currentSession?.let { id -> pendingLock.withLock { pending += ObdRows.row(id, controller.time(), h) } }
+    }
+
     private suspend fun deliver(sample: ObdSample) {
         listener?.invoke(sample)
         // The car's settings each time: the drive's vehicle may be changed while it is recorded.
@@ -263,7 +275,7 @@ class ObdManager(
             prev.economy.isNaN() -> instant
             else -> prev.economy + (instant - prev.economy) * 0.05f
         }
-        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = mil, reports = reports, lowSince = EngineLimits.lowSince(prev.lowSince, sample))
+        _live.value = ObdLive(ObdStatus.LIVE, sample, 0, perHour, economy, fuel.unit, connected = true, mil = health.mil, codes = health.codes, reports = reports, lowSince = EngineLimits.lowSince(prev.lowSince, sample))
         val session = controller.currentSession ?: return
         if (sample.t - lastStored >= STORE_EVERY_MS) {
             lastStored = sample.t
@@ -398,6 +410,7 @@ class ObdManager(
         private const val SEARCH_PAUSE_MS = 2_000L
         private const val STORE_EVERY_MS = 500L
         private const val BATCH = 20
+        private const val HEALTH_EVERY_MS = 60_000L
 
         fun backoff(attempt: Int): Long = when (attempt) {
             1 -> 2_000L

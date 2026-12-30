@@ -33,6 +33,11 @@
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
 
+    <queries>
+        <!-- The phone's voice: without this Android 11 and later hide it from the app. -->
+        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+    </queries>
+
     <application
         tools:ignore="PictureInPictureIssue"
         android:name=".HejjeApp"

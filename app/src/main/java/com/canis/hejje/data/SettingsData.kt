@@ -68,6 +68,8 @@ data class SettingsData(
     val obdEnabled: Boolean = false,
     /** Connect to the saved adapter whenever a recording starts. */
     val obdAuto: Boolean = true,
+    /** Say aloud what is wrong with the engine while driving. */
+    val engineVoice: Boolean = true,
     val obdAddress: String? = null,
     val obdName: String? = null,
     /** "classic" or "ble": how the saved adapter talks. */

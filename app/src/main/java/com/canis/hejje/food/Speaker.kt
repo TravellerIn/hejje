@@ -12,7 +12,7 @@ import java.util.Locale
  * Speaks a short heads-up like a navigation prompt: through the car speakers when connected,
  * with music only lowered for a moment (never paused), and nothing during a phone call.
  */
-class Speaker(context: Context) {
+class Speaker(context: Context) : com.canis.hejje.obd.EngineSpeaker.Voice {
     private val app = context.applicationContext
     private val audio = app.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
@@ -27,12 +27,14 @@ class Speaker(context: Context) {
     private var ready = false
     private var pending: String? = null
 
-    fun say(text: String) {
-        if (inCall()) return
+    /** False during a phone call: nothing is said. [failed]: this phone has no voice; it is tried anew the next time. */
+    override fun say(text: String, failed: () -> Unit): Boolean {
+        if (inCall()) return false
         if (ready) speak(text) else {
             pending = text
-            if (tts == null) tts = TextToSpeech(app) { status -> if (status == TextToSpeech.SUCCESS) onReady() }
+            if (tts == null) tts = TextToSpeech(app) { status -> if (status == TextToSpeech.SUCCESS) onReady() else { release(); failed() } }
         }
+        return true
     }
 
     private fun onReady() {
@@ -61,7 +63,7 @@ class Speaker(context: Context) {
 
     private fun inCall(): Boolean = audio?.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION || it == AudioManager.MODE_RINGTONE }
 
-    fun release() {
+    override fun release() {
         tts?.shutdown()
         tts = null
         ready = false

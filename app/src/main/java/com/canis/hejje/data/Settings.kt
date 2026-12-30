@@ -89,6 +89,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val lastCoffeeAt = longPreferencesKey("lastCoffeeAt")
         val obdEnabled = booleanPreferencesKey("obdEnabled")
         val obdAuto = booleanPreferencesKey("obdAuto")
+        val engineVoice = booleanPreferencesKey("engineVoice")
         val obdAddress = stringPreferencesKey("obdAddress")
         val obdName = stringPreferencesKey("obdName")
         val obdTransport = stringPreferencesKey("obdTransport")
@@ -145,7 +146,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             lastProblem = p[K.lastProblem], lastProblemAt = p[K.lastProblemAt] ?: 0,
             parkedLat = p[K.parkedLat], parkedLon = p[K.parkedLon], parkedAt = p[K.parkedAt] ?: 0,
             stopReminders = p[K.stopReminders] ?: if (p[K.foodStops] == false) StopReminders.OFF else d.stopReminders, lastFoodAt = p[K.lastFoodAt] ?: 0, lastCoffeeAt = p[K.lastCoffeeAt] ?: 0,
-            obdEnabled = p[K.obdEnabled] ?: d.obdEnabled, obdAuto = p[K.obdAuto] ?: d.obdAuto,
+            obdEnabled = p[K.obdEnabled] ?: d.obdEnabled, obdAuto = p[K.obdAuto] ?: d.obdAuto, engineVoice = p[K.engineVoice] ?: d.engineVoice,
             obdAddress = p[K.obdAddress], obdName = p[K.obdName], obdTransport = p[K.obdTransport],
             obdProfile = p[K.obdProfile], obdCheckedAt = p[K.obdCheckedAt] ?: 0,
             fuelType = p[K.fuelType] ?: d.fuelType, engineCc = p[K.engineCc] ?: d.engineCc, cylinders = p[K.cylinders] ?: d.cylinders, maxRpm = p[K.maxRpm] ?: d.maxRpm,
@@ -174,7 +175,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         set(K.lastProblem, s.lastProblem); set(K.lastProblemAt, s.lastProblemAt)
         set(K.parkedLat, s.parkedLat); set(K.parkedLon, s.parkedLon); set(K.parkedAt, s.parkedAt)
         set(K.stopReminders, s.stopReminders); set(K.lastFoodAt, s.lastFoodAt); set(K.lastCoffeeAt, s.lastCoffeeAt)
-        set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
+        set(K.obdEnabled, s.obdEnabled); set(K.obdAuto, s.obdAuto); set(K.engineVoice, s.engineVoice); set(K.obdAddress, s.obdAddress); set(K.obdName, s.obdName)
         set(K.obdTransport, s.obdTransport); set(K.obdProfile, s.obdProfile); set(K.obdCheckedAt, s.obdCheckedAt)
         set(K.fuelType, s.fuelType); set(K.engineCc, s.engineCc); set(K.cylinders, s.cylinders); set(K.maxRpm, s.maxRpm); set(K.obdScale, s.obdScale); set(K.obdScaleCount, s.obdScaleCount)
         set(K.live3d, s.live3d); set(K.liveTiger, s.liveTiger)
@@ -220,7 +221,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         "fuelGreen" to s.fuelGreen.toString(), "fuelRed" to s.fuelRed.toString(), "backupKeep" to s.backupKeep.toString(),
         "backupEvery" to s.backupEvery.toString(),
         "followRoads" to s.followRoads.toString(), "stopReminders" to s.stopReminders.toString(), "live3d" to s.live3d.toString(), "liveTiger" to s.liveTiger.toString(),
-        "obdEnabled" to s.obdEnabled.toString(), "obdAuto" to s.obdAuto.toString(),
+        "obdEnabled" to s.obdEnabled.toString(), "obdAuto" to s.obdAuto.toString(), "engineVoice" to s.engineVoice.toString(),
         "vehicles" to com.canis.hejje.domain.Garage.encode(s.vehicles),
         "obdAdapters" to com.canis.hejje.obd.ObdAdapters.encode(s.adapters),
     )
@@ -257,7 +258,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             fuelGreen = i("fuelGreen", s.fuelGreen), fuelRed = i("fuelRed", s.fuelRed), backupKeep = i("backupKeep", s.backupKeep),
             backupEvery = i("backupEvery", s.backupEvery),
             followRoads = b("followRoads", s.followRoads), stopReminders = i("stopReminders", s.stopReminders), live3d = b("live3d", s.live3d), liveTiger = b("liveTiger", s.liveTiger),
-            obdEnabled = b("obdEnabled", s.obdEnabled), obdAuto = b("obdAuto", s.obdAuto),
+            obdEnabled = b("obdEnabled", s.obdEnabled), obdAuto = b("obdAuto", s.obdAuto), engineVoice = b("engineVoice", s.engineVoice),
             vehiclesJson = m["vehicles"]?.takeIf { com.canis.hejje.domain.Garage.decode(it) != null } ?: s.vehiclesJson,
             // The adapters the restored cars point to (kept when this phone already has some).
             obdAdaptersJson = m["obdAdapters"]?.takeIf { s.adapters.isEmpty() && com.canis.hejje.obd.ObdAdapters.decode(it) != null } ?: s.obdAdaptersJson,

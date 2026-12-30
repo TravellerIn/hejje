@@ -107,6 +107,8 @@ class AppContainer(val app: Application) {
     )
     /** The OBD adapter; idle unless turned on in Settings. */
     val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)
+    val engineVoice by lazy { com.canis.hejje.obd.EngineSpeaker(app, settings, controller, obd.live, scope, { faultCodes }) }
+    init { engineVoice.watch() }
     val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
         finalizer.afterParked = { at ->
             f.onParked(at)

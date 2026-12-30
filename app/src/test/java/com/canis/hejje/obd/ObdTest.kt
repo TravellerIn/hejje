@@ -126,6 +126,19 @@ class ObdTest {
         }
     }
 
+    @Test fun aLampThatComesOnWhileDriving_isSeen_andItsCodesAreAskedOnce() = runTest {
+        val car = FakeElm()
+        val poller = ObdPoller(ElmSession(car), ObdProfile("ELM327 v1.5", "6", listOf(Pid.SPEED, Pid.RPM)), { 0L }, { 0L })
+        assertEquals(ObdHealth(false, emptyList()), poller.health())
+        assertEquals("nothing new", null, poller.healthIfChanged())
+        car.mil = true; car.codes = listOf(0x0301)
+        assertEquals(ObdHealth(true, listOf("P0301")), poller.healthIfChanged())
+        repeat(5) { assertEquals(null, poller.healthIfChanged()) }
+        assertEquals(1, car.sent.count { it == "03" })
+        car.carOff = true
+        assertEquals("no answer is not a lamp that went out", null, poller.healthIfChanged())
+    }
+
     @Test fun reconnect_usesTheSavedProtocol() = runTest {
         val car = FakeElm()
         val profile = ObdProfile("ELM327 v1.5", "6", listOf(Pid.SPEED, Pid.RPM))
