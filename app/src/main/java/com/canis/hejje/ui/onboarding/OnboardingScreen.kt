@@ -171,7 +171,7 @@ fun OnboardingScreen() {
                     val first = Garage.of(s.vehicles, Vehicle.FIRST_ID)
                     Spacer(Modifier.height(20.dp))
                     // What it is: the same four kinds as the Garage.
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         VehicleKind.entries.forEach { k ->
                             Pick(
                                 selected = first.kind == k,

@@ -154,7 +154,7 @@ private fun GarageRow(v: Vehicle, s: SettingsData, totals: VehicleTotals?, dista
 @Composable
 internal fun KindChips(selected: VehicleKind, onSelect: (VehicleKind) -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
-    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         VehicleKind.entries.forEach { k ->
             Pick(
                 selected = k == selected,

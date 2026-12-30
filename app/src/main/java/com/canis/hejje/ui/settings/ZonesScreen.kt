@@ -277,7 +277,7 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
                 Switch(hide, null, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent, checkedThumbColor = palette.onAccent))
             }
             Text(stringResource(R.string.place_tag), style = MaterialTheme.typography.labelMedium, color = palette.accentText, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pick(selected = tag == null, onClick = { tag = null }, label = { Text(stringResource(R.string.place_tag_none)) })
                 tags.forEach { t -> Pick(selected = tag == t, onClick = { tag = t }, label = { Text(t) }) }
             }

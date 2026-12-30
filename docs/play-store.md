@@ -31,23 +31,19 @@ GitHub release), and the privacy policy is published.
 > • Speed, elevation and braking charts linked to the map; average, cruising and top speed
 > • City, highway and small roads, and the landscapes a long drive crossed
 > • Insights by week, month or year; segments to compare every drive on a road
-> • Export a trip as a PDF report
 >
 > ASK YOUR OWN QUESTIONS
 > • Ask Engine: chat with your trips in SQL, and get charts, maps, trips or a table
 > • Near a spot: only what happened at one junction
 > • Save a query for next time, or download the answer for a spreadsheet
 >
-> STOPS YOU REMEMBER
-> • After parking, name the place: food, coffee, fuel or anything you like
-> • Next time you drive that road, Hejje tells you the stop is coming up
+> MOMENTS ON THE WAY
+> • One tap keeps the place and time: food, tea, fuel, a view, car trouble or a blocked road
+> • Find them again on the trip, on its map and in Search
 >
-> REPLAY YOUR DRIVE
-> • Turn any trip into a short vertical video over a 3D landscape with real hills, the real sky of that hour
->   (night, sunrise, sunset) and the real weather, with your highlights
-> • Road names painted on the road, nearby villages and towns named as you pass
-> • Replay the whole trip or just a part of it
-> • Made on your phone; share it or save it to your gallery
+> A LOGBOOK WHEN YOU NEED ONE
+> • Any dates, vehicle or tag, as a printable PDF or a CSV for a spreadsheet
+> • Share a trip as a picture on a map or as a PDF report
 >
 > WATCH THE DRIVE AS IT HAPPENS
 > • A live map that turns with you, with an arrow, or a tiger that walks and runs at your speed
@@ -103,7 +99,7 @@ Data types:
 | Type | Collected | Shared | Why it is declared | Optional? | Purpose |
 |---|---|---|---|---|---|
 | **Location → Precise location** | Yes | Yes | Trip start, end and on-the-way coordinates are sent to OpenStreetMap's Nominatim to show place names, never from inside a place marked private; a map search sends the typed text and the drives' rough area | Yes: Settings → "Look up place names" | App functionality |
-| **Location → Approximate location** | Yes | Yes | Map tile requests (OpenFreeMap, and AWS terrain tiles for trip maps and replay videos) reveal the area being viewed; trip maps and replay videos send the trip's date and rough position (about 10 km) to Open-Meteo for its weather; trip maps ask NASA GIBS for land tiles of the wider area (about 150 km or more) and time of year; trips through wild land ask iNaturalist and GBIF for squares of about 22 km and three months of the year | No (replay videos only when the user makes one; weather, real land and wildlife can be switched off) | App functionality |
+| **Location → Approximate location** | Yes | Yes | Map tile requests (OpenFreeMap, and AWS terrain tiles for trip maps) reveal the area being viewed; trip maps send the trip's date and rough position (about 10 km) to Open-Meteo for its weather; trip maps ask NASA GIBS for land tiles of the wider area (about 150 km or more) and time of year; trips through wild land ask iNaturalist and GBIF for squares of about 22 km and three months of the year | No (weather, real land and wildlife can be switched off) | App functionality |
 
 Optional GitHub backup: when the user sets it up with their own repository and token, trips
 (with every GPS and OBD reading), the device's model name, places, vehicles, settings and the queries pinned in Ask Engine (which can hold place names and positions) are sent to that GitHub repository at the user's request, to an account the user controls.

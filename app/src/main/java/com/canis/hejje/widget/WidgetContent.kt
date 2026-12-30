@@ -22,6 +22,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
@@ -46,6 +47,7 @@ import androidx.glance.color.ColorProvider as DayNight
 import androidx.compose.ui.graphics.Color
 import com.canis.hejje.MainActivity
 import com.canis.hejje.R
+import com.canis.hejje.recording.ControlReceiver
 import com.canis.hejje.ui.theme.drawWordmark
 import com.canis.hejje.ui.theme.wordmarkWidth
 
@@ -178,7 +180,11 @@ private fun Card(d: WidgetData, open: Action, action: Action) = Surface(d, open)
             ParkedRow(d.parked)
         }
         Spacer(GlanceModifier.defaultWeight())
-        WideButton(d, action)
+        if (d.live == null) WideButton(d, action, GlanceModifier.fillMaxWidth()) else Row(GlanceModifier.fillMaxWidth()) {
+            WideButton(d, action, GlanceModifier.defaultWeight())
+            Spacer(GlanceModifier.width(8.dp))
+            MarkButton()
+        }
     }
 }
 
@@ -229,15 +235,29 @@ private fun buttonLook(d: WidgetData): Triple<Int, Int, ColorProvider> =
     if (d.live == null) Triple(R.drawable.widget_button, R.drawable.ic_widget_record, onAccent) else Triple(R.drawable.widget_stop, R.drawable.ic_widget_stop, driveText)
 
 @Composable
-private fun WideButton(d: WidgetData, action: Action) {
+private fun WideButton(d: WidgetData, action: Action, modifier: GlanceModifier) {
     val (back, icon, color) = buttonLook(d)
     Row(
-        GlanceModifier.fillMaxWidth().height(48.dp).background(ImageProvider(back)).cornerRadius(24.dp).clickable(action),
+        modifier.height(48.dp).background(ImageProvider(back)).cornerRadius(24.dp).clickable(action),
         verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(ImageProvider(icon), null, GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(color))
         Spacer(GlanceModifier.width(8.dp))
         Text(buttonLabel(LocalContext.current, d), style = TextStyle(color = color, fontSize = BUTTON, fontWeight = FontWeight.Bold), maxLines = 1)
+    }
+}
+
+/** Keeps this place and time of the drive, like the button in its notification. */
+@Composable
+private fun MarkButton() {
+    val context = LocalContext.current
+    val label = context.getString(R.string.moment_mark)
+    Box(
+        GlanceModifier.size(48.dp).background(ImageProvider(R.drawable.widget_stop_round)).cornerRadius(24.dp)
+            .clickable(actionSendBroadcast(Intent(context, ControlReceiver::class.java).setAction(ControlReceiver.ACTION_MARK))).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(ImageProvider(R.drawable.ic_widget_mark), label, GlanceModifier.size(20.dp), colorFilter = ColorFilter.tint(driveText))
     }
 }
 

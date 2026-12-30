@@ -133,7 +133,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     ) {
         if (spot != null) item(key = "chosen") {
             Column {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spot.RADII.forEach { r ->
                         Pick(
                             radius == r, { haptics.tick(); radius = r }, { Text(stringResource(R.string.analyse_metres, r)) }
@@ -141,7 +141,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                     }
                 }
                 OutlinedTextField(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
-                FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
                     if (takes) TextButton(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add), color = LocalPalette.current.accentText) }
                 }

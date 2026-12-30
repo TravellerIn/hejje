@@ -25,7 +25,7 @@
 | **Every trip in detail** | Route map coloured by speed, a timeline of stops, linked speed, elevation and braking charts, cruising and top speed. |
 | **Insights** | Week, month, year or all time: totals, highlights, a driving calendar, speed, idle and RPM bands, a map of all roads driven, and Segments you drive often. |
 | **Car data (optional)** | A Bluetooth OBD-II adapter adds engine speed, coolant, fuel use and economy. Read-only. |
-| **Share** | A picture of the trip, a PDF report, or a replay video of the route in 3D, with private places cut out. |
+| **Share** | A picture of the trip on a light map, a printable PDF report, a GPX file, or a logbook of many trips as PDF or CSV. Private places are cut out of pictures, PDF reports and GPX files. |
 
 ## What it does
 
@@ -35,6 +35,8 @@
 - Started by hand with no vehicle's Bluetooth connected? The trip stays "Vehicle not set" and you're asked which it was. Nothing is guessed.
 - If Android blocks a start in the background, a notification lets you start with one tap, and missed connections are caught up when the app next runs.
 - A calm drive card while you drive: the route so far on a map, the speed, distance and time, the road and the place, and how good the GPS and OBD signals are. With an adapter, it warns you when the engine is hot, the battery is not charging or the check engine light is on.
+- **Pause and Resume** for drives started by hand: paused time counts as parked, not as standing still. If you forget to resume, the pause ends once you drive off. With a vehicle's Bluetooth this is handled for you.
+- **Mark moment**, one tap in the notification or on the live map, keeps the place and time of something on the way.
 - Speed comes from GPS plus the phone's motion sensors, so it reacts quickly and reads zero when you stop.
 - A drive survives Android ending the app, the phone running out of storage and a clock changed on the way. When something cannot be saved, a notification says so and Hejje tries again.
 - Time without GPS, or driven while nothing recorded it, is shown as that and not as standing still.
@@ -47,9 +49,11 @@
 
 ### Trips
 - Map of the route coloured by speed, a timeline (start, stops of 15 minutes or more, finish) and a fluidity score.
-- The trip's map looks the way the country did from above: the light and weather of that drive, and the forests, grassland and farmland around it as green as satellites measured them that season, with shaded hills and longer shadows from taller buildings.
+- A trip's map follows the app's light or dark theme. Choose one of its days or nights, and it shows the light and weather of that part, with the forests, grassland and farmland around it as green as satellites measured them that season, shaded hills and longer shadows from taller buildings.
 - Speed, elevation and hard acceleration/braking charts linked to the map: tap or drag any chart to see where you were. Tap a braking point to see how hard it was, in g.
-- Total and moving time, average while moving, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands.
+- Time, moving time, average while moving, cruising (the speed you held longest) and top speed, idle time, speed and RPM bands. Time parked between two parts of a trip, such as a night, is shown beside the time and never added to it.
+- Three views, by pulling the sheet: mostly map, balanced, or mostly trip.
+- **Moments:** food, tea or coffee, fuel, a view, car trouble, a blocked road, or a name of your own that is offered again next time. They are on the trip's timeline and map and in Search.
 - Tags (Commute, Errand, Road trip, Work, or your own) and notes.
 - **Search:** places (start, end and on the way), notes, tags, dates ("12 oct", "last week") and distances ("over 50 km"), typos allowed, best match first. Press Search on the keyboard to find a place on the map and list the trips that went near it.
 
@@ -58,7 +62,7 @@
 - **All roads driven** is one map of every road you took in the chosen time, stronger where you drove more often. Each road counts once. Zoomed out it ends at your roads. Tap a road to see its drives.
 - Pick a period and step back through earlier ones; every section follows it. Filter by vehicle.
 - Overview compared with the last period, highlights, a calendar, and when, how and where you drive.
-- **Ask Engine** (the button at the top of Insights) answers your own questions, asked in SQL, as a chat: you send a query, the engine asks the database and brings back the answer. Leaving the page ends the chat; nothing of it is stored.
+- **Ask** (its own tab) answers your own questions, asked in SQL, as a chat: you send a query, the engine asks the database and brings back the answer. Leaving the page ends the chat; nothing of it is stored.
   - An editor with colours, line numbers, undo and suggestions as you type. A mistake is explained in plain words. **Schema** lists every table and column with its meaning and unit.
   - The answer shows itself as it fits: numbers, trips, charts that say what each figure and column is, or a map, and always as a table or raw. Tap a trip to open it, or a month, a place or a bar to see its trips.
   - **Near a spot:** choose a junction or a road on the map, and it is written into your query. Readings are 5 seconds apart, so a quick pass through a small circle is approximate.
@@ -81,13 +85,12 @@
 - Read-only: Hejje never clears fault codes or changes anything in the car.
 
 ### Extras
-- **The map as it was:** a trip's map shows the light and weather of the drive: street lights at night, dawn, rain and mist where they were. A drive through day and night gets a slider that steps through each day and night of it. The trip page is a sheet over it: pull it up to read, down to fill the screen with the map.
+- **The map as it was:** choose a day or a night of a trip and the map shows it with its light and weather: street lights at night, dawn, rain and mist where they were.
+- **Logbook:** any dates, a vehicle and a tag, as a PDF or a CSV: date, start, from, to, purpose, distance and time. The purpose is the trip's note. Trips with missing GPS are marked.
 - **Compared to usual:** once you've made a similar drive before, a trip says how it went against the others: longer or shorter, how much of that was standing still, the normal range, the best time to leave and the other routes you take.
 - **Road details:** how much of a drive was city, highway, main road and small road. **The land you crossed**, on drives of 100 km or more, names the landscapes in the order you passed them.
 - **Looked up once, kept for good:** roads, landscapes, wildlife, weather and land colours are fetched after a drive, kept with the trip and in your backups, and shown without internet from then on. Older trips are filled in by themselves, on Wi-Fi or mobile data.
 - **Wildlife:** where a drive went through forest, scrub, grassland or wetland, it lists the animals people recorded near there at that time of year, and names the tiger reserves of Karnataka, Kerala and Tamil Nadu. On the map the animals stand loosely in their forest, never where they were recorded. You can add what you saw yourself; that stays on your phone and in your backups.
-- **Replay video:** a short vertical video of any trip or part of one, made on the phone: a 3D view over real terrain with the real sky and weather of that hour, road and town names along the way.
-- **Stop reminders:** name a stop after you park; later drives tell you when it's coming up.
 - **Parked car:** where you left each vehicle and how long ago.
 - **Live map:** it opens when a drive starts, or when you tap the recording card, and the drive draws itself on it in tiger stripes as you go, along the roads. An arrow is your vehicle; choose the tiger in Settings › Maps › Live map and it walks, trots and runs with your real speed, sits and grooms when you stop, and sleeps where you park. The map turns with you, goes dark at sunset, and names the road, the area and any tiger reserve you're in. Pull the sheet up for the timeline, speed and elevation so far. In a tunnel it runs on along the road. Your places and optional 3D buildings show on it.
 - **Follow roads:** trip lines are fitted to the roads they were driven on, round their turns, roundabouts and ramps, and distance is measured along them; under flyovers and metro lines, where GPS is weak, they stay on the road being driven, and tunnels are drawn along their road; where no road fits (car parks, tracks, new roads) the GPS path is kept. The original GPS is always kept, and Settings › Maps › Follow roads switches it all back.
@@ -103,7 +106,7 @@
 ## Private by design
 
 - No account, no ads, no analytics. Trips are stored only on your phone.
-- **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, videos, PDFs and GPX files, and can be hidden in the app too.
+- **Private places:** add Home, Work and more. Routes near them are always hidden on shared pictures, trip PDFs and GPX files, and can be hidden in the app too.
 - What leaves the phone: requests for map tiles (and hill heights and NASA land tiles for trip maps), areas about 22 km wide sent to iNaturalist and GBIF for the wildlife of a trip, and, only if "Look up place names" is on, points sent to OpenStreetMap to find their names (never from inside a private place), and the text of a map search.
 - Export everything to one file, import a backup or GPX, or delete it all from Settings.
 - Pinned queries of Ask Engine are in the backup file as well. Hejje 1.46 and older ignore them.
@@ -130,7 +133,7 @@ The first two are single pages: download them and open them in a browser.
 
 Needs Android 8.0 or newer with Google Play services. During setup, allow location ("Allow all the time") and Bluetooth so drives can start on their own. Works in kilometres or miles, light or dark.
 
-**Before updating from 1.50 or older, make a full backup file** (Settings › Backup › Export everything) and copy it off the phone. Version 1.52.0 changed the app's database: an older Hejje cannot open it afterwards. The change is made on a checked copy. All tests ran on a computer; nothing of 1.52 was tried on a real phone or in a car before its release.
+**Before updating to 1.53, make a full backup file** (Settings › Backup › Export everything) and copy it off the phone. Versions 1.52.0 and 1.53.0 changed the app's database: an older Hejje cannot open it afterwards. The change is made on a checked copy. All tests ran on a computer; nothing of 1.53 was tried on a real phone or in a car before its release.
 
 ## Build it
 

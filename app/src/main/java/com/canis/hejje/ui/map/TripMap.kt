@@ -209,7 +209,7 @@ fun TripMap(
     pin: WildMark? = null,
     onPin: ((Double, Double) -> Unit)? = null,
 ) {
-    val light = scene?.takeIf { part > 0 }
+    val light = lightOf(scene, part)
     val own = remember { MapCentre() }
     val back = centre ?: own
     // In dark mode the drive's own light is dimmed: the map never takes the light colours there.
@@ -927,3 +927,6 @@ internal fun DrawScope.drawFlag(image: ImageBitmap, at: Offset) {
 
 /** A map position, or null for one the map refuses (latitude over 90°, not a number): skipped, not a crash. */
 internal fun latLngOrNull(lat: Double, lon: Double): LatLng? = if (Geo.valid(lat, lon)) LatLng(lat, lon) else null
+
+/** The light the map takes: that of the chosen day or night, and none for the whole trip (0), which follows the theme. */
+internal fun lightOf(scene: DriveLight.Scene?, part: Int): DriveLight.Scene? = scene?.takeIf { part > 0 }

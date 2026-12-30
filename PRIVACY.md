@@ -1,6 +1,6 @@
 # Hejje Guruthu – Privacy policy
 
-_Last updated: 28 December 2026_
+_Last updated: 30 December 2026_
 
 Hejje Guruthu ("the app") records your drives on your phone. This policy explains what the app
 does with your information. In short: **your trips stay on your phone**. There are no accounts,
@@ -25,6 +25,7 @@ no cloud storage, no analytics, no advertising and no tracking.
   permission, which is never used to work out your location.
 - **Places you name** (for example home, work, or a food stop), their ratings, and notes and tags
   you add to trips.
+- **Moments you mark** on a trip: the place, the time, what it was, and a name and note if you add them.
 - **Queries you pin in Ask Engine**: their names and what you typed. They can hold names of
   places and positions, such as a junction you picked.
 - **Where you last parked.**
@@ -60,31 +61,25 @@ The app uses the internet for these things only:
    Search on the keyboard in trip search, it also sends the text you typed and the rough area
    your drives cover, in whole degrees (about 110 km) and without the places you marked private, to find that place on the map; your trips are not sent. All of this can
    be switched off in Settings ("Look up place names").
-3. **Replay videos**, only when you tap "Make replay video" on a trip. The video is made on your
-   phone. To draw it, the app downloads map tiles of the route's area from OpenFreeMap and terrain
-   heights from the [Mapzen terrain tiles on AWS Open Data](https://registry.opendata.aws/terrain-tiles/), and asks
-   [Open-Meteo](https://open-meteo.com) for that trip's weather: it sends the date and the car's
-   rough position each hour, rounded to about 10 km. The finished video stays on your phone
-   until you share or save it. Private places are cut out of the video's route, as in share cards.
-4. **Weather on trip maps**: a trip's map shows the weather it had. After a trip, or when you open one, the app
+3. **Weather on trip maps**: a trip's map shows the weather it had. After a trip, or when you open one, the app
    asks [Open-Meteo](https://open-meteo.com) once per trip, sending the date and the vehicle's rough
    position each hour, rounded to about 10 km, and keeps the answer on your phone. Private places
    are left out of the request. It can be switched off in Settings ("Weather on trip maps"); the light of
    day and night on the map is worked out on the phone and needs no request.
-5. **Real land on trip maps**, also after a trip: its map shows the forests, grassland and farmland around it, as green as
+4. **Real land on trip maps**, also after a trip: its map shows the forests, grassland and farmland around it, as green as
    they were at that time of year. The app asks NASA's [Global Imagery Browse Services](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api)
    for map tiles about 150 km across or larger, for the 16 days of the trip (and earlier ones when those are
    not published yet), and keeps them on your phone. Like any web request, this tells NASA your IP address.
    Your position and route are not sent, and nothing is asked for a trip that lies wholly in private places.
    It can be switched off in Settings ("Real land on trip maps"); the map then shows the usual colours of the
    season, worked out on the phone.
-6. **Wildlife on trips**, also after a trip: where it went through forest, scrub, grassland or wetland, the app asks
+5. **Wildlife on trips**, also after a trip: where it went through forest, scrub, grassland or wetland, the app asks
    [iNaturalist](https://www.inaturalist.org) and [GBIF](https://www.gbif.org) which animals were recorded
    there, for squares about 22 km across and three months of the year, and keeps the answer on your phone.
    Like any web request, this tells them your IP address. Your position, your route and the date are not sent,
    and private places are left out. It can be switched off in Settings ("Wildlife on trips"). Sightings you
    add yourself are kept on your phone and in your backups, and are never in anything you share.
-7. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
+6. **GitHub backup**, only if you turn it on in Settings with your own GitHub repository and access
    token. After each trip (or daily, weekly or monthly, as you choose), the app sends your trips
    (routes, times, notes, tags, vehicle, and every GPS and OBD reading recorded from version 1.45.0 on), places, vehicles, settings and the queries pinned in Ask Engine (which can hold place names and positions) to that repository on [GitHub](https://github.com), which you own and should keep
    private. Each backup's message there names your device's model, so you can tell your devices apart; your device writes in a folder named by a random number made for this purpose.
@@ -97,11 +92,11 @@ The app uses the internet for these things only:
    already in the repository stays there until you delete it on GitHub. Before every backup the app asks
    GitHub whether the repository is private, and sends nothing when it is not.
 
-Items 4 to 6, the names of wild parts (item 2), and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
+Items 3 to 5, the names of wild parts (item 2), and the map tiles that tell the kinds of road, are looked up in the background after each trip, and once
 for trips recorded before version 1.52.0 (on Wi-Fi or mobile data), never during a drive. What was found stays with the trip on your
 phone and goes into your backups. The landscapes come with the app: nothing is asked for them.
 
-The **desktop app** talks to that repository and, for its maps, to the services under 1, 4, 5 and 6 above, in the same way
+The **desktop app** talks to that repository and, for its maps, to the services under 1, 3, 4 and 5 above, in the same way
 and with private places left out in the same way. Each can be switched off in its Settings, and "Fetch maps" switches them all
 off. It asks nobody for place names. It keeps your trips in your home folder, what it fetched and Ask Engine's copy of your trips
 in your cache folder, and the token in your keyring.
@@ -146,7 +141,9 @@ you ask and the answers are gone when you leave the page; only queries you pin a
 
 ## Sharing, export and backup
 
-You decide when to share a trip picture, export a GPX file or make a backup. Shared and exported
+You decide when to share a trip picture, a PDF report, a logbook or a GPX file, or make a backup. A PDF report of a trip
+shows the moments you marked on it; a picture and a GPX file do not. A logbook names the places where trips started
+and ended, except private ones, with your notes. To draw the map of a picture or a PDF, the app asks OpenFreeMap for the tiles of that area. Shared and exported
 files go only where you send them. Automatic backups are written to a folder you choose, with a
 random number in their name that tells this phone's files from another's. Backup files
 also hold the queries you pinned in Ask Engine.

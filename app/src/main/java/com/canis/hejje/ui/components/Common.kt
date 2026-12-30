@@ -76,7 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.TextUnit
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
@@ -207,14 +207,15 @@ fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
 
 private val WITH_UNIT = Regex("^(.*\\d)( ?)([^\\d\\s]+)$")
 
-/** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter. */
-private fun figure(value: String, muted: Color): AnnotatedString {
-    val quiet = SpanStyle(fontSize = .66.em, fontWeight = FontWeight.SemiBold)
+/** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter and stays together. */
+private fun figure(value: String, muted: Color, size: TextUnit): AnnotatedString {
+    // A size of its own, not a part of the text's: the desktop would take that part twice.
+    val quiet = SpanStyle(fontSize = size * .66f, fontWeight = FontWeight.SemiBold)
     val cut = value.indexOf(" / ").takeIf { it > 0 && value.any { c -> c.isLetter() } } ?: value.length
     return buildAnnotatedString {
         val m = WITH_UNIT.matchEntire(value.take(cut))
         if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3]) } }
-        if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(value.substring(cut)) }
+        if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(" /\u00A0" + value.substring(cut + 3).replace(' ', '\u00A0')) }
     }
 }
 
@@ -232,7 +233,7 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueS
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink, maxLines = 2)
         Spacer(Modifier.height(2.dp))
-        Text(figure(value, if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink), style = valueStyle, color = ink, maxLines = 2)
+        Text(figure(value, if (tone == Tone.PLAIN) colors.onSurfaceVariant else ink, valueStyle.fontSize), style = valueStyle, color = ink, maxLines = 2)
     }
 }
 

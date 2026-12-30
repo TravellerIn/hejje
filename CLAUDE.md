@@ -8,6 +8,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Drives start on the vehicle's Bluetooth or by hand. Nothing else: no activity detection, no geofences.
 
 - A drive keeps its own time (`DriveClock`): a clock changed on the way changes nothing in it.
+- A drive started by hand can be paused (`Pauses`): paused counts as parked, and the pause ends by itself once the vehicle drives. With Bluetooth there is no button.
 - What cannot be written or saved is told at once, and tried again. Positions too poor to draw are kept.
 
 ## What was not measured
@@ -18,22 +19,26 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Look
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
-- Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`) before making new ones.
+- Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`) before making new ones.
+- One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
+- The top card on Trips keeps its map. Nothing weekly on it: the week is on the widget.
+- Shares of a whole (speed, RPM, roads, land) are one bar and under it a list with colour, name, share and value.
 
 ## Trip maps
-- A drive's own map shows the light and weather it had (`DriveLight`), not the app's theme. No time or weather pill on it.
-- In dark mode the day on it is dimmed to about half, with light names and a dark route outline; the night stays as it is.
+- The whole trip follows the app's theme. Only a part of it, one of its days or nights, shows the light and weather it had (`DriveLight`). No time or weather pill on it.
+- In dark mode the day on a part is dimmed to about half, with light names and a dark route outline; the night stays as it is.
 - It stays flat, seen from above, with depth: shaded hills and shadows by building height. No tilt, no 3D buildings.
 - The land is what satellites saw in the 16 days of the drive (`LandCover`, tiles from NASA): kind of land and how green. Without it, the usual season for that place (`Season`).
 - The land is colour only, blended softly: no drawn shapes of woods, farms or towns on it, and no treetops.
 - Hills and the satellite's land come in last, after the drive is drawn.
-- The whole map is lit, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
-- The day and night slider (`PartSlider`) sits in the top row, only when the drive had both: Whole trip, then each day and night. The chosen part stays bright on the map, which takes its light. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
+- The map of a part is lit all over, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
+- The day and night picker (`PartPicker`) sits above the trip's name: Whole trip, then each day and night. A drive all by day or all by night has that one part. The chosen part stays bright on the map, which takes its light. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
 - Street lights are soft: about half as bright as they could be, small streets only when zoomed in.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
 - The route's line is there from the first moment; the map comes in behind it. On a round trip the two flags lean apart.
-- The trip page is a sheet over the map (`PullSheet`): up, middle, or down with only the trip's name showing. The map never changes size while it moves.
+- The trip page is a sheet over the map (`PullSheet`) with three views: mostly trip, both (a trip opens so), and mostly map with only the trip's name. A tap on the handle goes through them. The map never changes size while it moves.
+- Tapping or dragging any graph moves the map to that place.
 - Order on it: name, date and vehicle, six figures, tags, note, timeline, Compared to usual, Wildlife, speed, elevation, Road details, The land you crossed, style, car, route, engine. Never change the order of a page unless asked to.
 - Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
@@ -59,6 +64,16 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Landscapes only from 100 km on, and only where they change. No rock, soil, river basins, paved or unpaved, speed limits or tolls: no source is good enough.
 - Fault codes come with the app (`codes.txt`). A maker's own code is said to be one, never guessed.
 
+## Moments
+- One tap keeps the place and time (`MomentStore`): in the notification, on the live map, on the tall widget. What it was can be said later.
+- Kinds: Food, Tea or coffee, Fuel, View, Car trouble, Road blocked, Other. A word of the person's own is a kind of its own from then on. Never the word "Noise".
+- They are on the trip, on its map and in Search; no page of their own, no reminders near a place.
+- Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in private places left out.
+
+## Sharing
+- The share page (`SharePage`) shows what goes out before it does: picture, PDF, GPX. Maps on paper and pictures are always light, town names only (`PaperMap`). Without tiles the plain route stands there, and the PDF says so.
+- The logbook (`Logbook`) is a PDF or a CSV for any two dates, a vehicle and a tag. The purpose is the trip's note, or –. A trip with missing GPS is marked. No signatures.
+
 ## Segments
 - One page (`SheetPage`, the trip page's sheet over the map): picking, this drive's stats and all drives. No second page to see the stats.
 - Both ends are dragged on the map and stay on the road of the drive shown. A tap never changes a segment that is already set.
@@ -72,6 +87,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
 ## Ask Engine (Analyse in the code)
+- It is the tab Ask.
 - A chat: a query in SQL is sent, the engine asks the database and brings the answer. It is never stored: leaving the page ends it, a visit to a trip or a map does not. Only pinned queries are kept, and backed up.
 - The engine says only what is in the answer, without pronouns, and its face is what happened: calm, blank for nothing, worried for a mistake, labouring when it took too long. It moves only while a query runs, and is not seen when turned off in Settings.
 - A pinned query or an example goes into the field; only Send asks.

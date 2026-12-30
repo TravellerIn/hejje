@@ -10,6 +10,9 @@ import com.canis.hejje.ui.theme.DarkPalette
 import com.canis.hejje.ui.theme.LightPalette
 import com.canis.hejje.ui.theme.LocalPalette
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,5 +37,14 @@ class LitMapThemeTest {
         }
         rule.waitForIdle()
         assertEquals(setOf(true, false), seen.toSet())
+    }
+
+    /** The whole trip has the theme's look, by day and by night; only a part of it takes the light it had. */
+    @Test fun theWholeTrip_followsTheTheme_onlyAPartItsHour() {
+        val night = 1_797_000_000_000L
+        val scene = DriveLight.scene(listOf(List(50) { DriveLight.At(13.0 + it * 0.002, 77.6, night + it * 20_000L) }))!!
+        assertFalse(scene.allDay)
+        assertNull(lightOf(scene, 0))
+        assertSame(scene, lightOf(scene, 1))
     }
 }

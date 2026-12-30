@@ -199,7 +199,6 @@
     <string name="trips_need_location">Location permission is needed to record a drive.</string>
     <string name="parked_title">Parked car</string>
     <string name="parked_near_place">Near %1$s</string>
-    <string name="cluster_odometer_description">This week, %1$s</string>
     <string name="start_drive">Start drive</string>
     <string name="stop_drive">Stop drive</string>
     <string name="week_line">%1$s · %2$s on the road</string>
@@ -373,7 +372,6 @@
     <string name="detail_trim_hint">Drag the handles to keep only the part between them. The dot on the map follows.</string>
     <string name="detail_split">Split in two</string>
     <string name="detail_split_hint">Drag to the moment where the second trip should begin.</string>
-    <string name="detail_export_pdf">Export as PDF</string>
     <string name="detail_export_gpx">Export as GPX</string>
     <string name="part_intro">Tap where the segment starts on the trip\'s route, then where it ends. The order does not matter.</string>
     <string name="part_pick_start">Tap where the segment starts</string>
@@ -793,11 +791,11 @@
     <string name="about_privacy_title">Your data</string>
     <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
-    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps and replay videos use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0), MapLibre GL JS and mp4-muxer.</string>
+    <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Trip maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Trip maps use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0) and MapLibre Native.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
     <string name="about_link_ofm">OpenFreeMap</string>
     <string name="about_licence">Hejje is free software under the GNU General Public License v3 or later. It will always be free: no ads, no paid features.</string>
-    <string name="about_font_credit">The name ಹೆಜ್ಜೆ is set in Mallige, © 2005 Indian Institute of Science, Bangalore, used under the GNU General Public License v2.</string>
+    <string name="about_font_credit">The name ಹೆಜ್ಜೆ is set in Mallige, © 2005 Indian Institute of Science, Bangalore, used under the GNU General Public License v2. Everything else is set in Inter, © 2016 The Inter Project Authors, under the SIL Open Font License 1.1.</string>
     <string name="about_link_font">Mallige font (Brahmi project)</string>
     <string name="about_link_source">Source code and releases</string>
     <string name="about_link_privacy">Privacy policy</string>

@@ -208,7 +208,6 @@ object HejjeIcons {
         moveTo(12f, 3f); verticalLineTo(5f)
     }
     val Bell = icon("Bell") { bell() }
-    val BellOff = icon("BellOff") { bell(); moveTo(3.5f, 3.5f); lineTo(20.5f, 20.5f) }
 
     /** Icon for a place's icon key (see Places.ICONS). */
     fun place(key: String) = when (key) {

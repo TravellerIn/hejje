@@ -991,6 +991,13 @@ class ScreensTest {
         shot("search-none")
         rule.onNodeWithText("Clear filters").performClick()
         awaitAny("Any distance")
+        // A moment is found by its name, and leads to its trip.
+        runBlocking { app.container.db.trips().all().first().let { app.container.moments.add(it.startTime + 60_000, it.startLat, it.startLon, "coffee", "Third Wave") } }
+        rule.onNode(hasSetTextAction()).performTextInput("third wave")
+        awaitAny("1 moment")
+        shot("search-moment")
+        rule.onAllNodesWithText("Third Wave", substring = true).let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
+        rule.waitUntil(20_000) { rule.mainClock.advanceTimeBy(300); rule.onAllNodesWithContentDescription("Share trip").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun awaitAny(text: String) {

@@ -299,7 +299,7 @@ fun App(desk: Desk, work: CoroutineScope, keys: Keys, first: Page = Page.TRIPS, 
 private const val EVERY = 15 * 60_000L
 
 private val TABS = listOf(
-    Triple(Page.TRIPS, HejjeIcons.Trips, R.string.tab_trips), Triple(Page.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights), Triple(Page.ASK, HejjeIcons.Analyse, R.string.analyse_title), Triple(Page.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
+    Triple(Page.TRIPS, HejjeIcons.Trips, R.string.tab_trips), Triple(Page.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights), Triple(Page.ASK, HejjeIcons.Ask, R.string.tab_ask), Triple(Page.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
 )
 
 /** The phone's tabs, at its bottom. */
