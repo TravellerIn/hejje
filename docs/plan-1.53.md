@@ -35,3 +35,16 @@ Order: choose the design, build, test, merge, release.
 - The time paused is parked time ("Time / parked"), never standing still.
 - With the vehicle's Bluetooth connected nothing is needed: engine off ends the part, as today. No button then.
 - A forgotten Resume must not lose a way driven: positions are recorded all the same, and the pause ends by itself where the vehicle moved off.
+
+## The new design (chosen 30 December, waiting for approval of the final mockup)
+Based on "Native", with these changes:
+- The bar: Trips, Insights, Ask (a database icon). Start beside it. Settings top right on Trips. No Moments page; moments are on the trip, its map and in Search.
+- The top card on Trips keeps its map (parked, or the drive being recorded). Nothing weekly on it. The widget keeps the week.
+- Trip page: every section and figure of today, in today's order. Fluidity stays. The graph of hard acceleration and braking and the one of intake air temperature stay (the latter hidden only without data).
+- Tapping or dragging any graph moves the map to that place; a recentre button brings the whole trip back. A sheet that is fully up goes to the middle.
+- Time by speed, time by RPM, road details and the land: one bar, and under it a list with colour, name, share and value.
+- Wildlife: the marks stay on the map, with today's `AnimalIcons`; a shape may hold them in lists.
+- Replay (video) goes, with a headstone. `replay/Weather.kt` and what others use of `domain/Replay.kt` stay.
+- The shared picture has a light map with town names only, private places cut out; without tiles, the plain route.
+- Insights keeps every figure of today.
+- Suggested, not decided: no colours from the wallpaper in 1.53.
