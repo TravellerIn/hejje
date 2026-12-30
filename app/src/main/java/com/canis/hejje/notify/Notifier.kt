@@ -11,14 +11,12 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.canis.hejje.MainActivity
 import com.canis.hejje.R
 import com.canis.hejje.data.db.TripEntity
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.StillWatch
-import com.canis.hejje.food.FoodReceiver
 import com.canis.hejje.recording.ControlReceiver
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.formatter
@@ -40,12 +38,8 @@ class Notifier(private val context: Context) {
         nm.createNotificationChannel(
             NotificationChannel(CH_LOCATION, context.getString(R.string.channel_location), NotificationManager.IMPORTANCE_HIGH),
         )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_FOOD, context.getString(R.string.channel_food), NotificationManager.IMPORTANCE_HIGH),
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CH_REPLAY, context.getString(R.string.channel_replay), NotificationManager.IMPORTANCE_DEFAULT),
-        )
+        // Stop reminders and replay videos, until 1.52.
+        GONE.forEach(nm::deleteNotificationChannel)
         nm.createNotificationChannel(
             NotificationChannel(CH_STILL, context.getString(R.string.channel_still), NotificationManager.IMPORTANCE_HIGH),
         )
@@ -65,9 +59,6 @@ class Notifier(private val context: Context) {
             NotificationChannel(CH_MOMENT, context.getString(R.string.channel_moment), NotificationManager.IMPORTANCE_LOW),
         )
         nm.deleteNotificationChannel("navigation") // Android Auto's directions, until 1.41
-        nm.createNotificationChannel(
-            NotificationChannel(CH_FOOD_FEEDBACK, context.getString(R.string.channel_food_feedback), NotificationManager.IMPORTANCE_DEFAULT),
-        )
     }
 
     fun canPost(): Boolean = manager.areNotificationsEnabled() && (
@@ -145,67 +136,6 @@ class Notifier(private val context: Context) {
     )
 
     fun cancelMoment() = manager.cancel(ID_MOMENT)
-
-    private fun foodIntent(action: String, askId: Long, mutable: Boolean = false): PendingIntent = PendingIntent.getBroadcast(
-        context, (askId * 8 + action.hashCode().mod(8)).toInt(),
-        Intent(context, FoodReceiver::class.java).setAction(action).putExtra(FoodReceiver.EXTRA_ASK, askId),
-        PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    /** "What did you stop for?": Food or Coffee with the place's name, or Other with your own purpose. */
-    fun foodQuestion(askId: Long) {
-        if (!canPost()) return
-        fun answer(action: String, label: Int, hint: Int = R.string.food_name_hint) =
-            NotificationCompat.Action.Builder(0, context.getString(label), foodIntent(action, askId, mutable = true))
-            .addRemoteInput(RemoteInput.Builder(FoodReceiver.KEY_NAME).setLabel(context.getString(hint)).build())
-            .setAllowGeneratedReplies(false)
-            .build()
-        val n = NotificationCompat.Builder(context, CH_FOOD)
-            .setSmallIcon(R.drawable.ic_stat_hejje)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(R.string.food_question))
-            .setContentText(context.getString(R.string.food_question_text))
-            .addAction(answer(FoodReceiver.ACTION_FOOD, R.string.food_action_food))
-            .addAction(answer(FoodReceiver.ACTION_COFFEE, R.string.food_action_coffee))
-            .addAction(answer(FoodReceiver.ACTION_OTHER, R.string.food_action_other, R.string.food_other_hint))
-            .setDeleteIntent(foodIntent(FoodReceiver.ACTION_DISMISS, askId))
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        notify(ID_FOOD + askId.toInt(), n)
-    }
-
-    /** Replaces the question once answered, then goes away by itself. */
-    fun foodSaved(askId: Long, name: String) {
-        if (!canPost()) return
-        val n = NotificationCompat.Builder(context, CH_FOOD)
-            .setSmallIcon(R.drawable.ic_stat_hejje)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(R.string.food_saved, name))
-            .setSilent(true)
-            .setTimeoutAfter(4_000)
-            .build()
-        notify(ID_FOOD + askId.toInt(), n)
-    }
-
-    fun cancelFoodQuestion(askId: Long) = manager.cancel(ID_FOOD + askId.toInt())
-
-    /** "How was it?": suggest again, or not again. */
-    fun foodFeedback(askId: Long, name: String) {
-        if (!canPost()) return
-        val n = NotificationCompat.Builder(context, CH_FOOD_FEEDBACK)
-            .setSmallIcon(R.drawable.ic_stat_hejje)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(R.string.food_feedback, name))
-            .addAction(0, context.getString(R.string.food_good), foodIntent(FoodReceiver.ACTION_GOOD, askId))
-            .addAction(0, context.getString(R.string.food_not_again), foodIntent(FoodReceiver.ACTION_NOT_AGAIN, askId))
-            .setDeleteIntent(foodIntent(FoodReceiver.ACTION_FEEDBACK_DISMISS, askId))
-            .setOnlyAlertOnce(true)
-            .build()
-        notify(ID_FOOD_FEEDBACK + askId.toInt(), n)
-    }
-
-    fun cancelFoodFeedback(askId: Long) = manager.cancel(ID_FOOD_FEEDBACK + askId.toInt())
 
     /** [fluidity]: the drive has a score worth showing (not as a passenger, not on a bicycle). */
     fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true) {
@@ -304,47 +234,6 @@ class Notifier(private val context: Context) {
             .setAutoCancel(true)
             .build(),
     )
-
-    /** A replay video being made: progress, or paused while the app is in the background. */
-    fun replayProgress(percent: Int, paused: Boolean, tripId: Long) {
-        if (!canPost()) return
-        val n = NotificationCompat.Builder(context, CH_REPLAY)
-            .setSmallIcon(R.drawable.ic_stat_hejje)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(if (paused) R.string.replay_notif_paused else R.string.replay_notif_making))
-            .setContentText(context.getString(if (paused) R.string.replay_notif_paused_text else R.string.replay_notif_percent, percent))
-            .setProgress(100, percent.coerceIn(0, 100), false)
-            .setOngoing(!paused)
-            .setSilent(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(open({ putExtra(EXTRA_TRIP_ID, tripId); putExtra(EXTRA_OPEN_REPLAY, true) }, requestCode = 5))
-            .build()
-        notify(ID_REPLAY, n)
-    }
-
-    /** The replay is saved: a tap plays it. */
-    fun replayDone(saved: android.net.Uri?, tripId: Long) {
-        if (!canPost()) return
-        val tap = if (saved != null) {
-            PendingIntent.getActivity(
-                context, 6, Intent(Intent.ACTION_VIEW).setDataAndType(saved, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-        } else {
-            open({ putExtra(EXTRA_TRIP_ID, tripId); putExtra(EXTRA_OPEN_REPLAY, true) }, requestCode = 6)
-        }
-        val n = NotificationCompat.Builder(context, CH_REPLAY)
-            .setSmallIcon(R.drawable.ic_stat_hejje)
-            .setColor(ContextCompat.getColor(context, R.color.accent))
-            .setContentTitle(context.getString(R.string.replay_notif_done))
-            .setContentText(context.getString(if (saved != null) R.string.replay_saved else R.string.replay_done))
-            .setContentIntent(tap)
-            .setAutoCancel(true)
-            .build()
-        notify(ID_REPLAY, n)
-    }
-
-    fun cancelReplay() = manager.cancel(ID_REPLAY)
 
     /** Location is off as a drive starts: one tap shows Android's "Turn on location?" dialog. */
     /** The drive has not moved for a while and ends in [minutes] unless kept going. */
@@ -532,12 +421,10 @@ class Notifier(private val context: Context) {
         const val CH_SUMMARY = "summary"
         private const val CH_UPDATES_OLD = "updates"
         const val CH_LOCATION = "location"
-        const val CH_FOOD = "food"
-        const val CH_FOOD_FEEDBACK = "food-feedback"
+        private val GONE = listOf("food", "food-feedback", "replay")
         const val ID_RECORDING = 1
         const val ID_SUMMARY = 2
         const val ID_LOCATION = 4
-        const val ID_REPLAY = 7
         const val ID_BACKUP = 9
         const val ID_SYNC = 10
         const val ID_START = 11
@@ -552,10 +439,6 @@ class Notifier(private val context: Context) {
         const val CH_SAVE = "save"
         const val CH_MOMENT = "moment"
         const val CH_BACKUP = "backup"
-        const val CH_REPLAY = "replay"
-        const val EXTRA_OPEN_REPLAY = "open_replay"
-        private const val ID_FOOD = 1_000
-        private const val ID_FOOD_FEEDBACK = 500_000
         const val EXTRA_TRIP_ID = "trip_id"
     }
 }

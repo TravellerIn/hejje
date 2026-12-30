@@ -1,6 +1,6 @@
 package com.canis.hejje.domain
 
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,7 +10,7 @@ import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-class ReplayTest {
+class SunAndWeatherTest {
     private val ist = ZoneId.of("Asia/Kolkata")
     private fun at(y: Int, mo: Int, d: Int, h: Int, mi: Int) = ZonedDateTime.of(y, mo, d, h, mi, 0, 0, ist).toInstant().toEpochMilli()
 
@@ -41,33 +41,10 @@ class ReplayTest {
         return out
     }
 
-    @Test fun highlights_showOnlyWhatTheTripReallyHad() {
-        val pts = Replay.points(listOf(drive(at(2026, 11, 14, 11, 0), Triple(2000.0, 10.0, 0.0), Triple(20_000.0, 90.0, 50.0), Triple(2000.0, 122.0, 100.0))))
-        val h = Replay.highlights(pts, topSpeed = 122 / 3.6f, altMin = 800f, altMax = 950f)
-        val kinds = h.map { it.kind }.toSet()
-        assertEquals(setOf(Replay.Kind.TOP, Replay.Kind.HIGH, Replay.Kind.STEADY, Replay.Kind.SLOW), kinds)
-        assertEquals(122.0, h.first { it.kind == Replay.Kind.TOP }.value * 3.6, 0.5)
-        val steady = h.first { it.kind == Replay.Kind.STEADY }
-        assertEquals(90.0, steady.value * 3.6, 3.0)
-        assertTrue("steady ${steady.lengthM}", steady.lengthM > 15_000)
-        assertEquals(10.0, h.first { it.kind == Replay.Kind.SLOW }.value * 3.6, 2.0)
-        assertTrue("ordered along the route", h.zipWithNext().all { (a, b) -> a.d <= b.d })
-    }
-
-    @Test fun highlights_skipSmallClimbsAndKeepFourAtMost() {
-        // Flat, and through sunrise: sunrise takes the place of the slowest stretch.
-        val pts = Replay.points(listOf(drive(at(2026, 11, 14, 5, 50), Triple(2000.0, 10.0, 0.0), Triple(30_000.0, 90.0, 20.0), Triple(2000.0, 122.0, 0.0))))
-        val h = Replay.highlights(pts, topSpeed = 122 / 3.6f, altMin = 800f, altMax = 820f)
-        val kinds = h.map { it.kind }
-        assertTrue(Replay.Kind.SUNRISE in kinds)
-        assertFalse("20 m is no climb", Replay.Kind.HIGH in kinds)
-        assertTrue(h.size <= Replay.MAX_HIGHLIGHTS)
-    }
-
     @Test fun points_keepPrivateCutsAsSeparatePieces() {
         val a = drive(at(2026, 11, 14, 11, 0), Triple(3000.0, 60.0, 0.0))
         val b = drive(at(2026, 11, 14, 11, 10), Triple(3000.0, 60.0, 0.0)).map { Gpx.Point(it.lat + .1, it.lon, it.ele, it.time) }
-        val pts = Replay.points(listOf(a, b))
+        val pts = DrivePoints.points(listOf(a, b))
         assertEquals(setOf(0, 1), pts.map { it.piece }.toSet())
         // The hidden gap adds no distance.
         assertEquals(2 * 17 * (60 / 3.6 * 10), pts.last().d, 30.0)
@@ -84,7 +61,7 @@ class ReplayTest {
     }
 
     @Test fun weather_asksForRoughAreasOnly() {
-        val pts = Replay.points(listOf(drive(at(2026, 11, 14, 11, 0), Triple(40_000.0, 60.0, 0.0))))
+        val pts = DrivePoints.points(listOf(drive(at(2026, 11, 14, 11, 0), Triple(40_000.0, 60.0, 0.0))))
         val (url, perHour) = Weather.plan(pts, nowMs = at(2026, 11, 17, 9, 0))!!
         assertTrue(url.startsWith("https://api.open-meteo.com/v1/forecast?"))
         // Coordinates are rounded to 0.1 degree.

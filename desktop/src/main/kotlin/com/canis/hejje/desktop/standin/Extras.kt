@@ -5,10 +5,10 @@ import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.ExtraSums
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Gpx
-import com.canis.hejje.domain.Replay
+import com.canis.hejje.domain.DrivePoints
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Zone
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import com.canis.hejje.ui.detail.WildState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +43,7 @@ class ExtrasStore(private val c: AppContainer) {
                 emit(now)
             }
             if (Extras.LAND in left) add(Extras.LAND, ExtraForm.spansJson(Extras.joined(segments.flatMap { Extras.landscapes(it, c.landscapes) })))
-            if (Extras.WEATHER in left && s.mapWeather) Replay.points(pieces).takeIf { it.isNotEmpty() }?.let { Weather.keep(c.http, c.weatherDir, it) }?.let { add(Extras.WEATHER, ExtraForm.hoursJson(it)) }
+            if (Extras.WEATHER in left && s.mapWeather) DrivePoints.points(pieces).takeIf { it.isNotEmpty() }?.let { Weather.keep(c.http, c.weatherDir, it) }?.let { add(Extras.WEATHER, ExtraForm.hoursJson(it)) }
             if (Extras.GROUND in left && s.mapLand) {
                 val scene = DriveLight.scene(pieces.map { p -> p.map { DriveLight.At(it.lat, it.lon, it.time) } }, null)?.takeIf { it.samples.isNotEmpty() }
                 if (scene != null) try {

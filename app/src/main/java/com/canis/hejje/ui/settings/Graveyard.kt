@@ -40,6 +40,8 @@ import kotlin.math.sin
 
 /** A feature that was taken out: what it was called, when it lived, and what it died of. */
 internal enum class Grave(@StringRes val title: Int, @StringRes val dates: Int, @StringRes val text: Int) {
+    REPLAY(R.string.grave_replay, R.string.grave_replay_dates, R.string.grave_replay_text),
+    STOPS(R.string.grave_stops, R.string.grave_stops_dates, R.string.grave_stops_text),
     STYLES(R.string.grave_styles, R.string.grave_styles_dates, R.string.grave_styles_text),
     LIVE(R.string.grave_live, R.string.grave_live_dates, R.string.grave_live_text),
     AUTO(R.string.grave_auto, R.string.grave_auto_dates, R.string.grave_auto_text),

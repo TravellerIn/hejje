@@ -1,4 +1,4 @@
-package com.canis.hejje.food
+package com.canis.hejje.notify
 
 import android.content.Context
 import android.media.AudioAttributes

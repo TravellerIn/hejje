@@ -5,7 +5,7 @@ import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.LandCover
-import com.canis.hejje.domain.Replay
+import com.canis.hejje.domain.DrivePoints
 import com.canis.hejje.domain.Reserves
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Segment
@@ -14,7 +14,7 @@ import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.RoadNet
 import com.canis.hejje.domain.roads.RoadSnap
 import com.canis.hejje.domain.roads.TileKey
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import com.canis.hejje.ui.detail.WildState
 import kotlinx.coroutines.flow.lastOrNull
 import java.io.IOException
@@ -52,7 +52,7 @@ class ExtrasMaker(private val c: AppContainer, private val weatherUrl: (String) 
                 if (wild == null || wild.places.isEmpty()) saved(Extras.NOTHING, source) else saved(Extras.DONE, source, ExtraForm.wildJson(wild.saved()), if (wild.nameless) now + DAY_MS else 0L) // the names once more
             }
             Extras.WEATHER -> {
-                val places = Replay.points(pieces)
+                val places = DrivePoints.points(pieces)
                 if (places.isEmpty()) return saved(Extras.NOTHING, WEATHER)
                 val hours = Weather.ask(c.http, places, weatherUrl)
                 // Just after a drive the last hours are still a forecast.

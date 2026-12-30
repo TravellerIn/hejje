@@ -18,8 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -49,12 +47,10 @@ import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TimelineEntry.Kind
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.rememberFlags
@@ -111,8 +107,6 @@ internal fun TripTimeline(
     f: Formatter,
     /** Name a parked stop that is not one of your places yet. */
     onName: ((TimelineEntry.Point) -> Unit)? = null,
-    /** Switch a saved stop's reminder on or off. */
-    onRemind: ((NamedPlace) -> Unit)? = null,
     /** The drive goes on: it ends where the vehicle is now. */
     ongoing: Boolean = false,
     onFocus: (points: List<Pair<Double, Double>>, spot: Pair<Double, Double>?, time: Long) -> Unit,
@@ -123,15 +117,14 @@ internal fun TripTimeline(
             when (e) {
                 is TimelineEntry.Point -> {
                     val here = Places.placeAt(e.lat, e.lon, places)
-                    // One small control on parked stops: name it, or switch its reminder on or off.
+                    // One small control on parked stops: say what it was.
                     val parked = e.kind == Kind.PARKED
                     val nameIt = if (parked && here == null && onName != null) ({ onName(e) }) else null
-                    val remindIt = if (parked && here != null && here.isReminder && onRemind != null) ({ onRemind(here) }) else null
                     val name = here?.name
                         ?: (if (e.kind == Kind.START) startName else null)
                         ?: (if (e.kind == Kind.END) endName else null)
                         ?: names[PlaceRepository.keyOf(e.lat, e.lon)]
-                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, (here?.rating ?: 0) >= 0, remindIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
+                    PointRow(e, name, first = i == 0, last = i == entries.size - 1, f, nameIt, ongoing) { onFocus(listOf(e.lat to e.lon), e.lat to e.lon, e.time) }
                 }
                 is TimelineEntry.Leg -> LegRow(e, f) {
                     val step = (e.lat.size / 60).coerceAtLeast(1)
@@ -148,7 +141,7 @@ private val RAIL_WIDTH = 34.dp
 @Composable
 private fun PointRow(
     p: TimelineEntry.Point, name: String?, first: Boolean, last: Boolean, f: Formatter,
-    onName: (() -> Unit)?, reminding: Boolean, onRemind: (() -> Unit)?, ongoing: Boolean, onClick: () -> Unit,
+    onName: (() -> Unit)?, ongoing: Boolean, onClick: () -> Unit,
 ) {
     val label = stringResource(
         when (p.kind) { Kind.START -> R.string.tl_start; Kind.PARKED -> R.string.stop_parked; Kind.UNRECORDED -> R.string.stat_unrecorded; Kind.END -> if (ongoing) R.string.live_now else R.string.tl_finish },
@@ -178,15 +171,6 @@ private fun PointRow(
         }
         if (onName != null) {
             TextButton(onClick = onName) { Text(stringResource(R.string.tl_name), color = LocalPalette.current.accentText) }
-        }
-        if (onRemind != null) {
-            IconButton(onClick = onRemind) {
-                Icon(
-                    if (reminding) HejjeIcons.Bell else HejjeIcons.BellOff,
-                    contentDescription = stringResource(if (reminding) R.string.tl_reminding else R.string.tl_not_reminding),
-                    tint = if (reminding) LocalPalette.current.accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }

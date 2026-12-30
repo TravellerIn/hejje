@@ -15,7 +15,7 @@ import com.canis.hejje.domain.Gpx
 import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.Zone
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

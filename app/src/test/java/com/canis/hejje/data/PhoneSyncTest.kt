@@ -519,7 +519,7 @@ class PhoneSyncTest {
         val t = d.trips.byUuid(uuid)!!; val x = ExtrasStore(d.db)
         for (k in Extras.KINDS) {
             val body = when (k) {
-                Extras.WEATHER -> ExtraForm.hoursJson(listOf(com.canis.hejje.replay.Weather.Hour(t.startTime / 1000, 1.0, 2.0, 3.0, 4)))
+                Extras.WEATHER -> ExtraForm.hoursJson(listOf(com.canis.hejje.data.Weather.Hour(t.startTime / 1000, 1.0, 2.0, 3.0, 4)))
                 Extras.GROUND -> ExtraForm.cutsJson(emptyList())
                 Extras.WILD -> ExtraForm.wildJson(com.canis.hejje.domain.SavedWild(5, emptyList()))
                 else -> ExtraForm.spansJson(listOf(Extras.Span(t.startTime, t.endTime, mark, 5.0)))

@@ -269,30 +269,12 @@
     <string name="chart_average">average %1$s</string>
     <string name="stat_smoothness_value">%1$d / 100</string>
     <string name="stat_cornering">Cornering</string>
-    <string name="channel_food">Stop reminders</string>
-    <string name="channel_food_feedback">Stop reminders: remind next time?</string>
-    <string name="food_question">What did you stop for?</string>
-    <string name="food_question_text">Name it, and Hejje reminds you next time you pass.</string>
     <string name="food_action_food">Food</string>
     <string name="food_action_coffee">Coffee</string>
-    <string name="food_action_other">Other</string>
-    <string name="food_other_hint">What for, then the place: Fuel, Shell</string>
     <string name="food_name_hint">Name of the place</string>
-    <string name="food_saved">Saved: %1$s</string>
-    <string name="food_feedback">How was %1$s?</string>
-    <string name="food_good">Remind next time</string>
-    <string name="food_not_again">Don\'t remind</string>
-    <string name="food_default_food">Food stop</string>
-    <string name="food_default_coffee">Coffee stop</string>
     <string name="place_icon_food">Food</string>
     <string name="place_icon_coffee">Coffee</string>
-    <string name="settings_food">Stop reminders</string>
-    <string name="settings_reminders_off">Off</string>
-    <string name="settings_reminders_notify">Notifications only</string>
-    <string name="settings_reminders_voice">Notifications and voice</string>
     <string name="tl_name">Name</string>
-    <string name="tl_reminding">Reminder on. Tap to turn it off</string>
-    <string name="tl_not_reminding">Reminder off. Tap to turn it on</string>
     <string name="food_purpose_hint">What for? Food, coffee, fuel…</string>
     <string name="food_sheet_title">What was this stop?</string>
     <string name="share_avg_speed">Avg moving</string>
@@ -825,31 +807,6 @@
     <string name="widget_label" tools:ignore="UnusedResources">Hejje: this week</string>
     <string name="widget_description">This week’s distance, where you parked, and Start or Stop drive</string>
 
-    <!-- Replay video -->
-    <string name="replay_menu">Make replay video</string>
-    <string name="replay_title">Replay</string>
-    <string name="replay_done">Share it to keep a copy</string>
-    <string name="replay_ready">Your replay is ready</string>
-    <string name="replay_stage_preparing">Reading your trip</string>
-    <string name="replay_stage_map">Building the landscape</string>
-    <string name="replay_stage_video">Filming your drive</string>
-    <string name="replay_stage_saving">Saving to your gallery</string>
-    <string name="replay_stage_paused">Paused while Hejje is in the background</string>
-    <string name="replay_left_soon">Working out the time left…</string>
-    <string name="replay_left_less">Less than a minute left</string>
-    <string name="replay_left_min">About %d min left</string>
-    <string name="replay_background_note">You can leave this screen. If you switch to another app, Hejje keeps going in a small window, then saves the video to your gallery.</string>
-    <string name="replay_keep_using">Keep using Hejje</string>
-    <string name="replay_cancel">Cancel</string>
-    <string name="replay_watch">Watch</string>
-    <string name="replay_again">Make it again</string>
-    <string name="replay_other">Another replay is being made. Open this one again when it’s done.</string>
-    <string name="replay_notif_making">Making your replay video</string>
-    <string name="replay_notif_percent">%d%%</string>
-    <string name="replay_notif_paused">Replay paused</string>
-    <string name="replay_notif_paused_text">Open Hejje to finish it (%d%%)</string>
-    <string name="replay_notif_done">Your replay is ready</string>
-    <string name="channel_replay">Replay videos</string>
     <string name="channel_backup">Backup problems</string>
     <string name="notif_folder_title">Folder backup failed</string>
     <string name="notif_folder_unread">Folder backup is not complete</string>
@@ -859,30 +816,6 @@
     <string name="notif_backup_token">The access token was refused, perhaps it expired. Paste a new one in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_repo">The backup repository can no longer be reached. Check it in Settings › Backup › GitHub backup.</string>
     <string name="notif_backup_public">The backup repository is public now, so nothing more is sent to it. Make it private again in GitHub.</string>
-    <string name="replay_empty">This trip has no route to replay.</string>
-    <string name="replay_unsupported">This phone can’t make replay videos yet. Updating Android System WebView from Google Play may help.</string>
-    <string name="replay_failed">Couldn’t make the video. Check the internet connection and try again.</string>
-    <string name="replay_failed_short">Couldn’t make the video</string>
-    <string name="replay_retry">Try again</string>
-    <string name="replay_share">Share</string>
-    <string name="replay_saved">Saved to Movies/Hejje</string>
-    <string name="replay_top_speed">Top speed</string>
-    <string name="replay_highest">Highest point</string>
-    <string name="replay_steady">Steady</string>
-    <string name="replay_slowest">Slowest</string>
-    <string name="replay_sunrise">Sunrise</string>
-    <string name="replay_sunset">Sunset</string>
-    <string name="replay_total">Total</string>
-    <string name="replay_whole_trip">Whole trip</string>
-    <string name="replay_choose_hint">Drag the two markers to replay part of the trip, or pick one below.</string>
-    <string name="replay_length_note">Videos are up to a minute: long stretches are flown over gently, highlights up close.</string>
-    <string name="replay_make">Make video</string>
-    <string name="replay_near">near</string>
-    <string name="replay_credit">Map © OpenStreetMap · OpenFreeMap · Terrain: Mapzen (AWS Open Data) · Weather: Open-Meteo</string>
-    <plurals name="replay_highlights">
-        <item quantity="one">%d highlight</item>
-        <item quantity="other">%d highlights</item>
-    </plurals>
 
     <!-- OBD adapter -->
     <string name="obd_section">Car data (OBD)</string>
@@ -1392,6 +1325,12 @@
     <string name="grave_title">Graveyard</string>
     <string name="grave_text">Features that once lived in Hejje. The engine was here too, but he got reincarnated.</string>
     <string name="grave_rip">R.I.P.</string>
+    <string name="grave_replay">Replay video</string>
+    <string name="grave_replay_dates">17 Nov – 30 Dec 2026</string>
+    <string name="grave_replay_text">Drove every trip twice. Once was enough.</string>
+    <string name="grave_stops">Stop reminders</string>
+    <string name="grave_stops_dates">15 Nov – 30 Dec 2026</string>
+    <string name="grave_stops_text">Asked how the coffee was. You were still drinking it.</string>
     <string name="grave_styles">Six map styles</string>
     <string name="grave_styles_dates">21 – 23 Dec 2026</string>
     <string name="grave_styles_text">A tiger moved in. They left quietly.</string>

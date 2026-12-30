@@ -2,8 +2,8 @@ package com.canis.hejje.ui.map
 
 import com.canis.hejje.domain.DriveLight
 import com.canis.hejje.domain.Geo
-import com.canis.hejje.domain.Replay
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.domain.DrivePoints
+import com.canis.hejje.data.Weather
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -130,7 +130,7 @@ class DriveMapTest {
             val body = """{"hourly":{"time":["2026-12-12T00:00"],"weather_code":[45],"cloud_cover":[90],"precipitation":[2.5],"visibility":[null]}}"""
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(body.toResponseBody()).build()
         }.build()
-        val pts = listOf(Replay.Pt(12.97161, 77.59462, at(5, 35), Float.NaN, 0, 0.0), Replay.Pt(12.98, 77.6, at(6, 10), Float.NaN, 0, 900.0))
+        val pts = listOf(DrivePoints.Pt(12.97161, 77.59462, at(5, 35), Float.NaN, 0, 0.0), DrivePoints.Pt(12.98, 77.6, at(6, 10), Float.NaN, 0, 900.0))
         val dir = folder.newFolder()
         assertNull(Weather.saved(dir, pts))
         assertNull("offline is not an error", Weather.keep(http, dir, pts))

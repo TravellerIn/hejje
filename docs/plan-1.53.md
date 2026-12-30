@@ -48,3 +48,5 @@ Based on "Native", with these changes:
 - The shared picture has a light map with town names only, private places cut out; without tiles, the plain route.
 - Insights keeps every figure of today.
 - Suggested, not decided: no colours from the wallpaper in 1.53.
+- **Approved 30 December.** Replay goes; no colours from the wallpaper in 1.53. Build, test, merge and release 1.53.0 once every test passes.
+- The trip page has three views, by dragging the sheet or tapping its handle: mostly map (only the trip's name), balanced (as today; a trip opens so), mostly trip (a strip of map stays on top).

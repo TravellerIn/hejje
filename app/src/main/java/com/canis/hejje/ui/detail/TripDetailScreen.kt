@@ -159,7 +159,6 @@ fun TripDetailScreen(
     tripId: Long,
     onBack: () -> Unit,
     onSegment: () -> Unit = {},
-    onReplay: () -> Unit = {},
     onSimilar: () -> Unit = {},
     onSaved: (Long) -> Unit = {},
     /** Opens an own sighting, or with 0 a new one. */
@@ -556,7 +555,7 @@ fun TripDetailScreen(
                                 Spacer(Modifier.height(8.dp))
                                 TripTimeline(
                                     state.timeline, names, trip.startPlace, trip.endPlace, f,
-                                    onName = { naming = it }, onRemind = { haptics.tick(); vm.setRemind(it.id, it.rating < 0) },
+                                    onName = { naming = it },
                                 ) { points, at, time ->
                                     haptics.tick()
                                     showPartAt(time)
@@ -675,7 +674,6 @@ fun TripDetailScreen(
                         )
                         // Four groups: look closer, change the trip, take it elsewhere, remove it.
                         entry(R.string.segment_select, state.routes.isNotEmpty()) { onSegment() }
-                        entry(R.string.replay_menu, state.routes.isNotEmpty()) { onReplay() }
                         entry(R.string.sighting_add, state.routes.isNotEmpty()) { onSighting(0) }
                         HorizontalDivider()
                         entry(R.string.detail_trim, state.chart.size > 2) { editPoint = 0; edit = EditMode.TRIM }

@@ -12,7 +12,7 @@ import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.SavedWild
 import com.canis.hejje.domain.TripRaw
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import com.canis.hejje.sync.Content
 import com.canis.hejje.work.ExtrasWorker
 import com.canis.hejje.work.ExtrasWorker.Which

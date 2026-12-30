@@ -20,10 +20,8 @@ import com.canis.hejje.HejjeApp
 import com.canis.hejje.obd.HandshakeFailure
 import com.canis.hejje.obd.HandshakeStep
 import com.canis.hejje.obd.ObdTransport
-import com.canis.hejje.replay.ReplayJobs
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.LocalContainer
-import com.canis.hejje.ui.replay.ReplayPip
 import com.canis.hejje.ui.theme.HejjeTheme
 import org.junit.Rule
 import org.junit.Test
@@ -33,7 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The adapter check's stepper in each state, and the replay window once done (saved under build/screens). */
+/** The adapter check's stepper in each state (saved under build/screens). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi")
@@ -90,17 +88,4 @@ class CheckStepsTest {
     @Test @Config(qualifiers = "+night") fun allPassed_dark() = shoot("obd-steps-passed-dark", passed, dark = true)
 
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.3f) fun failed_smallPhone_largeText() = shoot("obd-steps-failed-small", failed)
-
-    @Test fun replayWindow_done_showsADrawnCheck() {
-        app.container.replays.show(
-            ReplayJobs.Job(1, 7, ReplayJobs.Phase.DONE, progress = 1f, outline = null, title = "Trip", json = "{}", startedAt = 0, videoStartedAt = 0),
-        )
-        rule.setContent {
-            HejjeTheme(2) {
-                CompositionLocalProvider(LocalContainer provides app.container) { Box(Modifier.size(200.dp, 160.dp)) { ReplayPip(app.container.replays) } }
-            }
-        }
-        rule.mainClock.advanceTimeBy(1_500)
-        save("replay-pip-done")
-    }
 }

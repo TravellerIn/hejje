@@ -283,12 +283,10 @@ class TripDetailViewModel(private val container: AppContainer, private val tripI
         container.scope.launch(start = CoroutineStart.UNDISPATCHED) { noteLock.withLock { trips.setNote(tripId, note) } }
     }
 
-    /** Names a parked stop (also when its notification was missed): what it was for, and the place. */
+    /** Says what a parked stop was: a moment, at its time. */
     fun nameStop(p: TimelineEntry.Point, purpose: String, name: String) = container.scope.launch {
-        runCatching { container.food.save(purpose, name, p.lat, p.lon, p.time) }
+        runCatching { container.moments.add(p.time, p.lat, p.lon, purpose, name) }
     }
-
-    fun setRemind(placeId: Long, remind: Boolean) = container.scope.launch { runCatching { container.food.setRemind(placeId, remind) } }
 
     /** The route's colouring: by speed, by fuel economy (wins), or neither (plain). */
     fun setRouteColour(bySpeed: Boolean, byFuel: Boolean) =

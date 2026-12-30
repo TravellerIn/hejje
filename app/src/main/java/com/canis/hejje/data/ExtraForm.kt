@@ -6,7 +6,7 @@ import com.canis.hejje.domain.HejjeJson
 import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.SavedWild
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import kotlinx.serialization.builtins.ListSerializer
 
 /** What a trip's extras hold, as it is written down; the phone and the desktop read the same. */

@@ -100,9 +100,6 @@ import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
-import com.canis.hejje.ui.replay.ReplayHost
-import com.canis.hejje.ui.replay.ReplayPip
-import com.canis.hejje.ui.replay.ReplayScreen
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.UndoHost
 import com.canis.hejje.ui.detail.TripDetailScreen
@@ -259,25 +256,21 @@ object Routes {
     const val ANALYSE_SAVED = "analyse-saved"
     const val ANALYSE_ANSWER = "analyse-answer?look={look}"
     const val ANALYSE_MAP = "analyse-map"
-    fun replay(tripId: Long) = "replay/$tripId"
     val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
 }
 
 /**
  * @param openTripId a trip to open straight away (from the summary notification)
- * @param pip the app is in its small floating window (picture-in-picture) while a replay is made
  */
 @Composable
-fun HejjeRoot(container: AppContainer, openTripId: Long?, openReplay: Boolean = false, pip: Boolean = false, onTripOpened: () -> Unit) {
+fun HejjeRoot(container: AppContainer, openTripId: Long?, onTripOpened: () -> Unit) {
     val settings by container.settings.data.collectAsStateWithLifecycle()
     HejjeTheme(settings.theme) {
         CompositionLocalProvider(LocalContainer provides container) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Box {
-                    if (settings.onboardingDone) MainScaffold(container, openTripId, openReplay, onTripOpened) else OnboardingScreen()
+                    if (settings.onboardingDone) MainScaffold(container, openTripId, onTripOpened) else OnboardingScreen()
                     BrandSplash()
-                    // In the small floating window only the replay's progress shows; the app stays underneath.
-                    if (pip) ReplayPip(container.replays)
                 }
             }
         }
@@ -387,7 +380,7 @@ private fun OpenLiveMap(container: AppContainer, nav: NavHostController, elsewhe
 val LocalFocusRest = staticCompositionLocalOf<FocusRequester?> { null }
 
 @Composable
-private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay: Boolean, onTripOpened: () -> Unit) {
+private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpened: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -405,7 +398,6 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
             onTripOpened()
         } else if (openTripId != null) {
             nav.navigate(Routes.trip(openTripId)) { launchSingleTop = true }
-            if (openReplay) nav.navigate(Routes.replay(openTripId)) { launchSingleTop = true }
             onTripOpened()
         }
     }
@@ -432,8 +424,6 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
-                // Makes replay videos out of sight, behind every screen, while the app is open.
-                ReplayHost(container.replays)
                 Box(Modifier.focusRequester(focusRest).focusTarget())
                 NavHost(
                     nav, startDestination = Routes.TRIPS,
@@ -457,7 +447,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         ScreenBackground {
                             TripDetailScreen(
                                 id, onBack = { nav.popBackStack() },
-                                onSegment = { nav.navigate(Routes.part(id)) }, onReplay = { nav.navigate(Routes.replay(id)) },
+                                onSegment = { nav.navigate(Routes.part(id)) },
                                 onSimilar = { nav.navigate(Routes.similar(id)) }, onSaved = { nav.navigate(Routes.segment(it)) },
                                 onSighting = { nav.navigate(Routes.sighting(id, it)) },
                             )
@@ -518,9 +508,6 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, openReplay:
                         ScreenBackground {
                             com.canis.hejje.ui.detail.SimilarScreen(back.arguments?.getLong("id") ?: -1L, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) })
                         }
-                    }
-                    composable("replay/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
-                        ScreenBackground { ReplayScreen(back.arguments?.getLong("id") ?: -1L, onBack = { nav.popBackStack() }) }
                     }
                     composable(
                         "stretch?trip={trip}",

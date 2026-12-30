@@ -12,8 +12,8 @@ import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.domain.roads.TileKey
-import com.canis.hejje.replay.Weather
-import com.canis.hejje.domain.Replay
+import com.canis.hejje.data.Weather
+import com.canis.hejje.domain.DrivePoints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -115,7 +115,7 @@ class ExtrasMakerTest {
     }
 
     @Test fun weather_sendsOnlyRoundedPlacesAndDays_andTellsNoAnswerFromNone() = runBlocking {
-        val pts = List(60) { Replay.Pt(12.93456 + it * .001, 77.61234, T0 + it * 60_000L, ele = 0f, piece = 0, d = 0.0) }
+        val pts = List(60) { DrivePoints.Pt(12.93456 + it * .001, 77.61234, T0 + it * 60_000L, ele = 0f, piece = 0, d = 0.0) }
         val none = Web(400); assertNull(Weather.ask(none.http, pts))
         val url = none.asked.single()
         assertTrue(url, url.contains("latitude=12.9,13.0") || url.contains("latitude=12.9&") || url.contains("latitude=13.0&") || url.contains("12.9%2C13.0"))
@@ -123,7 +123,7 @@ class ExtrasMakerTest {
         for (code in listOf(429, 500, 503)) assertTrue(runCatching { Weather.ask(Web(code).http, pts) }.exceptionOrNull() is IOException)
     }
 
-    private val pts = List(60) { Replay.Pt(12.93456 + it * .0001, 77.61234, T0 + it * 60_000L, ele = 0f, piece = 0, d = 0.0) }
+    private val pts = List(60) { DrivePoints.Pt(12.93456 + it * .0001, 77.61234, T0 + it * 60_000L, ele = 0f, piece = 0, d = 0.0) }
     private fun answers(type: String? = null, by: (String) -> Pair<Int, ByteArray>) = OkHttpClient.Builder().addInterceptor { c ->
         val (code, b) = by(c.request().url.toString())
         Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(code).message("").body(b.toResponseBody(type?.toMediaType())).build()

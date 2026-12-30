@@ -59,11 +59,6 @@ data class SettingsData(
     val parkedLon: Double? = null,
     val parkedAt: Long = 0,
     /** Ask about food and coffee stops, and say when a liked one is coming up at meal times. */
-    /** Stop reminders: [StopReminders.OFF], [StopReminders.NOTIFY] or [StopReminders.VOICE]. */
-    val stopReminders: Int = StopReminders.VOICE,
-    /** When you last stopped for food, and for coffee (so it is not suggested again too soon). */
-    val lastFoodAt: Long = 0,
-    val lastCoffeeAt: Long = 0,
     /** OBD adapter: off by default; when off nothing about it shows or runs. */
     val obdEnabled: Boolean = false,
     /** Connect to the saved adapter whenever a recording starts. */
@@ -207,11 +202,4 @@ object BackupEvery {
     const val WEEKLY = 1
     const val MANUAL = 2
     const val MONTHLY = 3
-}
-
-/** Stop reminders: nothing, notifications only, or notifications and the spoken heads-up. */
-object StopReminders {
-    const val OFF = 0
-    const val NOTIFY = 1
-    const val VOICE = 2
 }

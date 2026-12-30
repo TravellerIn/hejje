@@ -5,7 +5,7 @@ import android.os.SystemClock
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsStore
 import com.canis.hejje.domain.FaultCodes
-import com.canis.hejje.food.Speaker
+import com.canis.hejje.notify.Speaker
 import com.canis.hejje.recording.RecordingController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine

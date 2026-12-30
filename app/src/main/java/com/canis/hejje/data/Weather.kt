@@ -1,6 +1,6 @@
-package com.canis.hejje.replay
+package com.canis.hejje.data
 
-import com.canis.hejje.domain.Replay
+import com.canis.hejje.domain.DrivePoints
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -36,20 +36,20 @@ object Weather {
     private const val MAX_PLACES = 30
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun hourly(http: OkHttpClient, pts: List<Replay.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
+    suspend fun hourly(http: OkHttpClient, pts: List<DrivePoints.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
         runCatching { fetch(http, pts) }.getOrNull()
     }
 
     private fun file(dir: File, url: String) = File(dir, java.util.UUID.nameUUIDFromBytes(url.substringAfter('?').toByteArray()).toString() + ".json")
 
     /** The trip's weather when it was looked up before (kept in [dir]), without going online. */
-    fun saved(dir: File, pts: List<Replay.Pt>): List<Hour>? = runCatching {
+    fun saved(dir: File, pts: List<DrivePoints.Pt>): List<Hour>? = runCatching {
         val (url, perHour) = plan(pts) ?: return null
         file(dir, url).takeIf { it.exists() }?.let { parse(it.readText(), perHour) }
     }.getOrNull()
 
     /** As [hourly], and kept in [dir], so each trip is asked for once. */
-    suspend fun keep(http: OkHttpClient, dir: File, pts: List<Replay.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
+    suspend fun keep(http: OkHttpClient, dir: File, pts: List<DrivePoints.Pt>): List<Hour>? = withContext(Dispatchers.IO) {
         runCatching {
             val (url, perHour) = plan(pts) ?: return@runCatching null
             val body = get(http, url) ?: return@runCatching null
@@ -61,7 +61,7 @@ object Weather {
     }
 
     /** As [hourly], but throws when it cannot be had now: null then means that there is none for this time. */
-    suspend fun ask(http: OkHttpClient, pts: List<Replay.Pt>, at: (String) -> String = { it }): List<Hour>? = withContext(Dispatchers.IO) {
+    suspend fun ask(http: OkHttpClient, pts: List<DrivePoints.Pt>, at: (String) -> String = { it }): List<Hour>? = withContext(Dispatchers.IO) {
         val (url, perHour) = plan(pts) ?: return@withContext null
         val body = http.newCall(Request.Builder().url(at(url)).build()).execute().use { r ->
             if (r.code == 400) return@withContext null // a day the service does not know
@@ -85,13 +85,13 @@ object Weather {
         http.newCall(Request.Builder().url(url).build()).execute().use { if (it.isSuccessful) it.body?.string() else null }
 
     /** Where the car was in the middle of each hour, rounded; the request; and which place each hour uses. */
-    fun plan(pts: List<Replay.Pt>, nowMs: Long = System.currentTimeMillis()): Pair<String, List<Pair<Long, Int>>>? {
+    fun plan(pts: List<DrivePoints.Pt>, nowMs: Long = System.currentTimeMillis()): Pair<String, List<Pair<Long, Int>>>? {
         if (pts.isEmpty()) return null
         val first = pts.first().time / 3_600_000
         val last = pts.last().time / 3_600_000
         val hours = (first..last).toList()
         fun near(ms: Long) = pts.minBy { kotlin.math.abs(it.time - ms) }
-        fun key(p: Replay.Pt) = Pair((p.lat * 10).roundToInt() / 10.0, (p.lon * 10).roundToInt() / 10.0)
+        fun key(p: DrivePoints.Pt) = Pair((p.lat * 10).roundToInt() / 10.0, (p.lon * 10).roundToInt() / 10.0)
         var places = hours.map { key(near(it * 3_600_000 + 1_800_000)) }.distinct()
         if (places.size > MAX_PLACES) places = List(MAX_PLACES) { places[it * places.size / MAX_PLACES] }
         val perHour = hours.map { h ->
@@ -108,7 +108,7 @@ object Weather {
         return Pair(url, perHour)
     }
 
-    private fun fetch(http: OkHttpClient, pts: List<Replay.Pt>): List<Hour>? {
+    private fun fetch(http: OkHttpClient, pts: List<DrivePoints.Pt>): List<Hour>? {
         val (url, perHour) = plan(pts) ?: return null
         val body = get(http, url) ?: return null
         return parse(body, perHour)

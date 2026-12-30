@@ -58,7 +58,7 @@ private val backupEveryLabels = listOf(
 
 private fun backupEveryLabel(v: Int) = backupEveryLabels.firstOrNull { it.first == v }?.second ?: R.string.backup_weekly
 
-private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, THEME, CACHE, SUMMARY, KEEP, REMINDERS, BACKUP_EVERY }
+private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, THEME, CACHE, SUMMARY, KEEP, BACKUP_EVERY }
 
 @Composable
 fun SettingsScreen(onOpen: (String) -> Unit) {
@@ -190,7 +190,6 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             }
             if (group == 4) item {
                 SettingRow(stringResource(R.string.settings_summary), stringResource(summaryLabels[s.summaryTiming.coerceIn(0, 3)])) { picker = Picker.SUMMARY }
-                SettingRow(stringResource(R.string.settings_food), stringResource(reminderLabels[s.stopReminders.coerceIn(0, 2)])) { picker = Picker.REMINDERS }
             }
             if (group == 5) item {
                 SettingRow(stringResource(R.string.settings_export), stringResource(R.string.settings_export_summary)) { export.launch(BackupManager.backupName()) }
@@ -270,10 +269,6 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
             stringResource(R.string.settings_summary), summaryLabels.mapIndexed { i, l -> i to stringResource(l) },
             s.summaryTiming, { v -> set { it.copy(summaryTiming = v) } }, { picker = null },
         )
-        Picker.REMINDERS -> ChoiceDialog(
-            stringResource(R.string.settings_food), reminderLabels.mapIndexed { i, l -> i to stringResource(l) },
-            s.stopReminders, { v -> set { it.copy(stopReminders = v) } }, { picker = null },
-        )
         Picker.BACKUP_EVERY -> ChoiceDialog(
             stringResource(R.string.backup_how_often), backupEveryLabels.map { (v, l) -> v to stringResource(l) }, s.backupEvery,
             { v ->
@@ -329,7 +324,6 @@ private fun mergeGapLabel(minutes: Int): String = when {
 
 internal val sensitivityLabels = listOf(R.string.settings_sensitivity_low, R.string.settings_sensitivity_normal, R.string.settings_sensitivity_high)
 private val themeLabels = listOf(R.string.settings_theme_system, R.string.settings_theme_light, R.string.settings_theme_dark)
-private val reminderLabels = listOf(R.string.settings_reminders_off, R.string.settings_reminders_notify, R.string.settings_reminders_voice)
 private val summaryLabels = listOf(R.string.settings_summary_now, R.string.settings_summary_5, R.string.settings_summary_final, R.string.settings_summary_off)
 
 /** How many trips have what belongs to them, see [com.canis.hejje.domain.Extras]. */

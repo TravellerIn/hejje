@@ -47,8 +47,6 @@ class TripFinalizer(
 ) {
     /** After a drive was looked at, also one too short to keep: with what was recorded. */
     var saved: (suspend (List<Segment>) -> Unit)? = null
-    /** Told when the car is parked after a saved drive (for food and coffee stops). */
-    var afterParked: (suspend (parkedAt: Long) -> Unit)? = null
 
     /** How a recording that ended is to be saved, until it is: the app may be killed before. */
     private val ended by lazy { context.getSharedPreferences("recording-ended", Context.MODE_PRIVATE) }
@@ -122,7 +120,6 @@ class TripFinalizer(
         if (route.size > 0 && !passenger && !vehicle.unset) {
             settings.update { it.copy(parkedLat = route.lat.last(), parkedLon = route.lon.last(), parkedAt = segment.end, lastVehicleId = vehicle.id) }
             ParkedFix.note(context, segment.end, segment.start + route.t.last() * 1000L)
-            runCatching { afterParked?.invoke(segment.end) }
         }
         runCatching { saved?.invoke(segments) }
         if (tripId != null) {

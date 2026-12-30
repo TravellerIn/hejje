@@ -1,6 +1,6 @@
 package com.canis.hejje.domain
 
-import com.canis.hejje.replay.Weather
+import com.canis.hejje.data.Weather
 import com.canis.hejje.ui.ObdFormat
 import java.util.Locale
 import org.junit.After

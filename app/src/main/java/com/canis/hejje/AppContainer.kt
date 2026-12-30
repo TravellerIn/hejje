@@ -9,7 +9,6 @@ import com.canis.hejje.data.RawBuffer
 import com.canis.hejje.data.SettingsStore
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.db.HejjeDb
-import com.canis.hejje.food.FoodManager
 import com.canis.hejje.notify.Notifier
 import com.canis.hejje.recording.LocationPrompt
 import com.canis.hejje.recording.RecordingController
@@ -97,7 +96,6 @@ class AppContainer(val app: Application) {
         )
     }
     val moments = com.canis.hejje.data.MomentStore(db)
-    val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
     val log = DriveLog(db.log(), scope)
     private val finalizer = TripFinalizer(app, db.raw(), trips, settings, log, db.zones(), db.obd())
@@ -111,14 +109,6 @@ class AppContainer(val app: Application) {
     val engineVoice by lazy { com.canis.hejje.obd.EngineSpeaker(app, settings, controller, obd.live, scope, { faultCodes }) }
     init { engineVoice.watch() }
     init { finalizer.saved = { moments.fill(it) } }
-    val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
-        finalizer.afterParked = { at ->
-            f.onParked(at)
-            f.onTripSaved()
-        }
-        f.watch()
-    }
-
     /** Recalculates every trip once when the way stats are computed has changed (Fluidity in 1.2.0, route shape in 1.4.0), or was wrong for some (6: trips restored from GitHub counted as a car's). */
     suspend fun upgradeStats() {
         val prefs = app.getSharedPreferences("app", android.content.Context.MODE_PRIVATE)
