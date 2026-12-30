@@ -33,7 +33,9 @@ class TripReportTest {
         return TripReport.Content(
             title = "Home → Indiranagar", date = "Mon, 5 Jan 2026  ·  08:10 – 08:25", stats = stats, cruising = stats.cruising,
             routes = listOf(seg.data.route),
-            timeline = List(rows) { i -> TripReport.Row(f.time(DriveSim.T0 + i * 300_000L), if (i % 2 == 0) "Somewhere $i" else "", if (i % 2 == 0) "Start" else "4.2 km · 7 min · avg 36 km/h · top 61 km/h") },
+            timeline = List(rows) { i -> TripReport.Row(f.time(DriveSim.T0 + i * 300_000L), if (i % 2 == 0) "Somewhere $i" else "", if (i % 2 == 0) "Start" else "4.2 km · 7 min · avg 36 km/h · top 61 km/h") } +
+                TripReport.Row(f.time(DriveSim.T0 + 500_000L), "Temple", "Moment · The big one by the lake", "1"),
+            marks = listOf(PaperMap.Mark(seg.data.route.lat[40], seg.data.route.lon[40], "1")),
             speeds = chart.speeds, alts = chart.alts,
             events = listOf(
                 HardEvent(false, DriveSim.T0 + 120_000, .31f, 12.97, 77.59, 8f),

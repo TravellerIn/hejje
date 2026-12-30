@@ -96,6 +96,7 @@ class Canvas(b: Bitmap) {
     fun drawLine(x0: Float, y0: Float, x1: Float, y1: Float, p: Paint) { skia.drawLine(x0, y0, x1, y1, p.skia) }
     fun drawCircle(x: Float, y: Float, r: Float, p: Paint) { skia.drawCircle(x, y, r, p.skia) }
     fun drawRect(r: RectF, p: Paint) { skia.drawRect(org.jetbrains.skia.Rect(r.left, r.top, r.right, r.bottom), p.skia) }
+    fun drawRoundRect(l: Float, t: Float, r: Float, b: Float, rx: Float, ry: Float, p: Paint) { skia.drawRRect(org.jetbrains.skia.RRect.makeLTRB(l, t, r, b, rx, ry), p.skia) }
     fun drawPath(path: Path, p: Paint) { skia.drawPath(path.skia, p.skia) }
     internal fun clip(path: Path, draw: Canvas.() -> Unit) { skia.save(); skia.clipPath(path.skia, ClipMode.INTERSECT, true); draw(); skia.restore() }
 }

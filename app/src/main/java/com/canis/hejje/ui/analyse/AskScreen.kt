@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -255,7 +256,9 @@ private fun Hello(all: AnalyseState, pins: List<Pinned>, beginning: String, onPi
         val colors = MaterialTheme.colorScheme
         val face = engineShown()
         Row(Modifier.padding(horizontal = ScreenPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (face) EngineFace(null, 120.dp)
+            // Beside large letters or on a narrow phone it stands back: what it says needs the room.
+            val narrow = LocalConfiguration.current.let { it.screenWidthDp / it.fontScale < 340 }
+            if (face) EngineFace(null, if (narrow) 72.dp else 120.dp)
             Surface(Modifier.weight(1f), shape = RoundedCornerShape(24.dp, 24.dp, 24.dp, if (face) 6.dp else 24.dp), color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
                 Column(Modifier.padding(16.dp)) {
                     if (face) Text(stringResource(R.string.ask_asleep), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall)

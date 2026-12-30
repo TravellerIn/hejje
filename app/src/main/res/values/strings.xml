@@ -573,7 +573,7 @@
     <string name="settings_obd_summary">Adapter, speed source, fuel and engine</string>
     <string name="settings_display_summary">Units, theme, route colours, map storage</string>
     <string name="settings_privacy_summary">Places, hidden areas, place names</string>
-    <string name="settings_notifications_summary">Trip summary, stop reminders</string>
+    <string name="settings_notifications_summary">Trip summary, widget and quick tile</string>
     <string name="settings_backup_summary">Export, automatic and GitHub backup, delete all</string>
     <string name="settings_auto_record">Record automatically</string>
     <string name="settings_location_prompts">Location reminders</string>

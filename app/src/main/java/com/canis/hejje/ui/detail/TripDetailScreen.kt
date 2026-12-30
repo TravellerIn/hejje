@@ -192,7 +192,7 @@ fun TripDetailScreen(
     val msgGpxSaved = stringResource(R.string.detail_gpx_saved)
     val shareTitle = stringResource(R.string.action_share)
     val labelDistance = stringResource(R.string.stat_distance)
-    val labelDuration = stringResource(R.string.stat_duration)
+    val labelDuration = stringResource(R.string.stat_time)
     val labelAvg = stringResource(R.string.stat_avg_speed)
     val labelShareAvg = stringResource(R.string.share_avg_speed)
     val labelTop = stringResource(R.string.stat_max_speed)

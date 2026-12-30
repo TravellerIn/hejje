@@ -86,6 +86,7 @@ import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SheetPage
@@ -123,6 +124,8 @@ import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEdge
 import com.canis.hejje.ui.map.MapFrame
+import com.canis.hejje.ui.map.PartPicker
+import com.canis.hejje.ui.map.partText
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
 import com.canis.hejje.ui.map.OverlayButton

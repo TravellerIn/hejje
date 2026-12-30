@@ -24,16 +24,37 @@ class ShareCardTest {
         sim.heading = 330.0
         sim.drive(1100, 24f, turnPerSec = 0.02)
         val seg = sim.segment()
-        val bitmap = ShareCard.render(
-            ApplicationProvider.getApplicationContext(), listOf(seg.data.route),
-            date = "Fri · 14 Nov 2026", time = "21:26 – 06:13", distance = 376.45, unit = "KM",
-            stats = listOf(
-                ShareCard.Stat("Duration", "8 h 47 m"), ShareCard.Stat("Avg speed", "49 km/h"),
-                ShareCard.Stat("Top speed", "124 km/h"), ShareCard.Stat("Fluidity", "98/100"),
-            ),
+        val content = ShareCard.Content(
+            listOf(seg.data.route), "Fri 25 Dec 17:05 – Sat 26 Dec 2026 07:57", "1,376", "km",
+            listOf(ShareCard.Stat("Time", "12 h 48 min"), ShareCard.Stat("Avg moving", "49 km/h"), ShareCard.Stat("Top speed", "124 km/h"), ShareCard.Stat("Fluidity", "98 / 100")),
         )
-        assertEquals(ShareCard.WIDTH, bitmap.width)
+        // No map engine here: a grey land stands in for it, and shows that the drive lies on it as the frame says.
+        val land = Bitmap.createBitmap(1080, 888, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFE8EEDF.toInt()) }
         File("build/screens").mkdirs()
-        File("build/screens/share-card.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        for (bySpeed in listOf(true, false)) {
+            val bitmap = ShareCard.render(ApplicationProvider.getApplicationContext(), content, land, bySpeed)
+            assertEquals(ShareCard.WIDTH, bitmap.width)
+            assertEquals(ShareCard.HEIGHT, bitmap.height)
+            // Always light, also on a dark phone.
+            assertEquals(0xFFFFFFFF.toInt(), bitmap.getPixel(4, ShareCard.HEIGHT - 4))
+            File("build/screens/share-card${if (bySpeed) "" else "-plain"}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun theDriveLiesWhereTheMapEngineDrawsIt() {
+        val r = DriveSim().drive(600, 20f, turnPerSec = .2).segment().data.route
+        val f = PaperFrame.around(listOf(r), 360, 296, 40)!!
+        for (i in 0 until r.size) {
+            org.junit.Assert.assertTrue(f.x(r.lon[i]) in 39.5f..320.5f)
+            org.junit.Assert.assertTrue(f.y(r.lat[i]) in 39.5f..256.5f)
+        }
+        // The world is 512 points wide at zoom 0 and the middle of the frame is where it says: Web Mercator.
+        val w = PaperFrame(0.0, 0.0, 0.0, 512, 512)
+        assertEquals(512f, w.x(180.0), .01f)
+        assertEquals(0f, w.y(85.0511287798), .01f)
+        assertEquals(256f, w.y(0.0), .01f)
+        // A drive that never left its street still gets a map, and nothing at all gets none.
+        assertEquals(15.0, PaperFrame.around(listOf(DriveSim().idle(5).segment().data.route), 360, 296, 40)!!.zoom, .001)
+        org.junit.Assert.assertNull(PaperFrame.around(emptyList(), 360, 296, 40))
     }
 }

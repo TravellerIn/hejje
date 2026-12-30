@@ -15,6 +15,7 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Route
 import com.canis.hejje.ui.theme.LightPalette
 import com.canis.hejje.ui.theme.drawWordmark
+import com.canis.hejje.ui.theme.wordmarkWidth
 import java.io.File
 
 /**
@@ -67,7 +68,7 @@ object ShareCard {
         p.textSize = 84f
         p.color = LightPalette.accentText.toArgb()
         val name = context.getString(R.string.brand_name)
-        c.drawWordmark(context, name, WIDTH - PAD - p.measureText(name), top + 108f, p, LightPalette.accent.toArgb())
+        c.drawWordmark(context, name, WIDTH - PAD - wordmarkWidth(p, name), top + 108f, p, LightPalette.accent.toArgb())
         p.typeface = PaperFonts.regular(context)
         p.textSize = 34f
         p.color = QUIET
@@ -91,7 +92,7 @@ object ShareCard {
         return bitmap
     }
 
-    /** Slow to fast: what the route's colours mean. */
+    /** Slow to fast: what the route's colours mean. At the foot of the map, below everything the frame lets the drive reach. */
     private fun speedKey(context: Context, c: Canvas) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.typeface = PaperFonts.medium(context)
@@ -99,14 +100,15 @@ object ShareCard {
         val slow = context.getString(R.string.share_slow)
         val fast = context.getString(R.string.share_fast)
         val bar = 150f
-        val from = 60f + p.measureText(slow) + 18f
+        val y = MAP_H * RATIO - 40f
+        val from = 48f + p.measureText(slow) + 18f
         p.color = 0xF2FFFFFF.toInt()
-        c.drawRoundRect(RectF(32f, 32f, from + bar + 18f + p.measureText(fast) + 28f, 92f), 30f, 30f, p)
+        c.drawRoundRect(RectF(20f, y - 40f, from + bar + 18f + p.measureText(fast) + 28f, y + 20f), 30f, 30f, p)
         p.color = PaperMap.INK
-        c.drawText(slow, 60f, 72f, p)
-        c.drawText(fast, from + bar + 18f, 72f, p)
+        c.drawText(slow, 48f, y, p)
+        c.drawText(fast, from + bar + 18f, y, p)
         p.shader = LinearGradient(from, 0f, from + bar, 0f, LightPalette.speedRamp.map { it.toArgb() }.toIntArray(), null, Shader.TileMode.CLAMP)
-        c.drawRoundRect(RectF(from, 56f, from + bar, 68f), 6f, 6f, p)
+        c.drawRoundRect(RectF(from, y - 16f, from + bar, y - 4f), 6f, 6f, p)
     }
 
     private const val PAPER = 0xFFFFFFFF.toInt()

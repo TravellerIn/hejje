@@ -17,8 +17,8 @@ class LogRow(
 
 /** The trips of any time as a table, on paper or for a spreadsheet: what a trip says of itself, nothing made up. */
 object Logbook {
-    private val WIDTHS = listOf(0.105f, 0.075f, 0.195f, 0.195f, 0.2f, 0.1f, 0.13f)
-    private val WIDTHS_CARS = listOf(0.1f, 0.075f, 0.165f, 0.165f, 0.155f, 0.13f, 0.09f, 0.12f)
+    private val WIDTHS = listOf(0.09f, 0.075f, 0.175f, 0.175f, 0.26f, 0.095f, 0.13f)
+    private val WIDTHS_CARS = listOf(0.09f, 0.075f, 0.15f, 0.15f, 0.215f, 0.12f, 0.085f, 0.115f)
 
     /** "1 – 30 December 2026", as short as it can be said. */
     fun span(from: LocalDate, to: LocalDate): String {
@@ -60,7 +60,7 @@ object Logbook {
         rows.sortedBy { it.start }.forEach { r ->
             out += gridRow(
                 line(day(r.start).format(dates), f.time(r.start), r.from ?: "–", r.to ?: "–", r.purpose.replace(Regex("\\s+"), " ").ifEmpty { "–" }, r.vehicle, number(r.distanceM, f) + if (r.gapMs > 0) "*" else "", f.duration(r.driveMs)),
-                widths, right,
+                widths, right, wrap = 4,
             )
         }
         out += gridRow(line(str(R.string.logbook_total), "", "", "", "", "", number(rows.sumOf { it.distanceM }, f), f.duration(rows.sumOf { it.driveMs })), widths, right, bold = true)

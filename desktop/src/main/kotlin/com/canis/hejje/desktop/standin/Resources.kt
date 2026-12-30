@@ -5,7 +5,7 @@ import org.w3c.dom.Element
 import java.util.Locale
 import javax.xml.parsers.DocumentBuilderFactory
 
-class Configuration(val screenWidthDp: Int = 1280, val screenHeightDp: Int = 860) { val locales: List<Locale> = listOf(Locale.getDefault(Locale.Category.FORMAT)) }
+class Configuration(val screenWidthDp: Int = 1280, val screenHeightDp: Int = 860, val fontScale: Float = 1f) { val locales: List<Locale> = listOf(Locale.getDefault(Locale.Category.FORMAT)) }
 
 /** The Android app's own words, read from its `strings.xml`. */
 object Resources {

@@ -102,13 +102,13 @@ private val BUTTON = 15.sp
 
 // The same values as the widget colours in res (day, night).
 private fun both(day: Long, night: Long = day): ColorProvider = DayNight(day = Color(day), night = Color(night))
-private val text = both(0xFF1E1C1A, 0xFFECE9E6)
-private val muted = both(0xFF77706A, 0xFF8E8984)
-private val label = both(0xFFB8430A, 0xFFFF9257)
-private val onAccent = both(0xFF1E1C1A)
+private val text = both(0xFF1C1711, 0xFFEFEAE6)
+private val muted = both(0xFF574E43, 0xFFBCB2AA)
+private val label = both(0xFF9B3500, 0xFFFEA47C)
+private val onAccent = both(0xFF1D0902)
 private val white = both(0xFFFFFFFF)
-private val driveText = both(0xFFECE9E6)
-private val driveMuted = both(0xFFA8A39E)
+private val driveText = both(0xFFEFEAE6)
+private val driveMuted = both(0xFFBCB2AA)
 
 /** The card's surface: light/dark with the phone while parked, always dark while recording. */
 @Composable

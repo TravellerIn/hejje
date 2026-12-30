@@ -98,7 +98,7 @@ class HejjeWidget : GlanceAppWidget() {
                 val at = container.controller.time()
                 WidgetLive(
                     f.distanceValue(l.distanceM), f.distanceUnit,
-                    f.duration(at - l.startedAt) + " · " + f.time(l.startedAt, zone),
+                    f.duration(l.driveMs(at)) + " · " + f.time(l.startedAt, zone),
                     context.getString(if (l.hasFix) R.string.drive_recording else R.string.notif_waiting_gps),
                     com.canis.hejje.ui.trips.Signal.text(context, l, obd.takeIf { settings.obdEnabled }, at),
                 )

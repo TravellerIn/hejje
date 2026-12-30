@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
@@ -206,6 +207,46 @@ class ScreensTest {
         rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("GPS signal 4 of 4").fetchSemanticsNodes().isNotEmpty() }
         shot("small-live")
         rule.runOnUiThread { controller.manualStop() }
+    }
+
+    @Test fun tripShare_showsWhatGoesOut() {
+        awaitTrips()
+        rule.onAllNodesWithText("Home → Indiranagar").onFirst().performClick()
+        await("Distance")
+        rule.onNodeWithContentDescription("Share trip").performClick()
+        await("Share trip")
+        // There is no map engine here: the page says so, and the drive can go out all the same.
+        rule.waitUntil(60_000) { rule.mainClock.advanceTimeBy(1_000); rule.onAllNodesWithText("could not be fetched", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("share-picture")
+        rule.onNodeWithText("Share picture").performScrollTo().assertIsEnabled()
+        shot("share-picture-2")
+        rule.onNodeWithText("PDF").performClick()
+        rule.waitUntil(60_000) { rule.mainClock.advanceTimeBy(1_000); rule.onAllNodesWithText("could not be fetched", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("share-pdf")
+        rule.onNodeWithText("Save PDF").performScrollTo().assertIsEnabled()
+        rule.onNodeWithText("GPX").performClick()
+        await("Save GPX file")
+        shot("share-gpx")
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        await("Timeline")
+    }
+
+    @Test fun logbook_followsTheDatesAndTag() {
+        awaitTrips()
+        rule.onNodeWithContentDescription("Insights").performClick()
+        await("Per trip")
+        rule.onNodeWithText("All").performClick()
+        scrollTo("Logbook")
+        rule.onNodeWithText("Logbook").performClick()
+        await("Save CSV")
+        shot("logbook-page")
+        val all = runBlocking { app.container.trips.all() }.size
+        rule.onAllNodesWithText("$all").onFirst().assertExists()
+        rule.onAllNodesWithText("Road trip").onFirst().performScrollTo().performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        shot("logbook-page-tag")
+        rule.onNodeWithText("Dates").performClick()
+        rule.mainClock.advanceTimeBy(1_000)
     }
 
     @Test fun tripNote_typedThenBackAtOnce_isSaved() {

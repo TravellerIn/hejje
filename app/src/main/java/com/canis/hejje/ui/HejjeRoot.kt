@@ -52,6 +52,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -439,7 +440,10 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
             },
         ) { padding ->
             val below = padding.calculateBottomPadding()
-            Box(Modifier.fillMaxSize().padding(bottom = below).consumeWindowInsets(PaddingValues(bottom = below))) {
+            // A page above the bar keeps its height while the bar comes and goes: a list would lose its place otherwise.
+            var bar by remember { mutableStateOf(0.dp) }
+            if (route in Routes.TOP && !typing && below > bar) SideEffect { bar = below }
+            Box(Modifier.fillMaxSize()) {
                 Box(Modifier.focusRequester(focusRest).focusTarget())
                 NavHost(
                     nav, startDestination = Routes.TRIPS,
@@ -451,14 +455,18 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     predictivePopEnterTransition = { back.active = !isTabSwitch(); if (isTabSwitch()) NavMotion.tabEnter else back.enter },
                     predictivePopExitTransition = { edge -> back.active = !isTabSwitch(); if (isTabSwitch()) NavMotion.tabExit else back.exit(edge) },
                 ) {
-                    composable(Routes.TRIPS) {
+                    fun page(path: String, arguments: List<androidx.navigation.NamedNavArgument> = emptyList(), content: @Composable androidx.compose.animation.AnimatedContentScope.(NavBackStackEntry) -> Unit) = composable(path, arguments) { at ->
+                        val under = if (path !in Routes.TOP || (typing && route == path)) below else maxOf(bar, below)
+                        Box(Modifier.fillMaxSize().padding(bottom = under).consumeWindowInsets(PaddingValues(bottom = under))) { this@composable.content(at) }
+                    }
+                    page(Routes.TRIPS) {
                         ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
-                    composable(Routes.INSIGHTS) {
+                    page(Routes.INSIGHTS) {
                         ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }, onLogbook = { kind, back, who -> nav.navigate("logbook/${kind.name}/$back/$who") }) }
                     }
-                    composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
-                    composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
+                    page(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
+                    page("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         val id = back.arguments?.getLong("id") ?: -1L
                         ScreenBackground {
                             TripDetailScreen(
@@ -469,7 +477,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable(
+                    page(
                         "sighting/{trip}?id={id}",
                         arguments = listOf(navArgument("trip") { type = NavType.LongType }, navArgument("id") { type = NavType.LongType; defaultValue = 0L }),
                     ) { back ->
@@ -477,7 +485,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             com.canis.hejje.ui.detail.SightingScreen(back.arguments?.getLong("trip") ?: -1L, back.arguments?.getLong("id") ?: 0L, onBack = { nav.popBackStack() })
                         }
                     }
-                    composable("logbook/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
+                    page("logbook/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
                         ScreenBackground {
                             com.canis.hejje.ui.insights.LogbookScreen(
                                 com.canis.hejje.domain.PeriodKind.valueOf(at.arguments?.getString("kind") ?: "MONTH"), at.arguments?.getInt("back") ?: 0,
@@ -485,7 +493,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable("roads/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
+                    page("roads/{kind}/{back}/{who}", arguments = listOf(navArgument("back") { type = NavType.IntType })) { at ->
                         ScreenBackground {
                             com.canis.hejje.ui.insights.RoadsScreen(
                                 com.canis.hejje.domain.PeriodKind.valueOf(at.arguments?.getString("kind") ?: "ALL"), at.arguments?.getInt("back") ?: 0,
@@ -493,7 +501,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable(
+                    page(
                         Routes.ANALYSE,
                         arguments = listOf(
                             navArgument("kind") { type = NavType.StringType; defaultValue = "ALL" }, navArgument("back") { type = NavType.IntType; defaultValue = 0 },
@@ -509,31 +517,31 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                         }
                     }
                     // The pages of Ask Engine share its chat.
-                    composable(Routes.ANALYSE_SPOT) { at ->
+                    page(Routes.ANALYSE_SPOT) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         ScreenBackground { com.canis.hejje.ui.analyse.SpotScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
                     }
-                    composable(Routes.ANALYSE_SAVED) { at ->
+                    page(Routes.ANALYSE_SAVED) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         ScreenBackground { com.canis.hejje.ui.analyse.PinnedScreen(analyseViewModel(home), onBack = { nav.popBackStack() }) }
                     }
-                    composable(Routes.ANALYSE_ANSWER, arguments = listOf(navArgument("look") { type = NavType.StringType; defaultValue = "" })) { at ->
+                    page(Routes.ANALYSE_ANSWER, arguments = listOf(navArgument("look") { type = NavType.StringType; defaultValue = "" })) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         val look = com.canis.hejje.ui.analyse.Look.entries.firstOrNull { it.name == at.arguments?.getString("look") }
                         ScreenBackground {
                             com.canis.hejje.ui.analyse.AnswerScreen(analyseViewModel(home), look, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }, onMap = { nav.navigate(Routes.ANALYSE_MAP) })
                         }
                     }
-                    composable(Routes.ANALYSE_MAP) { at ->
+                    page(Routes.ANALYSE_MAP) { at ->
                         val home = remember(at) { nav.getBackStackEntry(Routes.ANALYSE) }
                         ScreenBackground { com.canis.hejje.ui.analyse.ResultMapScreen(analyseViewModel(home), onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) }
                     }
-                    composable("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
+                    page("similar/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         ScreenBackground {
                             com.canis.hejje.ui.detail.SimilarScreen(back.arguments?.getLong("id") ?: -1L, onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) })
                         }
                     }
-                    composable(
+                    page(
                         "stretch?trip={trip}",
                         arguments = listOf(navArgument("trip") { type = NavType.LongType; defaultValue = -1L }),
                     ) { back ->
@@ -542,7 +550,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             StretchScreen(from, onBack = { nav.popBackStack() }, onSection = { id, a, b -> nav.navigate(Routes.section(id, a, b)) })
                         }
                     }
-                    composable(
+                    page(
                         "found?pts={pts}&name={name}",
                         arguments = listOf(navArgument("pts") { type = NavType.StringType; defaultValue = "" }, navArgument("name") { type = NavType.StringType; defaultValue = "" }),
                     ) { back ->
@@ -555,7 +563,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable("segment/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
+                    page("segment/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         ScreenBackground {
                             StretchScreen(
                                 null, onBack = { nav.popBackStack() }, savedId = back.arguments?.getLong("id"),
@@ -563,7 +571,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable("part/{trip}", arguments = listOf(navArgument("trip") { type = NavType.LongType })) { back ->
+                    page("part/{trip}", arguments = listOf(navArgument("trip") { type = NavType.LongType })) { back ->
                         val trip = back.arguments?.getLong("trip") ?: -1L
                         ScreenBackground {
                             StretchScreen(
@@ -572,7 +580,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable(
+                    page(
                         "section/{trip}/{from}/{to}",
                         arguments = listOf(
                             navArgument("trip") { type = NavType.LongType },
@@ -588,23 +596,23 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable(Routes.SEARCH) { ScreenBackground { com.canis.hejje.ui.search.SearchScreen(onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
-                    composable(Routes.PARKED) { ScreenBackground { ParkedScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.DB_HEALTH) { ScreenBackground { com.canis.hejje.ui.settings.DbHealthScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.GARAGE) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
-                    composable(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }) } }
-                    composable(Routes.LIVE_MAP) { ScreenBackground { com.canis.hejje.ui.settings.LiveMapSettingsScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.GITHUB) { ScreenBackground { com.canis.hejje.ui.settings.GithubBackupScreen(onBack = { nav.popBackStack() }) } }
-                    composable(Routes.GARAGE) {
+                    page(Routes.SEARCH) { ScreenBackground { com.canis.hejje.ui.search.SearchScreen(onBack = { nav.popBackStack() }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
+                    page(Routes.PARKED) { ScreenBackground { ParkedScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.DB_HEALTH) { ScreenBackground { com.canis.hejje.ui.settings.DbHealthScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.HEALTH) { ScreenBackground { HealthScreen(onBack = { nav.popBackStack() }, onCar = { nav.navigate(Routes.GARAGE) }, onTrip = { nav.navigate(Routes.trip(it)) }) } }
+                    page(Routes.ZONES) { ScreenBackground { ZonesScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.LIVE) { ScreenBackground { com.canis.hejje.ui.live.LiveScreen(onBack = { nav.popBackStack(Routes.LIVE, inclusive = true) }) } }
+                    page(Routes.LIVE_MAP) { ScreenBackground { com.canis.hejje.ui.settings.LiveMapSettingsScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.GITHUB) { ScreenBackground { com.canis.hejje.ui.settings.GithubBackupScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.GARAGE) {
                         ScreenBackground { com.canis.hejje.ui.settings.GarageScreen(onBack = { nav.popBackStack() }, onVehicle = { nav.navigate(Routes.vehicle(it)) }) }
                     }
-                    composable("vehicle/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
+                    page("vehicle/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         ScreenBackground {
                             com.canis.hejje.ui.settings.VehicleScreen(back.arguments?.getLong("id") ?: 1L, onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) })
                         }
                     }
-                    composable(
+                    page(
                         "obd?check={check}&for={for}",
                         arguments = listOf(
                             navArgument("check") { type = NavType.StringType; nullable = true; defaultValue = null },
@@ -618,7 +626,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                             )
                         }
                     }
-                    composable(Routes.ABOUT) { ScreenBackground { AboutScreen(onBack = { nav.popBackStack() }) } }
+                    page(Routes.ABOUT) { ScreenBackground { AboutScreen(onBack = { nav.popBackStack() }) } }
                 }
             }
         }

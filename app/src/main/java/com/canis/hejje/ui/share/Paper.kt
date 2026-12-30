@@ -66,12 +66,15 @@ internal class Paper(val context: Context, val kind: String, val running: String
             val need = b.gapBefore + b.height + if (b.keepWithNext) blocks.getOrNull(i + 1)?.let { it.gapBefore + it.height } ?: 0f else 0f
             if (y + need > bottom && page.isNotEmpty()) {
                 // A note never starts a page on its own: the line above it comes along.
-                val carried = if (b.withPrevious && page.size > 1) page.removeAt(page.lastIndex).first else null
+                // And its title with it, which would otherwise stay behind alone.
+                val carried = ArrayDeque<Block>()
+                if (b.withPrevious) while (page.size > 1 && (carried.isEmpty() || page.last().first.keepWithNext)) carried.addFirst(page.removeAt(page.lastIndex).first)
                 page = ArrayList<Pair<Block, Float>>().also { pages += it }
                 y = MARGIN + 22f // room for the running header
-                if (carried != null) {
-                    page += carried to y
-                    y += carried.height
+                for (c in carried) {
+                    if (page.isNotEmpty()) y += c.gapBefore
+                    page += c to y
+                    y += c.height
                 }
             }
             val top = if (page.isEmpty() && pages.size > 1) y else y + b.gapBefore
@@ -254,18 +257,23 @@ internal class Paper(val context: Context, val kind: String, val running: String
         }
     }
 
-    /** One line of a wide table: a cell to each of [widths] (parts of the page); those in [right] end where their column does. */
-    fun gridRow(cells: List<String>, widths: List<Float>, right: Set<Int>, header: Boolean = false, bold: Boolean = false): Block {
+    /** One line of a wide table: a cell to each of [widths] (parts of the page); those in [right] end where their column does, the one at [wrap] takes the lines it needs. */
+    fun gridRow(cells: List<String>, widths: List<Float>, right: Set<Int>, wrap: Int = -1, header: Boolean = false, bold: Boolean = false): Block {
         val p = if (header) text(7.5f, MUTED, medium = true) else text(8.5f, INK, medium = bold)
-        return Block(if (header) 18f else 20f, gapBefore = if (header) 12f else 0f, keepWithNext = header) { cv, top ->
+        val long = cells.getOrNull(wrap)?.takeIf { !header }?.let { wrap(it, p, CONTENT * widths[wrap] - 7f) }
+        val h = if (header) 18f else max(20f, (long?.height ?: 0) + 9f)
+        return Block(h, gapBefore = if (header) 12f else 0f, keepWithNext = header) { cv, top ->
             var x = MARGIN
             cells.forEachIndexed { i, cell ->
                 val w = CONTENT * widths[i]
-                val t = ellipsize(cell, p, w - 7f)
-                cv.drawText(t, if (i in right) x + w - p.measureText(t) else x, top + 13f, p)
+                if (i == wrap && long != null) cv.withTranslation(x, top + 13f - long.getLineBaseline(0)) { long.draw(this) }
+                else {
+                    val t = ellipsize(cell, p, w - 7f)
+                    cv.drawText(t, if (i in right) x + w - p.measureText(t) else x, top + 13f, p)
+                }
                 x += w
             }
-            val y = top + (if (header) 17.5f else 19.5f)
+            val y = top + h - .5f
             cv.drawLine(MARGIN, y, WIDTH - MARGIN, y, stroke(if (header) INK else RULE, if (header) .8f else .5f))
         }
     }

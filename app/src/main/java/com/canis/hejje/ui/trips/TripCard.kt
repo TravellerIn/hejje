@@ -85,7 +85,7 @@ fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fu
                     TripVehicleIcon(trip.vehicleId, trip.passenger)
                     Text("${f.time(trip.startTime)} – ${f.time(trip.endTime)}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
-                Text(line(listOf(f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed), fuel)), style = MaterialTheme.typography.bodyMedium, color = muted)
+                Text(line(listOf(f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed).replace("/", "/\u2060"), fuel)), style = MaterialTheme.typography.bodyMedium, color = muted)
                 if (item.tags.isNotEmpty()) Text(
                     item.tags.joinToString("  ") { it.name }, style = MaterialTheme.typography.labelMedium,
                     color = LocalPalette.current.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),

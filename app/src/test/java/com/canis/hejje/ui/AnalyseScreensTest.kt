@@ -108,7 +108,7 @@ class AnalyseScreensTest {
 
     private fun walk(look: String) {
         open(); shot("open$look")
-        tap("As in Insights"); shot("ready$look"); icon("Send"); await(": highest"); shot("chart$look")
+        into("As in Insights"); shot("ready$look"); icon("Send"); await(": highest"); shot("chart$look")
         rule.onAllNodesWithContentDescription("chart with", substring = true).onFirst().performScrollTo().performTouchInput { click(center) }
         await("See trips"); into("See trips"); shot("trips-sheet$look")
         rule.onAllNodesWithText("\u00a0km", substring = true).onFirst().performClick(); rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle()
@@ -170,7 +170,8 @@ class AnalyseScreensTest {
         rule.mainClock.advanceTimeBy(2_000); rule.waitForIdle(); shot("trip-page")
         rule.waitUntil("the trip to open", 10_000) { rule.onAllNodesWithText("Schema").fetchSemanticsNodes().isEmpty() }
         back(); await("3 rows")
-        back(); await("Per trip")
+        // Ask is a page of the bar: back goes to the trips, as from Insights.
+        back(); rule.waitUntil("the trips", 10_000) { rule.onAllNodesWithText("3 rows", substring = true).fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithContentDescription("Ask").performClick(); await("The engine is asleep")
         assertEquals(0, rule.onAllNodesWithText("3 rows", substring = true).fetchSemanticsNodes().size)
     }
