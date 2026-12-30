@@ -114,7 +114,7 @@ class ClickTest {
         waitUntil("found", 30_000) { onAllNodesWithText(name, substring = true).fetchSemanticsNodes().size > 1 }
         shot("narrow-search")
         onAllNodes(hasText(name, substring = true).and(hasSetTextAction().not())).onFirst().performClick()
-        there("Total time")
+        there("Avg moving")
         onNodeWithContentDescription("Back").performClick()
         there("Dates")
     }

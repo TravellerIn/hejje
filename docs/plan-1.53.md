@@ -29,3 +29,9 @@ Order: choose the design, build, test, merge, release.
 - The owner updates every device to the latest version, so nothing new is built for phones on an older one. The safeguards already there stay, for the time between updating the first device and the last.
 - Tested from every older database version, also cut off halfway, comparing every trip, recording, note, tag, place and sighting.
 - The new design changes screens only; settings keep their values.
+
+## Pause and Resume, for drives started by hand (asked for on 30 December)
+- While recording a drive that was started by hand: a Pause button on the live page, the recording card and the notification; while paused it says Resume. The words are Pause and Resume, never "break".
+- The time paused is parked time ("Time / parked"), never standing still.
+- With the vehicle's Bluetooth connected nothing is needed: engine off ends the part, as today. No button then.
+- A forgotten Resume must not lose a way driven: positions are recorded all the same, and the pause ends by itself where the vehicle moved off.
