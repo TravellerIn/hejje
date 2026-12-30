@@ -1,24 +1,18 @@
 package com.canis.hejje.ui
 
-import kotlinx.coroutines.flow.first
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.Lifecycle
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.DisposableEffect
-import androidx.activity.compose.LocalActivity
-import com.canis.hejje.ui.components.LocalGarage
 import androidx.activity.BackEventCompat
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -31,23 +25,27 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,11 +53,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.focus.focusTarget
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,7 +65,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,12 +78,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -100,7 +108,9 @@ import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.LocalGarage
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.UndoHost
 import com.canis.hejje.ui.detail.TripDetailScreen
 import com.canis.hejje.ui.insights.InsightsScreen
@@ -112,13 +122,14 @@ import com.canis.hejje.ui.settings.SettingsScreen
 import com.canis.hejje.ui.settings.ZonesScreen
 import com.canis.hejje.ui.stretch.SectionScreen
 import com.canis.hejje.ui.stretch.StretchScreen
-import com.canis.hejje.ui.theme.Wordmark
 import com.canis.hejje.ui.theme.HejjeTheme
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
+import com.canis.hejje.ui.theme.Wordmark
 import com.canis.hejje.ui.trips.TripsScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 
@@ -256,7 +267,7 @@ object Routes {
     const val ANALYSE_SAVED = "analyse-saved"
     const val ANALYSE_ANSWER = "analyse-answer?look={look}"
     const val ANALYSE_MAP = "analyse-map"
-    val TOP = setOf(TRIPS, INSIGHTS, SETTINGS)
+    val TOP = setOf(TRIPS, INSIGHTS, ANALYSE)
 }
 
 /**
@@ -410,6 +421,10 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
         .collectAsStateWithLifecycle(initialValue = container.settings.current.vehicles)
     val focusRest = remember { FocusRequester() }
     val density = LocalDensity.current
+    // Ask Engine begins with the time and vehicle chosen in Insights.
+    var chosen by rememberSaveable { mutableStateOf(Routes.analyse("ALL", 0, com.canis.hejje.domain.Only.MINE)) }
+    // While something is typed the keyboard has the bottom of the screen.
+    val typing = WindowInsets.ime.getBottom(density) > 0
     val reduceMotion = LocalReduceMotion.current
     val back = remember(density, reduceMotion) { BackMotion(with(density) { BackMotion.SHIFT.roundToPx() }, reduceMotion) }
     CompositionLocalProvider(LocalUndo provides undoHost, LocalPlaces provides places, LocalBackMotion provides back, LocalGarage provides garage, LocalFocusRest provides focusRest) {
@@ -418,12 +433,13 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
             // Without the bottom bar the snackbar would sit under the gesture area.
             snackbarHost = { SnackbarHost(snackbar, if (route == null || route in Routes.TOP) Modifier else Modifier.navigationBarsPadding()) },
             bottomBar = {
-                AnimatedVisibility(route == null || route in Routes.TOP, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    BottomBar(nav, route)
+                AnimatedVisibility((route == null || route in Routes.TOP) && !typing, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    BottomBar(nav, route, recording) { chosen }
                 }
             },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) {
+            val below = padding.calculateBottomPadding()
+            Box(Modifier.fillMaxSize().padding(bottom = below).consumeWindowInsets(PaddingValues(bottom = below))) {
                 Box(Modifier.focusRequester(focusRest).focusTarget())
                 NavHost(
                     nav, startDestination = Routes.TRIPS,
@@ -436,12 +452,12 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     predictivePopExitTransition = { edge -> back.active = !isTabSwitch(); if (isTabSwitch()) NavMotion.tabExit else back.exit(edge) },
                 ) {
                     composable(Routes.TRIPS) {
-                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
+                        ScreenBackground { TripsScreen(onTrip = { nav.navigate(Routes.trip(it)) }, onParked = { nav.navigate(Routes.PARKED) }, onSearch = { nav.navigate(Routes.SEARCH) }, onSettings = { nav.navigate(Routes.SETTINGS) }, onSetUp = { nav.navigate(Routes.GARAGE) }, onLive = { nav.navigate(Routes.LIVE) { launchSingleTop = true } }) }
                     }
                     composable(Routes.INSIGHTS) {
-                        ScreenBackground { InsightsScreen(onAnalyse = { k, b, w -> nav.navigate(Routes.analyse(k.name, b, w)) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
+                        ScreenBackground { InsightsScreen(onChoice = { k, b, w -> chosen = Routes.analyse(k.name, b, w) }, onTrip = { nav.navigate(Routes.trip(it)) }, onNewSegment = { nav.navigate(Routes.stretch()) }, onSegment = { nav.navigate(Routes.segment(it)) }, onFound = { pts, name -> nav.navigate(Routes.found(pts, name)) }, onRoads = { kind, back, who -> nav.navigate(Routes.roads(kind.name, back, who)) }) }
                     }
-                    composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onOpen = { nav.navigate(it) }) } }
+                    composable(Routes.SETTINGS) { ScreenBackground { SettingsScreen(onBack = { nav.popBackStack() }, onOpen = { nav.navigate(it) }) } }
                     composable("trip/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { back ->
                         val id = back.arguments?.getLong("id") ?: -1L
                         ScreenBackground {
@@ -478,7 +494,7 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
                     ) { at ->
                         ScreenBackground {
                             com.canis.hejje.ui.analyse.AskScreen(
-                                analyseViewModel(at), onBack = { nav.popBackStack() }, toTrip = { nav.navigate(Routes.trip(it)) }, toSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
+                                analyseViewModel(at), onBack = null, toTrip = { nav.navigate(Routes.trip(it)) }, toSpot = { nav.navigate(Routes.ANALYSE_SPOT) },
                                 toPinned = { nav.navigate(Routes.ANALYSE_SAVED) }, toMap = { nav.navigate(Routes.ANALYSE_MAP) },
                                 toAll = { nav.navigate("analyse-answer?look=$it") },
                             )
@@ -601,37 +617,56 @@ private fun MainScaffold(container: AppContainer, openTripId: Long?, onTripOpene
     }
 }
 
+/** The three pages, the chosen one with its name, and beside them Start; while a drive is recorded, the way to its map. */
 @Composable
-private fun BottomBar(nav: NavHostController, route: String?) {
+private fun BottomBar(nav: NavHostController, route: String?, recording: Boolean, ask: () -> String) {
     val items = listOf(
         Triple(Routes.TRIPS, HejjeIcons.Trips, R.string.tab_trips),
         Triple(Routes.INSIGHTS, HejjeIcons.Insights, R.string.tab_insights),
-        Triple(Routes.SETTINGS, HejjeIcons.Settings, R.string.tab_settings),
+        Triple(Routes.ANALYSE, HejjeIcons.Ask, R.string.tab_ask),
     )
-    Box {
-        NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+    val colors = MaterialTheme.colorScheme
+    val start = com.canis.hejje.ui.trips.rememberStart()
+    Row(
+        Modifier.fillMaxWidth().background(colors.background).navigationBarsPadding().padding(horizontal = ScreenPadding, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).height(64.dp).clip(CircleShape).background(colors.surfaceContainerHigh).padding(6.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             items.forEach { (target, icon, label) ->
-                NavigationBarItem(
-                    selected = route == target,
-                    onClick = {
-                        if (route != target) nav.navigate(target) {
-                            popUpTo(Routes.TRIPS) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    icon = { Icon(icon, null) },
-                    label = { Text(stringResource(label)) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                )
+                val on = route == target
+                val share by animateFloatAsState(if (on) 1.9f else 1f, label = "share")
+                val back by animateColorAsState(if (on) colors.inverseSurface else Color.Transparent, label = "back")
+                val ink = if (on) colors.inverseOnSurface else colors.onSurface
+                val name = stringResource(label)
+                Row(
+                    Modifier.weight(share).fillMaxHeight().clip(CircleShape).background(back)
+                        .selectable(on, role = Role.Tab) {
+                            if (!on) nav.navigate(if (target == Routes.ANALYSE) ask() else target) {
+                                // The chat ends when its page is left; the other pages stay where they were.
+                                popUpTo(Routes.TRIPS) { saveState = route != Routes.ANALYSE }
+                                launchSingleTop = true
+                                restoreState = target != Routes.ANALYSE
+                            }
+                        }.then(if (on) Modifier else Modifier.semantics { contentDescription = name }),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, null, Modifier.size(24.dp), tint = ink)
+                    if (on) Text(name, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1, softWrap = false)
+                }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val said = stringResource(if (recording) R.string.live_open else R.string.start_drive)
+        Surface(
+            { if (recording) nav.navigate(Routes.LIVE) { launchSingleTop = true } else start() }, Modifier.height(64.dp).semantics { contentDescription = said },
+            shape = RoundedCornerShape(20.dp), color = colors.primary, contentColor = colors.onPrimary,
+        ) {
+            Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (recording) HejjeIcons.Map else HejjeIcons.Record, null, Modifier.size(22.dp))
+                Text(stringResource(if (recording) R.string.drive_short else R.string.start_short), Modifier.padding(start = 8.dp).clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            }
+        }
     }
 }

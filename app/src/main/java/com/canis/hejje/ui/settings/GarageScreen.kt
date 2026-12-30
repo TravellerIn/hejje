@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +53,7 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.VehicleBadge
@@ -157,12 +156,11 @@ internal fun KindChips(selected: VehicleKind, onSelect: (VehicleKind) -> Unit, m
     val palette = LocalPalette.current
     androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         VehicleKind.entries.forEach { k ->
-            FilterChip(
+            Pick(
                 selected = k == selected,
                 onClick = { onSelect(k) },
                 label = { Text(stringResource(k.labelRes)) },
-                leadingIcon = { Icon(k.icon, null, Modifier.size(18.dp), tint = palette.accent) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = palette.accent.copy(alpha = 0.16f)),
+                leadingIcon = { Icon(k.icon, null, Modifier.size(18.dp), tint = palette.accent) }
             )
         }
     }

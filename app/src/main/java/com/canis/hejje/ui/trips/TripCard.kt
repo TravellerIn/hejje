@@ -1,18 +1,18 @@
 package com.canis.hejje.ui.trips
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.data.db.TripEntity
@@ -22,9 +22,9 @@ import com.canis.hejje.domain.NamedPlace
 import com.canis.hejje.domain.Places
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.ObdFormat
-import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.TripVehicleIcon
+import com.canis.hejje.ui.theme.FigureStyle
 import com.canis.hejje.ui.theme.LocalPalette
 
 /** "Indiranagar, Bengaluru" next to a named place reads better as just "Indiranagar". */
@@ -64,35 +64,36 @@ fun tripTitle(trip: TripEntity, f: Formatter, places: List<NamedPlace> = emptyLi
     return "$from → $to"
 }
 
+/** A trip as a row; several under each other are one group, round at the [first] and the [last]. */
 @Composable
-fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, onClick: () -> Unit) {
+fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fuelUnit: String? = null, first: Boolean = true, last: Boolean = true, onClick: () -> Unit) {
     val trip = item.trip
     val title = tripTitle(trip, f, LocalPlaces.current)
-    val time = "${f.time(trip.startTime)} – ${f.time(trip.endTime)}"
     // No-break spaces keep "69 km/h" together when the line wraps.
+    fun line(parts: List<String?>) = parts.filterNotNull().joinToString("  ·  ") { it.replace(' ', '\u00A0') }
     // Fuel (with OBD on: [fuelUnit] set) only for trips the adapter saw for most of their time.
     val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.fuel(it.toFloat(), unit) } }
-    val stats = (listOf(f.distance(trip.distanceM), f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed)) + listOfNotNull(fuel))
-        .joinToString("  ·  ") { it.replace(' ', '\u00A0') }
-    HejjeCard(modifier, onClick = onClick, padding = PaddingValues(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RouteThumb(trip.thumb, Modifier.size(64.dp))
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
+    val top = if (first) 22.dp else 6.dp
+    val bottom = if (last) 22.dp else 6.dp
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(top, top, bottom, bottom), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            RouteThumb(trip.thumb, Modifier.size(52.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TripVehicleIcon(trip.vehicleId, trip.passenger)
-                    Spacer(Modifier.width(6.dp))
-                    Text(time, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${f.time(trip.startTime)} – ${f.time(trip.endTime)}", Modifier.padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(stats, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                if (item.tags.isNotEmpty()) {
-                    Text(
-                        item.tags.joinToString("  ") { it.name }, style = MaterialTheme.typography.labelMedium,
-                        color = LocalPalette.current.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+                Text(line(listOf(f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed), fuel)), style = MaterialTheme.typography.bodyMedium, color = muted)
+                if (item.tags.isNotEmpty()) Text(
+                    item.tags.joinToString("  ") { it.name }, style = MaterialTheme.typography.labelMedium,
+                    color = LocalPalette.current.accentText, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.End) {
+                Text(f.distanceValue(trip.distanceM), style = FigureStyle, maxLines = 1)
+                Text(f.distanceUnit, style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
             }
         }
     }

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,6 +38,7 @@ import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SheetPage
@@ -47,9 +46,9 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.Headline
 import com.canis.hejje.ui.insights.Driven
-import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapRoute
+import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.stretch.StretchMap
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.PI
@@ -136,9 +135,8 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
             Column {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Spot.RADII.forEach { r ->
-                        FilterChip(
-                            radius == r, { haptics.tick(); radius = r }, { Text(stringResource(R.string.analyse_metres, r)) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = LocalPalette.current.accent.copy(alpha = 0.16f)),
+                        Pick(
+                            radius == r, { haptics.tick(); radius = r }, { Text(stringResource(R.string.analyse_metres, r)) }
                         )
                     }
                 }

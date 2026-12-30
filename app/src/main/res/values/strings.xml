@@ -117,6 +117,12 @@
     <string name="notif_location_off_action">Location settings</string>
     <string name="notif_recording">Recording drive</string>
     <string name="notif_paused">Paused</string>
+    <string name="tab_ask">Ask</string>
+    <string name="start_short">Start</string>
+    <string name="stop_short">Stop</string>
+    <string name="drive_short">Drive</string>
+    <string name="drive_paused">Paused</string>
+    <string name="live_parked">Parked</string>
     <string name="moment_mark">Mark moment</string>
     <string name="moment_marked">Moment marked, %1$s</string>
     <string name="moment_marked_text">Say later what it was, on the trip.</string>

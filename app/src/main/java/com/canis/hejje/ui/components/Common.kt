@@ -10,16 +10,17 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -69,6 +71,7 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
 import com.canis.hejje.data.Undo
+import com.canis.hejje.ui.theme.FigureStyle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.CoroutineScope
@@ -79,7 +82,7 @@ val LocalUndo = staticCompositionLocalOf<UndoHost> { error("UndoHost not provide
 
 /** Screen-edge padding used everywhere. */
 val ScreenPadding = 20.dp
-val CardShape = RoundedCornerShape(20.dp)
+val CardShape = RoundedCornerShape(22.dp)
 
 /** Shows a snackbar; with an [Undo] it offers to reverse the edit instead of asking beforehand. */
 class UndoHost(
@@ -149,14 +152,13 @@ fun HejjeCard(
     padding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val color = MaterialTheme.colorScheme.surfaceContainerLow
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = modifier, shape = CardShape, color = color, border = border) {
+        Surface(onClick = onClick, modifier = modifier, shape = CardShape, color = color) {
             Column(Modifier.padding(padding), content = content)
         }
     } else {
-        Surface(modifier = modifier, shape = CardShape, color = color, border = border) {
+        Surface(modifier = modifier, shape = CardShape, color = color) {
             Column(Modifier.padding(padding), content = content)
         }
     }
@@ -165,7 +167,7 @@ fun HejjeCard(
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
-        text, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText,
+        text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier.padding(top = 28.dp, bottom = 10.dp).semantics { heading() },
     )
 }
@@ -186,10 +188,20 @@ fun PulsingDot(modifier: Modifier = Modifier, size: Dp = 10.dp) {
     }
 }
 
+/** A smaller title inside a section, above a second graph or list of it. */
+@Composable
+fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text, modifier.padding(top = 20.dp, bottom = 10.dp).semantics { heading() },
+    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onBackground,
+)
+
 /** Label above a value: the building block of every stats grid. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueStyle: TextStyle = MaterialTheme.typography.titleLarge) {
-    Column(modifier.semantics(mergeDescendants = true) {}) {
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier, valueStyle: TextStyle = FigureStyle) {
+    Column(
+        modifier.fillMaxHeight().clip(TileShape).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) {},
+    ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         Spacer(Modifier.height(2.dp))
         Text(value, style = valueStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
@@ -280,8 +292,28 @@ fun EmptyState(text: String, modifier: Modifier = Modifier, action: (@Composable
     }
 }
 
-/** Two tiles side by side; rows of these form the stats grid and reflow cleanly with large fonts. */
+/** A tile among others: hardly round, for the group's own corners are. */
+val TileShape = RoundedCornerShape(6.dp)
+
+/**
+ * Tiles side by side, as one group with the rows above and below it: the [first] row has round corners
+ * on top, the [last] one at the bottom.
+ */
 @Composable
-fun StatRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    Row(modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), content = content)
+fun StatRow(modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    val top = if (first) 20.dp else 6.dp
+    val bottom = if (last) 20.dp else 6.dp
+    Row(
+        modifier.fillMaxWidth().padding(top = if (first) 12.dp else 3.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(top, top, bottom, bottom)),
+        horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
+    )
+}
+
+/** Labels with their figures, two in a row, as one group. */
+@Composable
+fun StatGrid(tiles: List<Pair<String, String>>, modifier: Modifier = Modifier) = Column(modifier) {
+    val rows = tiles.chunked(2)
+    rows.forEachIndexed { i, row ->
+        StatRow(first = i == 0, last = i == rows.lastIndex) { row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) } }
+    }
 }

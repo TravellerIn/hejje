@@ -1,7 +1,5 @@
 package com.canis.hejje.ui.detail
 
-import com.canis.hejje.domain.Coverage
-import com.canis.hejje.domain.VehicleKind
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,16 +31,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
 import com.canis.hejje.domain.RouteShape
 import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TripStats
+import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.InfoTitle
-import com.canis.hejje.ui.components.StatRow
-import com.canis.hejje.ui.components.SpeedChart
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.SeriesChart
+import com.canis.hejje.ui.components.SpeedChart
+import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlin.math.roundToInt
@@ -99,7 +100,7 @@ internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, ti
     ).filter { it.second >= 1_000 }
     val total = parts.sumOf { it.second }.coerceAtLeast(1)
     val said = parts.joinToString(", ") { "${it.first} ${f.duration(it.second)}" }
-    Canvas(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).semantics { contentDescription = said }) {
+    Canvas(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).semantics { contentDescription = said }) {
         var x = 0f
         for ((_, ms, colour) in parts) {
             val w = size.width * ms / total
@@ -135,7 +136,7 @@ internal fun TimeSection(s: TripStats, f: Formatter, cover: Coverage? = null, ti
 internal fun SpeedSection(s: TripStats, f: Formatter, chart: @Composable () -> Unit = {}) {
     InfoTitle(stringResource(R.string.detail_speed), stringResource(R.string.cruising_note))
     chart()
-    Text(stringResource(R.string.detail_speed_bands), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+    PartTitle(stringResource(R.string.detail_speed_bands))
     BandBars(s.bandsMs.toList(), f, label = { "${f.band(it, s.kind)} ${f.speedUnit}" })
 }
 
@@ -190,11 +191,11 @@ internal fun ElevationSection(s: TripStats, baro: Boolean, f: Formatter, chart: 
         return
     }
     chart()
-    StatRow {
+    StatRow(last = false) {
         StatTile(stringResource(R.string.stat_gain), f.height(s.elevGain), Modifier.weight(1f))
         StatTile(stringResource(R.string.stat_loss), f.height(s.elevLoss), Modifier.weight(1f))
     }
-    StatRow {
+    StatRow(first = false) {
         StatTile(stringResource(R.string.stat_alt_min), f.height(s.altMin), Modifier.weight(1f))
         StatTile(stringResource(R.string.stat_alt_max), f.height(s.altMax), Modifier.weight(1f))
     }

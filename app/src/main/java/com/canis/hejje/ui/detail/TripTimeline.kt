@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +49,7 @@ import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TimelineEntry.Kind
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PulsingDot
 import com.canis.hejje.ui.map.Flags
 import com.canis.hejje.ui.map.rememberFlags
@@ -250,9 +249,8 @@ internal fun StopNameSheet(onDismiss: () -> Unit, onSave: (purpose: String, name
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.food_action_food, R.string.food_action_coffee).forEach { res ->
                     val word = stringResource(res)
-                    FilterChip(
-                        selected = purpose.trim().equals(word, ignoreCase = true), onClick = { purpose = word }, label = { Text(word) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer),
+                    Pick(
+                        selected = purpose.trim().equals(word, ignoreCase = true), onClick = { purpose = word }, label = { Text(word) }
                     )
                 }
             }

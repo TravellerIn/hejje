@@ -1,9 +1,5 @@
 package com.canis.hejje.ui.search
 
-import com.canis.hejje.ui.components.label
-import com.canis.hejje.ui.components.LocalGarage
-import com.canis.hejje.domain.Garage
-import com.canis.hejje.ui.components.TripVehicleIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,8 +31,6 @@ import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +46,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,14 +73,19 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.TripNear
 import com.canis.hejje.domain.TripSearch
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.LocalGarage
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.TripVehicleIcon
+import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
@@ -247,14 +244,9 @@ private fun FilterRow(filters: Filters, tags: List<String>, vm: SearchViewModel,
 private fun MenuChip(label: String, selected: Boolean, options: List<String>, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        FilterChip(
+        Pick(
             selected = selected, onClick = { open = true }, label = { Text(label, maxLines = 1) },
-            trailingIcon = { Icon(HejjeIcons.ChevronDown, null, Modifier.size(18.dp)) },
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
+            trailingIcon = { Icon(HejjeIcons.ChevronDown, null, Modifier.size(18.dp)) }
         )
         DropdownMenu(open, onDismissRequest = { open = false }) {
             options.forEachIndexed { i, o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(i) }) }
@@ -424,12 +416,8 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
 private fun Chips(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onClick: (Int) -> Unit) {
     Row(modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         labels.forEachIndexed { i, label ->
-            FilterChip(
-                selected = i == selected, onClick = { onClick(i) }, label = { Text(label, maxLines = 1) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+            Pick(
+                selected = i == selected, onClick = { onClick(i) }, label = { Text(label, maxLines = 1) }
             )
         }
     }

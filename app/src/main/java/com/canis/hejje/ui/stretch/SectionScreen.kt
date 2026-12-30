@@ -30,6 +30,7 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.data.db.TripEntity
+import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.PrivacyZones
@@ -42,8 +43,6 @@ import com.canis.hejje.domain.TripEditor
 import com.canis.hejje.domain.TripStats
 import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.Zone
-import com.canis.hejje.domain.Extras
-import kotlinx.coroutines.flow.collectLatest
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.SectionTitle
@@ -55,18 +54,18 @@ import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ChartSeries
 import com.canis.hejje.ui.detail.ObdSections
-import com.canis.hejje.ui.detail.faultCodes
 import com.canis.hejje.ui.detail.StatsSections
 import com.canis.hejje.ui.detail.TimelineNames
 import com.canis.hejje.ui.detail.TripTimeline
+import com.canis.hejje.ui.detail.faultCodes
 import com.canis.hejje.ui.detail.timelineLookups
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.map.DriveSky
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapLook
-import com.canis.hejje.ui.map.PartSlider
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.MapRoute
+import com.canis.hejje.ui.map.PartSlider
 import com.canis.hejje.ui.map.StatusIcons
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
@@ -76,6 +75,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -206,11 +206,11 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
         if (stats == null || trip == null) return@SheetPage
         item(key = "figures") {
             Column {
-                StatRow {
+                StatRow(last = false) {
                     StatTile(stringResource(R.string.stat_distance), f.distance(stats.distanceM), Modifier.weight(1f))
                     StatTile(if (stats.stoppedMs >= 60_000) stringResource(R.string.stat_time_parked) else stringResource(R.string.stat_duration), f.exact(stats.driveMs) + if (stats.stoppedMs >= 60_000) " / " + f.duration(stats.stoppedMs) else "", Modifier.weight(1f))
                 }
-                StatRow {
+                StatRow(first = false) {
                     StatTile(stringResource(R.string.stat_avg_speed), f.speed(stats.avgMovingSpeed), Modifier.weight(1f))
                     StatTile(stringResource(R.string.stat_max_speed), f.speed(stats.maxSpeed), Modifier.weight(1f))
                 }

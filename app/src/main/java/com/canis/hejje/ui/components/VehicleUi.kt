@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -85,8 +86,8 @@ fun TripVehicleIcon(vehicleId: Long?, passenger: Boolean, modifier: Modifier = M
 
 /** The vehicle's orange icon (or the passenger's). */
 @Composable
-fun VehicleIcon(kind: VehicleKind, modifier: Modifier = Modifier, passenger: Boolean = false, size: Dp = 20.dp) {
-    Icon(if (passenger) HejjeIcons.Passenger else kind.icon, null, modifier.size(size), tint = LocalPalette.current.accent)
+fun VehicleIcon(kind: VehicleKind, modifier: Modifier = Modifier, passenger: Boolean = false, size: Dp = 20.dp, tint: Color = LocalPalette.current.accent) {
+    Icon(if (passenger) HejjeIcons.Passenger else kind.icon, null, modifier.size(size), tint = tint)
 }
 
 /** The icon on a soft orange disc, for lists. */

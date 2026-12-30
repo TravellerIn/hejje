@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,14 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,10 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -58,18 +53,18 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.data.QueryError
-import com.canis.hejje.domain.Csv
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.QueryText
 import com.canis.hejje.domain.SqlShape
 import com.canis.hejje.domain.SqlText
+import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
-import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
@@ -314,7 +309,7 @@ fun AnswerScreen(vm: AnalyseViewModel, start: Look?, onBack: () -> Unit, onTrip:
             item(key = "head") {
                 Column(Modifier.padding(horizontal = ScreenPadding).padding(bottom = 12.dp)) {
                     Text(rowCount(a.done), style = MaterialTheme.typography.titleMedium)
-                    if (a.looks.size > 1) Box(Modifier.padding(top = 8.dp)) { Segments(a.looks.map { stringResource(nameOf(it)) }, a.looks.indexOf(shown)) { i -> haptics.tick(); look = a.looks[i] } }
+                    if (a.looks.size > 1) Box(Modifier.padding(top = 8.dp)) { Segments(a.looks.map { stringResource(nameOf(it)) }, a.looks.indexOf(shown), fill = false) { i -> haptics.tick(); look = a.looks[i] } }
                 }
             }
             when (shown) {
@@ -404,21 +399,6 @@ private fun series(text: QueryText, rows: List<List<Any?>>, names: List<String>,
         c.title, shown, if (alone) String.format(highest, names[top!!.index]) else if (top != null) tie else "", v, rows.map { c.text(it[c.index]) }, List(v.size) { false },
         v.any { it != null && it < 0 } || c.plain.endsWith("_c") || c.plain.endsWith("volts"),
     )
-}
-
-/** Ways to look at the same thing. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun Segments(labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow {
-        labels.forEachIndexed { i, l ->
-            SegmentedButton(
-                selected = i == selected, onClick = { onPick(i) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {},
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                colors = SegmentedButtonDefaults.colors(activeContainerColor = MaterialTheme.colorScheme.primaryContainer, activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer),
-            ) { Text(l, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
-        }
-    }
 }
 
 /** Nothing last, numbers before texts. */

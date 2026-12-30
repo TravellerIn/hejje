@@ -13,16 +13,19 @@ import com.canis.hejje.data.RawBuffer
 import com.canis.hejje.data.SettingsStore
 import com.canis.hejje.data.db.RawDao
 import com.canis.hejje.domain.FusedReading
+import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.MotionState
 import com.canis.hejje.domain.Pauses
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.RecordingStateMachine
 import com.canis.hejje.domain.RecordingStateMachine.Effect
-import com.canis.hejje.domain.Garage
 import com.canis.hejje.domain.StillWatch
-import com.canis.hejje.domain.Vehicle
 import com.canis.hejje.domain.TripProcessor
+import com.canis.hejje.domain.Vehicle
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,9 +33,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.max
 
 /** What the UI and the notification show while a drive is being recorded. */
 data class LiveState(
@@ -66,6 +66,8 @@ data class LiveState(
     val paused: Boolean get() = pausedAt > 0
     /** The time of the drive at [now], without what was paused. */
     fun driveMs(now: Long): Long = max(0L, (if (paused) pausedAt else now) - startedAt - pausedMs)
+    /** The time paused so far at [now], which is none of the drive's own. */
+    fun parkedMs(now: Long): Long = pausedMs + if (paused) max(0L, now - pausedAt) else 0L
 }
 
 /** A drive just ended by standing still while its vehicle's Bluetooth stayed connected: moving on restarts it. */

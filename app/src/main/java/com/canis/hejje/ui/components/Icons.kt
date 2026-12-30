@@ -40,6 +40,21 @@ object HejjeIcons {
         moveTo(4f, 7f); horizontalLineTo(12f); moveTo(16f, 7f); horizontalLineTo(20f); circle(14f, 7f, 2f)
         moveTo(4f, 17f); horizontalLineTo(8f); moveTo(12f, 17f); horizontalLineTo(20f); circle(10f, 17f, 2f)
     }
+    val Ask = icon("Ask") {
+        moveTo(4.5f, 6f); arcToRelative(7.5f, 2.8f, 0f, true, false, 15f, 0f); arcToRelative(7.5f, 2.8f, 0f, true, false, -15f, 0f); close()
+        moveTo(4.5f, 6f); verticalLineTo(18f); arcToRelative(7.5f, 2.8f, 0f, false, false, 15f, 0f); verticalLineTo(6f)
+        moveTo(4.5f, 12f); arcToRelative(7.5f, 2.8f, 0f, false, false, 15f, 0f)
+    }
+    val Map = icon("Map") {
+        moveTo(9f, 4.5f); lineTo(3.5f, 7f); verticalLineTo(19.5f); lineTo(9f, 17f); lineTo(15f, 19.5f); lineTo(20.5f, 17f); verticalLineTo(4.5f); lineTo(15f, 7f); close()
+        moveTo(9f, 4.5f); verticalLineTo(17f); moveTo(15f, 7f); verticalLineTo(19.5f)
+    }
+    val Pause = icon("Pause") { moveTo(8.5f, 5.5f); verticalLineTo(18.5f); moveTo(15.5f, 5.5f); verticalLineTo(18.5f) }
+    val Resume = icon("Resume") { moveTo(8f, 5.5f); lineTo(18f, 12f); lineTo(8f, 18.5f); close() }
+    val Mark = icon("Mark") {
+        moveTo(12f, 21f); curveTo(7f, 16f, 5f, 13f, 5f, 10f); arcToRelative(7f, 7f, 0f, true, true, 14f, 0f); curveTo(19f, 13f, 17f, 16f, 12f, 21f); close()
+        moveTo(12f, 7f); verticalLineTo(13f); moveTo(9f, 10f); horizontalLineTo(15f)
+    }
     val Back = icon("Back") { moveTo(19f, 12f); horizontalLineTo(5f); moveTo(11f, 6f); lineTo(5f, 12f); lineTo(11f, 18f) }
     val Minus = icon("Minus") { moveTo(5f, 12f); horizontalLineTo(19f) }
     val ChevronRight = icon("ChevronRight") { moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f) }

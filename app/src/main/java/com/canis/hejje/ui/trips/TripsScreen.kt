@@ -1,14 +1,12 @@
 package com.canis.hejje.ui.trips
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,10 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,30 +34,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
-import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.theme.Wordmark
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSetUp: () -> Unit = {}, onLive: () -> Unit = {}) {
+fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Unit, onSettings: () -> Unit = {}, onSetUp: () -> Unit = {}, onLive: () -> Unit = {}) {
     val container = LocalContainer.current
     val vm = hejjeViewModel { TripsViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -77,52 +76,26 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
     val obd by container.obd.live.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
-    val undo = LocalUndo.current
-    val context = LocalContext.current
-    val stopped = stringResource(R.string.drive_stopped)
-    val goOn = stringResource(R.string.drive_continue)
-    // Stopping is one tap, so for a moment one tap also takes it back.
-    val stop = {
-        haptics.confirm()
-        vm.stopRecording()
-        undo.offer(stopped, goOn) { vm.continueRecording() }
-    }
-    val needPermission = stringResource(R.string.trips_need_location)
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true) vm.startRecording() else undo.show(needPermission)
-    }
-    val start = {
-        haptics.confirm()
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            vm.startRecording()
-        } else {
-            permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
-
     Column(Modifier.fillMaxSize()) {
-        // Actions only; the wordmark sits next to the summary card below.
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = ScreenPadding, end = ScreenPadding - 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            run {
-                IconButton(onClick = onSearch) {
-                    Icon(HejjeIcons.Search, stringResource(R.string.action_search))
-                }
-            }
-        }
         val today = LocalDate.now()
         val driving by remember { derivedStateOf { live != null } }
         val list = rememberLazyListState()
         val scope = rememberCoroutineScope()
+        // One with the card below it, as long as that is in sight.
+        val away by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+        val top by animateColorAsState(if (away) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.primaryContainer, label = "top")
+        val ink = MaterialTheme.colorScheme.onPrimaryContainer
+        Row(Modifier.fillMaxWidth().background(top).statusBarsPadding().height(64.dp).padding(start = ScreenPadding, end = ScreenPadding - 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Wordmark(TextStyle(fontSize = 28.sp, color = ink), LocalPalette.current.accentText, Modifier.semantics { heading() }) }
+            IconButton(onClick = onSearch) { Icon(HejjeIcons.Search, stringResource(R.string.action_search), tint = ink) }
+            IconButton(onClick = onSettings) { Icon(HejjeIcons.Settings, stringResource(R.string.tab_settings), tint = ink) }
+        }
         var choosingMonth by remember { mutableStateOf(false) }
         val months = remember(state.groups) { tripMonths(state.groups) }
         if (choosingMonth) MonthSheet(months, f, onDismiss = { choosingMonth = false }) { m ->
             choosingMonth = false
             haptics.tick()
-            // The week's card and the tags come before the days.
+            // The card and the tags come before the days.
             scope.launch { list.scrollToItem(m.index + if (state.tags.isEmpty()) 1 else 2) }
         }
         // A plain snapshot of the state for the list: built from a State read, the list's items could
@@ -135,12 +108,11 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
         ) {
             item(key = "summary") {
                 InstrumentCluster(
-                    week = ui.week, settings = ui.settings, live = live, f = f, parkedPlace = ui.parkedPlace,
-                    onParked = onParked, onStart = start, onStop = stop, onSetUp = onSetUp, onMap = { haptics.tick(); onLive() },
+                    settings = ui.settings, live = live, f = f, parkedPlace = ui.parkedPlace,
+                    onParked = onParked, onSetUp = onSetUp, onMap = { haptics.tick(); onLive() },
                     onVehicle = { haptics.tick(); choosingVehicle = true },
                     obd = obd.takeIf { ui.settings.obdEnabled && it.status != com.canis.hejje.obd.ObdStatus.OFF },
-                    // Same side margins as the trip cards; the vertical space lets the shadow fade out.
-                    modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(bottom = 16.dp),
                 )
             }
             if (ui.tags.isNotEmpty()) {
@@ -150,12 +122,8 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ui.tags.forEach { tag ->
-                            FilterChip(
-                                selected = tag == ui.selectedTag, onClick = { haptics.tick(); vm.selectTag(tag) }, label = { Text(tag) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
+                            Pick(
+                                selected = tag == ui.selectedTag, onClick = { haptics.tick(); vm.selectTag(tag) }, label = { Text(tag) }
                             )
                         }
                     }
@@ -171,8 +139,8 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                 stickyHeader(key = "day-${group.day}") {
                     Row(
                         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = ScreenPadding).padding(top = if (index == 0) 12.dp else 24.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                     ) {
                         // The date opens a list of months, once there is more than one.
                         val open = months.size > 1
@@ -181,7 +149,7 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                f.dayLabel(group.day, today), style = MaterialTheme.typography.titleSmall,
+                                f.dayLabel(group.day, today), style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() },
                             )
                             if (open) Icon(HejjeIcons.ChevronDown, null, Modifier.padding(start = 2.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -189,8 +157,8 @@ fun TripsScreen(onTrip: (Long) -> Unit, onParked: () -> Unit, onSearch: () -> Un
                         Text(f.distance(group.distanceM), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                items(group.trips, key = { it.trip.id }) { item ->
-                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding, vertical = 6.dp).animateItem(), fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId, item.trip.startTime)) { onTrip(item.trip.id) }
+                itemsIndexed(group.trips, key = { _, t -> t.trip.id }) { i, item ->
+                    TripCard(item, f, Modifier.padding(horizontal = ScreenPadding).padding(top = if (i == 0) 0.dp else 3.dp).animateItem(), first = i == 0, last = i == group.trips.lastIndex, fuelUnit = ui.settings.fuelUnit(item.trip.vehicleId, item.trip.startTime)) { onTrip(item.trip.id) }
                 }
             }
         }

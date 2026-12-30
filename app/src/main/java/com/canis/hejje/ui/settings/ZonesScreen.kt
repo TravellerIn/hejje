@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +63,7 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
@@ -72,8 +71,8 @@ import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private fun iconLabel(key: String) = when (key) {
     "home" -> R.string.place_icon_home
@@ -221,10 +220,6 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
     var centre by remember { mutableStateOf(zone.lat to zone.lon) }
     val start = remember { zone.lat to zone.lon }
     val iconNames = Places.ICONS.associateWith { stringResource(iconLabel(it)) }
-    val chipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    )
 
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         HejjeTopBar(stringResource(if (zone.id == 0L) R.string.zones_add else R.string.zones_edit), onCancel)
@@ -250,7 +245,7 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
             Text(stringResource(R.string.place_icon), style = MaterialTheme.typography.labelMedium, color = palette.accentText, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Places.ICONS.forEach { key ->
-                    FilterChip(
+                    Pick(
                         selected = icon == key,
                         onClick = {
                             // A name that only described the old icon follows the new one.
@@ -259,8 +254,7 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
                             icon = key
                         },
                         label = { Text(iconNames[key].orEmpty()) },
-                        leadingIcon = { Icon(HejjeIcons.place(key), null, Modifier.size(18.dp)) },
-                        colors = chipColors,
+                        leadingIcon = { Icon(HejjeIcons.place(key), null, Modifier.size(18.dp)) }
                     )
                 }
             }
@@ -284,8 +278,8 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
             }
             Text(stringResource(R.string.place_tag), style = MaterialTheme.typography.labelMedium, color = palette.accentText, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = tag == null, onClick = { tag = null }, label = { Text(stringResource(R.string.place_tag_none)) }, colors = chipColors)
-                tags.forEach { t -> FilterChip(selected = tag == t, onClick = { tag = t }, label = { Text(t) }, colors = chipColors) }
+                Pick(selected = tag == null, onClick = { tag = null }, label = { Text(stringResource(R.string.place_tag_none)) })
+                tags.forEach { t -> Pick(selected = tag == t, onClick = { tag = t }, label = { Text(t) }) }
             }
             Spacer(Modifier.height(8.dp))
         }

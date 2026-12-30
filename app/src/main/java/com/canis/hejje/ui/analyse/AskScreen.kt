@@ -22,8 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -47,12 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import com.canis.hejje.ui.LocalFocusRest
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -72,12 +70,14 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.SqlEdits
 import com.canis.hejje.domain.SqlHelp
 import com.canis.hejje.engine.Lane
+import com.canis.hejje.ui.LocalFocusRest
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.rememberFormatter
 import com.canis.hejje.ui.theme.LocalPalette
@@ -319,7 +319,7 @@ private fun Reply(a: Answer, all: AnalyseState, f: Formatter, sql: String, onCsv
     val shown = look?.takeIf { it in a.looks } ?: a.looks.first()
     HejjeCard(Modifier.padding(top = 8.dp).fillMaxWidth(), padding = PaddingValues(0.dp)) {
         Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 4.dp)) {
-            Segments(a.looks.map { stringResource(nameOf(it)) }, a.looks.indexOf(shown)) { i -> haptics.tick(); look = a.looks[i] }
+            Segments(a.looks.map { stringResource(nameOf(it)) }, a.looks.indexOf(shown), fill = false) { i -> haptics.tick(); look = a.looks[i] }
         }
         when (shown) {
             Look.NUMBERS -> Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { AnswerNumbers(a, onFollow) }

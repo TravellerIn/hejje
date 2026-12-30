@@ -1,39 +1,39 @@
 package com.canis.hejje.ui
 
-import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.assertIsNotDisplayed
 import android.graphics.Bitmap
 import androidx.activity.BackEventCompat
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -43,6 +43,7 @@ import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.DriveSim
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Segment
+import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -54,7 +55,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Runs the real app (activity, navigation, database) on the JVM with sample trips and walks
@@ -159,7 +159,7 @@ class ScreensTest {
     @Test fun tripsList_showsSummaryAndGroupedTrips() {
         awaitTrips()
         // The heading alone: on a Monday the card also says "No drives yet this week".
-        rule.onNodeWithText("This week", ignoreCase = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Start drive").assertIsDisplayed()
         rule.onNodeWithText(newestDay()).assertIsDisplayed()
         rule.onNodeWithText("Parked", substring = true).assertIsDisplayed()
         assertEquals(6, runBlocking { app.container.trips.all().size })
@@ -190,7 +190,7 @@ class ScreensTest {
         rule.onNodeWithText("Insights").performClick()
         await("Per trip")
         shot("small-insights")
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         shot("small-settings")
         // The live cluster, recording.
@@ -569,7 +569,7 @@ class ScreensTest {
 
     @Test fun settings_andRecordingHealth() {
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         shot("settings-light-1")
         rule.onNodeWithText("Backup").performClick()
@@ -597,7 +597,7 @@ class ScreensTest {
             .putString("pending", """{"trips":{"t5":"MG Road → Nandi Hills","t6":"Nandi Hills → MG Road"}}""").commit()
         app.container.github.reload()
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         rule.onNodeWithText("Backup").performClick()
         await("GitHub backup")
@@ -642,7 +642,7 @@ class ScreensTest {
     @Test fun settings_fuelColours_pickingAValueTurnsAutoAdjustOff() {
         runBlocking { app.container.settings.update { it.copy(obdEnabled = true, fuelLearned = true) } }
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         // Each car has its own fuel colours, on its page in the Garage.
         await("Garage")
         rule.onNodeWithText("Garage").performClick()
@@ -667,7 +667,7 @@ class ScreensTest {
 
     @Test fun places_listAndEditor() {
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         rule.onNodeWithText("Places and privacy").performClick()
         await("Places")
@@ -783,7 +783,7 @@ class ScreensTest {
         }
         // The drive ends: the page closes by itself.
         rule.runOnUiThread { controller.manualStop() }
-        rule.waitUntil(20_000) { rule.onAllNodesWithText("This week", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Start drive").fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** A drive that starts brings up its live map; back goes to the trips, with the recording card on top. */
@@ -829,7 +829,7 @@ class ScreensTest {
 
     private fun graveyard(name: String) {
         awaitTrips()
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         await("Places and privacy")
         scrollTo("About")
         rule.onNodeWithText("About").performClick()
@@ -841,10 +841,10 @@ class ScreensTest {
     @Test fun stoppingByMistake_isTakenBackWithOneTap() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION)
         awaitTrips()
-        rule.onNodeWithText("Start drive").performClick()
+        rule.onNodeWithContentDescription("Start drive").performClick()
         rule.waitUntil(5_000) { app.container.controller.live.value != null }
-        await("Stop drive")
-        rule.onNodeWithText("Stop drive").performClick()
+        await("Stop")
+        rule.onNodeWithText("Stop").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithText("Continue").fetchSemanticsNodes().isNotEmpty() }
         shot("drive-stopped")
         assertEquals(null, app.container.controller.live.value)

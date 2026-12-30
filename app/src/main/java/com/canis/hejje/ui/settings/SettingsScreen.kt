@@ -34,7 +34,6 @@ import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
 import com.canis.hejje.data.BackupManager
 import com.canis.hejje.data.SettingsData
-import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
@@ -61,7 +60,7 @@ private fun backupEveryLabel(v: Int) = backupEveryLabels.firstOrNull { it.first 
 private enum class Picker { MERGE_GAP, MIN_TRIP, GPS, UNITS, THEME, CACHE, SUMMARY, KEEP, BACKUP_EVERY }
 
 @Composable
-fun SettingsScreen(onOpen: (String) -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val container = LocalContainer.current
     val context = LocalContext.current
     val s by container.settings.data.collectAsStateWithLifecycle()
@@ -137,7 +136,7 @@ fun SettingsScreen(onOpen: (String) -> Unit) {
     )
 
     Column(Modifier.fillMaxSize()) {
-        if (group < 0) HejjeTopBar(stringResource(R.string.tab_settings))
+        if (group < 0) HejjeTopBar(stringResource(R.string.tab_settings), onBack)
         else HejjeTopBar(stringResource(groups[group].first), onBack = { group = -1 })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             if (group < 0) item {

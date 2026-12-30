@@ -23,21 +23,21 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
-import com.canis.hejje.ui.theme.LocalPalette
 
 /**
  * A section title with an ⓘ that shows how the section's figures are measured. The explanation
  * stays out of the way until asked for, so sections read as figures first.
  */
 @Composable
-fun InfoTitle(text: String, note: String?, modifier: Modifier = Modifier) {
+fun InfoTitle(text: String, note: String?, modifier: Modifier = Modifier, /** The section in one figure, or the graph's where it was tapped. */ reading: String? = null) {
     var open by rememberSaveable(text) { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(top = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText,
-                modifier = Modifier.weight(1f).padding(vertical = 14.dp).semantics { heading() },
+                text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() },
             )
+            if (reading != null) Text(reading, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             if (note != null) {
                 // The icon itself, not its touch area, ends on the page margin.
                 IconButton(onClick = { open = !open }, modifier = Modifier.offset(x = 15.dp)) {

@@ -1,9 +1,7 @@
 package com.canis.hejje.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.ui.res.stringResource
-import com.canis.hejje.R
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -13,11 +11,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -41,11 +41,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.ui.theme.LocalPalette
@@ -124,36 +126,42 @@ fun SpeedChart(
     }
 }
 
-/** Time spent in each speed band (or other bands, with their own [label]), as rounded bars in accent shades. */
+/** Time spent in each speed band (or other bands, with their own [label]). */
 @Composable
-fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Modifier, label: (Int) -> String = { "${formatter.band(it)} ${formatter.speedUnit}" }) {
+fun BandBars(bandsMs: List<Long>, formatter: Formatter, modifier: Modifier = Modifier, label: @Composable (Int) -> String = { "${formatter.band(it)} ${formatter.speedUnit}" }) {
     val total = bandsMs.sum().coerceAtLeast(1)
-    ShareBars(bandsMs.map { it.toFloat() / total }, { formatter.duration(bandsMs[it]) }, { label(it) }, modifier)
+    ShareBars(bandsMs.map { it.toFloat() / total }, { formatter.duration(bandsMs[it]) }, label, modifier)
 }
 
-/** Parts of a whole as rounded bars in accent shades, each with its [label] before and its [value] after it. */
+/**
+ * Parts of a whole as one bar, and under it its index: each part's colour, name, share and [value]. The
+ * colours go from light to dark for parts that go up, or are [colours] of their own for different things.
+ */
 @Composable
-fun ShareBars(shares: List<Float>, value: @Composable (Int) -> String, label: @Composable (Int) -> String, modifier: Modifier = Modifier, valueWidth: Dp = 92.dp) {
-    val palette = LocalPalette.current
-    val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+fun ShareBars(shares: List<Float>, value: @Composable (Int) -> String, label: @Composable (Int) -> String, modifier: Modifier = Modifier, colours: List<Color> = LocalPalette.current.steps(shares.size)) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(17.dp)).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            shares.forEachIndexed { i, share -> if (share > 0f) Box(Modifier.weight(share.coerceAtLeast(.008f)).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(colours[i % colours.size])) }
+        }
+        Spacer(Modifier.height(8.dp))
         shares.forEachIndexed { i, share ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val percent = (share * 100).roundToInt()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).drawBehind { if (i < shares.lastIndex) drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)).background(colours[i % colours.size]))
+                Text(label(i), Modifier.weight(1f).padding(start = 12.dp, end = 8.dp), style = MaterialTheme.typography.bodyMedium, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted)
                 Text(
-                    label(i), Modifier.width(maxOf(112f, 100 * LocalDensity.current.fontScale + 8).dp).padding(end = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                )
-                val color = palette.accentShade(0.25f + 0.75f * i / (shares.size - 1).coerceAtLeast(1))
-                Box(
-                    Modifier.weight(1f).height(10.dp).drawBehind {
-                        val r = CornerRadius(size.height / 2)
-                        drawRoundRect(track, cornerRadius = r)
-                        if (share > 0f) drawRoundRect(color, size = Size(max(size.height, size.width * share), size.height), cornerRadius = r)
-                    },
+                    if (percent == 0 && share > 0f) stringResource(R.string.percent_under, 1) else stringResource(R.string.percent, percent),
+                    style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1,
                 )
                 Text(
-                    value(i), Modifier.width(valueWidth).padding(start = 10.dp),
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                    value(i), Modifier.widthIn(min = 88.dp).padding(start = 12.dp), textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.titleSmall, color = if (share > 0f) MaterialTheme.colorScheme.onSurface else muted, maxLines = 1,
                 )
             }
         }

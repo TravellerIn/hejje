@@ -25,9 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,6 +69,7 @@ import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
@@ -208,18 +206,11 @@ fun StretchScreen(
                 }
                 partOfTrip && summary.passes.size == 1 -> {
                   item(key = "tabs") {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        val all = state.others?.takeIf { !state.othersSearching }?.passes?.size
-                        listOf(stringResource(R.string.segment_this_drive), if (all != null) stringResource(R.string.segment_all_drives_n, all) else stringResource(R.string.segment_all_drives))
-                            .forEachIndexed { i, label ->
-                                SegmentedButton(
-                                    selected = tab == i, onClick = { haptics.tick(); tab = i }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {},
-                                    colors = SegmentedButtonDefaults.colors(
-                                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer, activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                ) { Text(label, maxLines = 1) }
-                            }
-                    }
+                    val all = state.others?.takeIf { !state.othersSearching }?.passes?.size
+                    Segments(
+                        listOf(stringResource(R.string.segment_this_drive), if (all != null) stringResource(R.string.segment_all_drives_n, all) else stringResource(R.string.segment_all_drives)),
+                        tab, Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) { haptics.tick(); tab = it }
                   }
                   val others = state.others
                   if (tab == 1) {

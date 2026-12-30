@@ -19,7 +19,7 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Saved
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.ShareBars
-import kotlin.math.roundToInt
+import com.canis.hejje.ui.theme.LocalPalette
 
 /** The kinds of road (metres of each, [Extras.UNKNOWN] included) and the landscapes of a drive; empty while they are not known. */
 class GroundState(val roads: Map<String, Double> = emptyMap(), val lands: List<Extras.Crossed> = emptyList()) {
@@ -51,23 +51,19 @@ internal fun RoadBars(roads: Map<String, Double>, f: Formatter) {
     if (total <= 0) return
     ShareBars(
         shown.map { (roads.getValue(it) / total).toFloat() },
-        value = { i ->
-            val m = roads.getValue(shown[i])
-            val percent = (m / total * 100).roundToInt()
-            f.distance(m) + " · " + if (percent == 0) stringResource(R.string.percent_under, 1) else stringResource(R.string.percent, percent)
-        },
-        label = { i ->
-            stringResource(
-                when (shown[i]) {
-                    Extras.CITY -> R.string.road_city
-                    Extras.HIGHWAY -> R.string.road_highway
-                    Extras.MAIN -> R.string.road_main
-                    else -> R.string.road_small
-                },
-            )
-        },
-        valueWidth = 128.dp,
+        value = { f.distance(roads.getValue(shown[it])) },
+        label = { stringResource(roadName(shown[it])) },
+        colours = LocalPalette.current.kinds.let { all -> shown.map { all[ROAD_ORDER.indexOf(it).coerceIn(all.indices)] } },
     )
+}
+
+private val ROAD_ORDER = listOf(Extras.HIGHWAY, Extras.CITY, Extras.MAIN, Extras.SMALL)
+
+internal fun roadName(kind: String): Int = when (kind) {
+    Extras.CITY -> R.string.road_city
+    Extras.HIGHWAY -> R.string.road_highway
+    Extras.MAIN -> R.string.road_main
+    else -> R.string.road_small
 }
 
 /** The landscapes in the order they were crossed, each with where in the drive. */

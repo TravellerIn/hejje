@@ -20,18 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -67,14 +60,9 @@ import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.ExtraSums
 import com.canis.hejje.domain.Formatter
-import com.canis.hejje.domain.LandCover
-import com.canis.hejje.ui.detail.RoadBars
-import com.canis.hejje.ui.detail.landName
-import kotlinx.coroutines.flow.runningFold
 import com.canis.hejje.domain.Garage
-import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
-import com.canis.hejje.domain.NamedPlace
+import com.canis.hejje.domain.LandCover
 import com.canis.hejje.domain.Period
 import com.canis.hejje.domain.PeriodInsights
 import com.canis.hejje.domain.PeriodKind
@@ -93,15 +81,19 @@ import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.detail.RoadBars
 import com.canis.hejje.ui.detail.cruisingText
+import com.canis.hejje.ui.detail.landName
 import com.canis.hejje.ui.detail.twistLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
@@ -124,6 +116,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -178,9 +171,8 @@ internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         @Composable
-        fun chip(key: String, text: String, icon: (@Composable () -> Unit)?) = FilterChip(
-            selected = who == key, onClick = { onPick(key) }, label = { Text(text) }, leadingIcon = icon,
-            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = palette.accent.copy(alpha = 0.16f)),
+        fun chip(key: String, text: String, icon: (@Composable () -> Unit)?) = Pick(
+            selected = who == key, onClick = { onPick(key) }, label = { Text(text) }, leadingIcon = icon
         )
         chip(WHO_MINE, stringResource(R.string.filter_my_vehicles), null)
         if (vehicles.size > 1) vehicles.forEach { v -> chip("v${v.id}", v.label()) { VehicleIcon(v.kind, size = 18.dp) } }
@@ -315,6 +307,8 @@ fun InsightsScreen(
     onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
     onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     beside: (@Composable (Sections) -> Unit)? = null,
+    /** What is chosen, for Ask Engine: it begins with the same. */
+    onChoice: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> },
 ) {
     val vm = hejjeViewModel { InsightsViewModel(it) }
     val all by vm.state.collectAsStateWithLifecycle()
@@ -327,6 +321,7 @@ fun InsightsScreen(
     val haptics = rememberHaptics()
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var back by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(kind, back, who) { onChoice(kind, back, who) }
     // One list of trips open at a time: a bar, a calendar day, a place or a tag.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -417,15 +412,15 @@ fun InsightsScreen(
                 item(key = "highlights") {
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         SectionTitle(stringResource(R.string.insights_records))
-                        StatRow {
+                        StatRow(last = false) {
                             Highlight(stringResource(R.string.insights_longest_trip), data.longest?.let { f.distance(it.distanceM) }, data.longest?.id, onTrip, Modifier.weight(1f))
                             Highlight(stringResource(R.string.insights_top_speed), data.topSpeed?.let { f.speed(it.maxSpeed) }, data.topSpeed?.id, onTrip, Modifier.weight(1f))
                         }
-                        StatRow {
+                        StatRow(first = false) {
                             Highlight(stringResource(R.string.stat_alt_max), data.highest?.altMax?.let { f.height(it) }, data.highest?.id, onTrip, Modifier.weight(1f))
                             val streak = pluralStringResource(R.plurals.day_count, data.longestStreak, data.longestStreak) +
                                 if (data.currentStreak > 0) "  ·  " + stringResource(R.string.streak_now, data.currentStreak) else ""
-                            StatTile(stringResource(R.string.insights_longest_streak), streak, Modifier.weight(1f).padding(vertical = 6.dp))
+                            StatTile(stringResource(R.string.insights_longest_streak), streak, Modifier.weight(1f))
                         }
                     }
                 }
@@ -460,11 +455,11 @@ fun InsightsScreen(
                 item(key = "how") {
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         InfoTitle(stringResource(R.string.insights_how), stringResource(R.string.cruising_note))
-                        StatRow {
+                        StatRow(last = false) {
                             StatTile(stringResource(R.string.stat_idle), f.duration(data.idleMs), Modifier.weight(1f))
                             StatTile(stringResource(R.string.stat_cruising), cruisingText(data.cruising, f), Modifier.weight(1f))
                         }
-                        StatRow {
+                        StatRow(first = false) {
                             val per = if (f.miles) data.hardPer100Km * 1.609344f else data.hardPer100Km
                             StatTile(
                                 stringResource(R.string.stat_hard_per_100, f.distanceUnit),
@@ -582,17 +577,7 @@ internal fun PeriodPicker(
 ) {
     Column(modifier) {
         val labels = listOf(R.string.period_week, R.string.period_month, R.string.period_year, R.string.period_all)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            PeriodKind.entries.forEachIndexed { i, k ->
-                SegmentedButton(
-                    selected = k == kind && !none, onClick = { onKind(k) }, shape = SegmentedButtonDefaults.itemShape(i, PeriodKind.entries.size),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primaryContainer, activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    icon = {},
-                ) { Text(stringResource(labels[i]), maxLines = 1) }
-            }
-        }
+        Segments(labels.map { stringResource(it) }, if (none) -1 else kind.ordinal, Modifier.fillMaxWidth()) { onKind(PeriodKind.entries[it]) }
         if (sinceToo || kind != PeriodKind.ALL) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val stepper = kind != PeriodKind.ALL
             IconButton(onClick = onBack, enabled = stepper && canGoBack, modifier = Modifier.graphicsLayer { alpha = if (stepper) 1f else 0f }) {
@@ -700,8 +685,8 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
 
 @Composable
 private fun Highlight(label: String, value: String?, tripId: Long?, onTrip: (Long) -> Unit, modifier: Modifier) {
-    val m = if (tripId != null) modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onTrip(tripId) } else modifier
-    StatTile(label, value ?: "–", m.padding(vertical = 6.dp))
+    val m = if (tripId != null) modifier.clickable(role = Role.Button) { onTrip(tripId) } else modifier
+    StatTile(label, value ?: "–", m)
 }
 
 @Composable

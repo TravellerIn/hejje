@@ -1,36 +1,36 @@
 package com.canis.hejje.ui.detail
 
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.semantics.semantics
-import com.canis.hejje.domain.FaultCodes
-import com.canis.hejje.ui.components.LocalContainer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.domain.FaultCodes
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SeriesChart
+import com.canis.hejje.ui.components.StatGrid
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** From this share of the drive on, per cent, the adapter's figures are the whole drive's. */
 internal const val ALL_READ = 95
@@ -61,19 +61,14 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, h
             }
             if (s.voltStart != null && s.voltEnd != null) add(stringResource(R.string.obd_battery) to "%.1f → %.1f V".format(s.voltStart, s.voltEnd))
         }
-        tiles.chunked(2).forEach { row ->
-            StatRow {
-                row.forEach { (label, value) -> StatTile(label, value, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
+        StatGrid(tiles)
         val pct = (s.share * 100).roundToInt()
         // The figures above are of the time the adapter answered, not of the whole drive.
         if (pct < ALL_READ) {
             Text(stringResource(R.string.obd_part_read, pct), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         s.rpmBandsMs?.takeIf { it.sum() > 0 }?.let { bands ->
-            SectionTitle(stringResource(R.string.insights_rpm_bands))
+            PartTitle(stringResource(R.string.insights_rpm_bands))
             BandBars(bands.toList(), f, label = { ObdFormat.rpmBand(it, s.rpmEdges) })
         }
         // Trips stored before readings were checked: say what was left out.

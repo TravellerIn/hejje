@@ -3,7 +3,6 @@ package com.canis.hejje.ui.detail
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,11 +36,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -69,16 +64,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -87,7 +77,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Extras
@@ -97,27 +86,22 @@ import com.canis.hejje.domain.HardEvents
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.PrivacyZones
-import com.canis.hejje.domain.RouteShape
-import com.canis.hejje.domain.StatsCalculator
 import com.canis.hejje.domain.TimelineEntry
-import com.canis.hejje.domain.TripStats
+import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.ui.ObdFormat
-import com.canis.hejje.ui.components.BandBars
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
-import com.canis.hejje.ui.components.SectionTitle
-import com.canis.hejje.ui.components.SeriesChart
-import com.canis.hejje.ui.components.SpeedChart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.VehicleChooser
 import com.canis.hejje.ui.components.VehicleLabel
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
-import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.onlyHeadWhenDown
+import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.components.tripLabel
 import com.canis.hejje.ui.hejjeViewModel
@@ -510,14 +494,11 @@ fun TripDetailScreen(
                     FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.allTags.forEach { tag ->
                             val on = item.tags.any { it.id == tag.id }
-                            FilterChip(
-                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primaryContainer, selectedLabelColor = colors.onPrimaryContainer,
-                                ),
+                            Pick(
+                                selected = on, onClick = { haptics.tick(); vm.setTag(tag.name, !on) }, label = { Text(tag.name) }
                             )
                         }
-                        FilterChip(
+                        Pick(
                             selected = false, onClick = { newTag = true }, label = { Text(stringResource(R.string.detail_new_tag)) },
                             leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(16.dp)) },
                         )

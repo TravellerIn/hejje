@@ -2,7 +2,9 @@ package com.canis.hejje.ui.theme
 
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -15,8 +17,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.canis.hejje.R
 import com.canis.hejje.obd.FuelScale
 
 /** The one accent colour. Everything orange in the app comes from here (and res/values/colors.xml for the icon). */
@@ -37,8 +44,21 @@ class Palette(
     val mapBackground: Color,
     val routeCasing: Color,
     /** Hard braking: indigo, told apart from the orange of acceleration by hue for every kind of colour vision. */
-    val brake: Color = Color(0xFF3F3A9E),
+    val brake: Color = Color(0xFF483A9A),
+    /** Parts of a whole that go up, from least to most: speed and RPM bands. */
+    val steps: List<Color>,
+    /** Parts of a whole that are different things, such as kinds of road. */
+    val kinds: List<Color>,
+    /** Behind the night in a graph. */
+    val night: Color,
 ) {
+    /** [n] colours along [steps]. */
+    fun steps(n: Int): List<Color> = if (n == steps.size) steps else List(n) {
+        val f = it.toFloat() / (n - 1).coerceAtLeast(1) * (steps.size - 1)
+        val i = f.toInt().coerceAtMost(steps.size - 2)
+        lerp(steps[i], steps[i + 1], f - i)
+    }
+
     /** Colour for a speed in m/s on a fixed 0-120 km/h scale, so colours mean the same on every trip. */
     fun speedColor(speedMs: Float): Color {
         val f = (speedMs * 3.6f / 120f).coerceIn(0f, 1f) * (speedRamp.size - 1)
@@ -71,105 +91,131 @@ class Palette(
 val LightPalette = Palette(
     isDark = false,
     accent = Accent,
-    accentText = Color(0xFFB8430A),
+    accentText = Color(0xFF9B3500),
     onAccent = Color(0xFF1C0A00),
     speedRamp = listOf(Color(0xFF3F3A9E), Color(0xFF8E3AA6), Color(0xFFD04476), Color(0xFFE8590C), Color(0xFFF2A413)),
     mapBackground = Color(0xFFF1EEEA),
     routeCasing = Color(0xFFFFFFFF),
+    steps = listOf(Color(0xFFF4C89D), Color(0xFFF29E5B), Color(0xFFEA630C), Color(0xFFAB3D09), Color(0xFF5D2311)),
+    kinds = listOf(Color(0xFFED6714), Color(0xFF1C1711), Color(0xFF2F7F80), Color(0xFFB9A98F)),
+    night = Color(0xFF3C4F8A),
 )
 
 val DarkPalette = Palette(
     isDark = true,
     accent = AccentDark,
-    accentText = Color(0xFFFF9257),
+    accentText = Color(0xFFFEA47C),
     onAccent = Color(0xFF2B0E00),
     speedRamp = listOf(Color(0xFF7C78FF), Color(0xFFC06BE0), Color(0xFFF0689B), Color(0xFFFF7A33), Color(0xFFFFC247)),
     mapBackground = Color(0xFF181B1E),
     routeCasing = Color(0xFF0E1012),
-    brake = Color(0xFF9D99FF),
+    brake = Color(0xFFAAA7F4),
+    steps = listOf(Color(0xFF5B301C), Color(0xFF93421D), Color(0xFFDB5D0F), Color(0xFFF4A25C), Color(0xFFF9DCB6)),
+    kinds = listOf(Color(0xFFFC7F41), Color(0xFFEFEAE6), Color(0xFF5FB0B0), Color(0xFF6B6053)),
+    night = Color(0xFF6E8AD6),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 val LocalReduceMotion = staticCompositionLocalOf { false }
 
 private val LightColors = lightColorScheme(
-    primary = Accent,
-    onPrimary = Color(0xFF1C0A00),
-    primaryContainer = Color(0xFFFFE6D6),
-    onPrimaryContainer = Color(0xFF4A1D00),
-    secondary = Color(0xFF6B6661),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFE6D6),
-    onSecondaryContainer = Color(0xFF4A1D00),
-    tertiary = Color(0xFF6B6661),
-    background = Color(0xFFFAF8F6),
-    onBackground = Color(0xFF1C1B1A),
-    surface = Color(0xFFFAF8F6),
-    onSurface = Color(0xFF1C1B1A),
-    surfaceVariant = Color(0xFFEFEBE7),
-    onSurfaceVariant = Color(0xFF68625D),
+    primary = Color(0xFFED6714),
+    onPrimary = Color(0xFF1D0902),
+    primaryContainer = Color(0xFFFFC994),
+    onPrimaryContainer = Color(0xFF431800),
+    secondary = Color(0xFF574E43),
+    onSecondary = Color(0xFFFCFAF7),
+    secondaryContainer = Color(0xFFBCE8E7),
+    onSecondaryContainer = Color(0xFF003030),
+    tertiary = Color(0xFF3A2C01),
+    onTertiary = Color(0xFFFADB90),
+    tertiaryContainer = Color(0xFFFADB90),
+    onTertiaryContainer = Color(0xFF3A2C01),
+    background = Color(0xFFFCFAF7),
+    onBackground = Color(0xFF1C1711),
+    surface = Color(0xFFFCFAF7),
+    onSurface = Color(0xFF1C1711),
+    surfaceVariant = Color(0xFFEAE3DB),
+    onSurfaceVariant = Color(0xFF574E43),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFF4F1EE),
-    surfaceContainerHigh = Color(0xFFEFEBE7),
-    surfaceContainerHighest = Color(0xFFE9E5E0),
-    outline = Color(0xFF8A847E),
-    outlineVariant = Color(0xFFE2DDD7),
+    surfaceContainerLow = Color(0xFFF4EFEA),
+    surfaceContainer = Color(0xFFEFE9E2),
+    surfaceContainerHigh = Color(0xFFEAE3DB),
+    surfaceContainerHighest = Color(0xFFDFD6CB),
+    outline = Color(0xFF7D7368),
+    outlineVariant = Color(0xFFCFCAC2),
     error = Color(0xFFB3261E),
-    inverseSurface = Color(0xFF2C2A28),
-    inverseOnSurface = Color(0xFFF4F1EE),
-    inversePrimary = AccentDark,
+    inverseSurface = Color(0xFF1C1711),
+    inverseOnSurface = Color(0xFFFCFAF7),
+    inversePrimary = Color(0xFFFC7F41),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = AccentDark,
-    onPrimary = Color(0xFF2B0E00),
-    primaryContainer = Color(0xFF4A2410),
-    onPrimaryContainer = Color(0xFFFFDCC8),
-    secondary = Color(0xFFA39E99),
-    onSecondary = Color(0xFF1B1E21),
-    secondaryContainer = Color(0xFF4A2410),
-    onSecondaryContainer = Color(0xFFFFDCC8),
-    tertiary = Color(0xFFA39E99),
-    background = Color(0xFF131517),
-    onBackground = Color(0xFFECE9E6),
-    surface = Color(0xFF131517),
-    onSurface = Color(0xFFECE9E6),
-    surfaceVariant = Color(0xFF262A2E),
-    onSurfaceVariant = Color(0xFFA8A39E),
-    surfaceContainerLowest = Color(0xFF0F1113),
-    surfaceContainerLow = Color(0xFF1B1E21),
-    surfaceContainer = Color(0xFF1F2326),
-    surfaceContainerHigh = Color(0xFF262A2E),
-    surfaceContainerHighest = Color(0xFF2E3337),
-    outline = Color(0xFF7D7873),
-    outlineVariant = Color(0xFF2E3337),
+    primary = Color(0xFFFC7F41),
+    onPrimary = Color(0xFF1D0902),
+    primaryContainer = Color(0xFF5F2807),
+    onPrimaryContainer = Color(0xFFFFE5D8),
+    secondary = Color(0xFFBCB2AA),
+    onSecondary = Color(0xFF100E0C),
+    secondaryContainer = Color(0xFF173F3F),
+    onSecondaryContainer = Color(0xFFC7EDED),
+    tertiary = Color(0xFFFBE6B3),
+    onTertiary = Color(0xFF514013),
+    tertiaryContainer = Color(0xFF514013),
+    onTertiaryContainer = Color(0xFFFBE6B3),
+    background = Color(0xFF100E0C),
+    onBackground = Color(0xFFEFEAE6),
+    surface = Color(0xFF100E0C),
+    onSurface = Color(0xFFEFEAE6),
+    surfaceVariant = Color(0xFF2A241F),
+    onSurfaceVariant = Color(0xFFBCB2AA),
+    surfaceContainerLowest = Color(0xFF0B0908),
+    surfaceContainerLow = Color(0xFF1D1915),
+    surfaceContainer = Color(0xFF24201B),
+    surfaceContainerHigh = Color(0xFF2A241F),
+    surfaceContainerHighest = Color(0xFF3C342D),
+    outline = Color(0xFF8D837A),
+    outlineVariant = Color(0xFF48413B),
     error = Color(0xFFF2B8B5),
-    inverseSurface = Color(0xFFECE9E6),
-    inverseOnSurface = Color(0xFF1B1E21),
-    inversePrimary = Accent,
+    inverseSurface = Color(0xFFEFEAE6),
+    inverseOnSurface = Color(0xFF100E0C),
+    inversePrimary = Color(0xFFED6714),
 )
 
-/** System font only, five sizes, three weights. Tabular figures keep numbers from jumping. */
-private fun style(size: Int, weight: FontWeight, line: Int) = TextStyle(
-    fontSize = size.sp, fontWeight = weight, lineHeight = line.sp, fontFeatureSettings = "tnum", letterSpacing = 0.sp,
+/** Words are set in Inter, titles and figures in its display cut. Letters it does not have, such as Kannada, come from the phone. */
+val TextFont = FontFamily(Font(R.font.inter_regular, FontWeight.Normal), Font(R.font.inter_medium, FontWeight.Medium), Font(R.font.inter_semibold, FontWeight.SemiBold))
+val DisplayFont = FontFamily(Font(R.font.display_semibold, FontWeight.SemiBold), Font(R.font.display_extrabold, FontWeight.ExtraBold))
+
+/** Tabular figures keep numbers from jumping. */
+private fun style(size: Int, weight: FontWeight, line: Int, font: FontFamily = TextFont, tight: Float = 0f) = TextStyle(
+    fontFamily = font, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp, fontFeatureSettings = "tnum", letterSpacing = tight.em,
 )
+
+/** A figure in a tile: big, and tight enough for three beside each other. */
+val FigureStyle = style(22, FontWeight.ExtraBold, 27, DisplayFont, -.02f)
 
 private val HejjeTypography = Typography().let { base ->
-    val display = style(32, FontWeight.SemiBold, 38)
-    val title = style(22, FontWeight.SemiBold, 28)
-    val section = style(16, FontWeight.SemiBold, 22)
-    val body = style(16, FontWeight.Normal, 24)
+    val display = style(40, FontWeight.ExtraBold, 44, DisplayFont, -.03f)
+    val name = style(28, FontWeight.ExtraBold, 32, DisplayFont, -.025f)
+    val title = style(20, FontWeight.SemiBold, 26, DisplayFont, -.01f)
+    val section = style(18, FontWeight.SemiBold, 24, DisplayFont, -.01f)
+    val body = style(16, FontWeight.Normal, 23)
     val small = style(14, FontWeight.Normal, 20)
-    val label = style(12, FontWeight.Medium, 16)
+    val label = style(13, FontWeight.Medium, 17)
     base.copy(
         displayLarge = display, displayMedium = display, displaySmall = display,
-        headlineLarge = display, headlineMedium = title, headlineSmall = title,
-        titleLarge = title, titleMedium = section, titleSmall = section.copy(fontSize = 14.sp, lineHeight = 20.sp),
+        headlineLarge = display, headlineMedium = name, headlineSmall = title,
+        titleLarge = title, titleMedium = section, titleSmall = style(15, FontWeight.SemiBold, 21),
         bodyLarge = body, bodyMedium = small, bodySmall = label.copy(fontWeight = FontWeight.Normal),
-        labelLarge = small.copy(fontWeight = FontWeight.Medium), labelMedium = label, labelSmall = label,
+        labelLarge = small.copy(fontWeight = FontWeight.SemiBold), labelMedium = label, labelSmall = label.copy(fontSize = 12.sp, lineHeight = 16.sp),
     )
 }
+
+/** Fields and menus are a little round, cards more, sheets most. */
+private val HejjeShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp), medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp), extraLarge = RoundedCornerShape(32.dp),
+)
 
 /**
  * @param themeSetting 0 = follow the system, 1 = light, 2 = dark. No Material You dynamic colour.
@@ -187,6 +233,6 @@ fun HejjeTheme(themeSetting: Int = 0, content: @Composable () -> Unit) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     CompositionLocalProvider(LocalPalette provides if (dark) DarkPalette else LightPalette, LocalReduceMotion provides reduceMotion) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = HejjeTypography, content = content)
+        MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = HejjeTypography, shapes = HejjeShapes, content = content)
     }
 }

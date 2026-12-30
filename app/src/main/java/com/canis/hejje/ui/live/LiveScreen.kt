@@ -24,9 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,15 +46,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.LocalPinnableContainer
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.LocalPinnableContainer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -82,7 +79,6 @@ import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.recording.LiveState
-import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
 import com.canis.hejje.ui.components.PullSheet
@@ -95,24 +91,26 @@ import com.canis.hejje.ui.detail.TripSpeed
 import com.canis.hejje.ui.detail.TripTimeline
 import com.canis.hejje.ui.detail.timelineLookups
 import com.canis.hejje.ui.hejjeViewModel
+import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.map.MapCentre
 import com.canis.hejje.ui.map.MapEngine
 import com.canis.hejje.ui.map.MapFrame
 import com.canis.hejje.ui.map.MapStyle
-import com.canis.hejje.ui.map.MapButton
 import com.canis.hejje.ui.rememberFormatter
+import com.canis.hejje.ui.theme.FigureStyle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.theme.LocalReduceMotion
+import com.canis.hejje.ui.trips.DriveButtons
 import com.canis.hejje.ui.trips.ShownSpeed
 import com.canis.hejje.ui.trips.Signals
 import com.canis.hejje.ui.trips.WarningLine
 import com.canis.hejje.ui.trips.elapsed
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMapOptions
@@ -157,8 +155,6 @@ internal fun LiveScreen(onBack: () -> Unit) {
     val soFar by vm.soFar.collectAsStateWithLifecycle()
     var look by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     var selected by remember { mutableIntStateOf(-1) }
-    val stopped = stringResource(R.string.drive_stopped)
-    val goOn = stringResource(R.string.drive_continue)
 
     SheetPage(
         sheet, rememberLazyListState(), onBack, centre,
@@ -181,19 +177,7 @@ internal fun LiveScreen(onBack: () -> Unit) {
     ) {
         item(key = "figures") {
             LiveFigures(live, f, MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(
-                onClick = {
-                    haptics.confirm()
-                    vm.stopRecording()
-                    // Stopping is one tap, so for a moment one tap also takes it back.
-                    undo.offer(stopped, goOn) { vm.continueRecording() }
-                },
-                Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Icon(HejjeIcons.Stop, null, Modifier.padding(end = 8.dp).size(16.dp))
-                Text(stringResource(R.string.stop_drive))
-            }
+            DriveButtons(live, Modifier.padding(top = 16.dp), mark = true)
         }
         val told = soFar?.takeIf { it.drive == live.startedAt }
         if (told == null) {
@@ -248,13 +232,13 @@ internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: 
         Row(Modifier.width(FIRST).clearAndSetSemantics { contentDescription = said }) {
             Text(
                 s.speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(), maxLines = 1,
-                style = TextStyle(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum", letterSpacing = (-0.5).sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, lineHeight = 56.sp),
                 color = if (s.unsure || s.speed == null) muted else text,
             )
             Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
         }
         Box(Modifier.padding(vertical = 8.dp).width(1.dp).fillMaxHeight().background(rule))
-        val status = stringResource(if (live.hasFix) R.string.live_recording else R.string.notif_waiting_gps)
+        val status = stringResource(if (live.paused) R.string.drive_paused else if (live.hasFix) R.string.live_recording else R.string.notif_waiting_gps)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
                 road ?: area ?: status, style = MaterialTheme.typography.titleMedium, color = text,
@@ -272,11 +256,12 @@ internal fun LiveFigures(live: LiveState, f: Formatter, text: Color, muted: Colo
     @Composable
     fun figure(label: Int, value: String, modifier: Modifier) = Column(modifier.semantics(mergeDescendants = true) {}) {
         Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = muted, maxLines = 1)
-        Text(value, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = text, maxLines = 1)
+        Text(value, Modifier.padding(top = 2.dp), style = FigureStyle, color = text, maxLines = 1)
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
         figure(R.string.stat_distance, f.distance(live.distanceM), Modifier.width(FIRST))
         figure(R.string.live_time, elapsed(live.driveMs(now)), Modifier.weight(1f))
+        live.parkedMs(now).takeIf { it > 0 }?.let { figure(R.string.live_parked, elapsed(it), Modifier.weight(1f)) }
     }
 }
 

@@ -1,18 +1,5 @@
 package com.canis.hejje.ui.onboarding
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import com.canis.hejje.domain.VehicleKind
-import com.canis.hejje.recording.PhoneMaker
-import com.canis.hejje.ui.components.icon
-import com.canis.hejje.ui.components.labelRes
-import com.canis.hejje.ui.settings.rememberCarLinker
-import com.canis.hejje.domain.BtDevice
-import com.canis.hejje.domain.Vehicle
-import com.canis.hejje.domain.Garage
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -21,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,15 +52,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
+import com.canis.hejje.domain.BtDevice
+import com.canis.hejje.domain.Garage
+import com.canis.hejje.domain.Vehicle
+import com.canis.hejje.domain.VehicleKind
 import com.canis.hejje.recording.CarBluetooth
 import com.canis.hejje.recording.Health
 import com.canis.hejje.recording.HealthId
+import com.canis.hejje.recording.PhoneMaker
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.icon
+import com.canis.hejje.ui.components.labelRes
+import com.canis.hejje.ui.settings.rememberCarLinker
 import com.canis.hejje.ui.settings.rememberFixer
 import com.canis.hejje.ui.settings.rememberResumeTick
-import com.canis.hejje.ui.theme.Wordmark
 import com.canis.hejje.ui.theme.LocalPalette
+import com.canis.hejje.ui.theme.Wordmark
 import kotlinx.coroutines.launch
 
 private class Phase(
@@ -174,7 +173,7 @@ fun OnboardingScreen() {
                     // What it is: the same four kinds as the Garage.
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                         VehicleKind.entries.forEach { k ->
-                            FilterChip(
+                            Pick(
                                 selected = first.kind == k,
                                 onClick = { scope.launch { container.settings.update { st -> st.withVehicle(Garage.of(st.vehicles, Vehicle.FIRST_ID).copy(kind = k)) } } },
                                 label = { Text(stringResource(k.labelRes)) },
