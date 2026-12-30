@@ -24,6 +24,7 @@ Order: choose the design, build, test, merge, release.
 ## Moving to the new version
 - The database is copied and checked before the upgrade (`SafeDb`) and compared after it. The upgrade only adds.
 - Every saved food, coffee and other stop shows as a moment and keeps its name on trips. The user's own words for "Other" become kinds.
-- Old reminder choices stay in the database, unused. Older backups open; phones on an older version keep syncing.
+- Old reminder choices stay in the database, unused. Older backups open.
+- The owner updates every device to the latest version, so nothing new is built for phones on an older one. The safeguards already there stay, for the time between updating the first device and the last.
 - Tested from every older database version, also cut off halfway, comparing every trip, recording, note, tag, place and sighting.
 - The new design changes screens only; settings keep their values.
