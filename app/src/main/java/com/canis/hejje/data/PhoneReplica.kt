@@ -7,6 +7,7 @@ import com.canis.hejje.data.db.SightingEntity
 import com.canis.hejje.data.db.TripMark
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupRoadSegment
+import com.canis.hejje.domain.BackupMoment
 import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.BackupZone
@@ -55,7 +56,7 @@ class PhoneReplica(
     /** Many deletions at once have been confirmed. */
     private val manyAllowed: () -> Boolean = { false },
 ) : Replica {
-    override val kinds = listOf(Things.ADAPTERS, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.DEVICE, Engine.TRIP, Engine.EXTRA)
+    override val kinds = listOf(Things.ADAPTERS, Things.VEHICLE, Things.TAG, Things.ZONE, Things.ROAD, Things.SIGHTING, Things.VIEW, Things.MOMENT, Things.DEVICE, Engine.TRIP, Engine.EXTRA)
     private val extras = ExtrasStore(db)
 
     // ---- Noticing ----
@@ -348,15 +349,19 @@ class PhoneReplica(
         { it.uuid }, false, { "w:" + it.uuid },
         { local, v -> db.savedViews().upsert(SavedViewEntity(local ?: 0, v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt)) }, { _, v -> db.savedViews().delete(v.uuid) }, { it.name },
     )
+    private val moments = Shelf(
+        Things.MOMENT, BackupMoment.serializer(), { db.moments().all().map { it.id to it.packed() } }, { it.uuid }, false, { "m:" + it.uuid },
+        { local, m -> db.moments().upsert(m.entity(local ?: 0)) }, { _, m -> db.moments().delete(m.uuid) }, { it.name.ifBlank { it.kind } },
+    )
     private val garage = Shelf(
         // A garage nobody filled in says nothing about the first vehicle.
         Things.VEHICLE, Vehicle.serializer(), { vehicles().filter { it != Vehicle.DEFAULT }.map { it.id to it } }, { it.id.toString() }, false, { "v:" + it.id },
         { _, v -> garage(vehicles().let { l -> if (l.any { it.id == v.id }) l.map { if (it.id == v.id) v else it } else l + v }); v.id }, { _, _ -> }, { it.name }, asks = false,
     )
-    private val shelves = listOf(garage, zones, roads, sightings, views)
+    private val shelves = listOf(garage, zones, roads, sightings, views, moments)
 
     private suspend fun noticeThings(store: Store, joining: Boolean) {
-        val times = if (joining) editTimes() + db.savedViews().all().associate { "w:" + it.uuid to it.editedAt } else emptyMap()
+        val times = if (joining) editTimes() + db.savedViews().all().associate { "w:" + it.uuid to it.editedAt } + db.moments().all().associate { "m:" + it.uuid to it.editedAt } else emptyMap()
         shelves.forEach { it.notice(store, joining, times) }
         val tags = db.trips().tags().map { it.name }
         val s = settings.data.first()
@@ -555,7 +560,7 @@ class PhoneReplica(
     /** What another device deleted and is still here, with names to ask by. */
     suspend fun asked(store: Store, title: suspend (String) -> String): PendingDeletes = PendingDeletes(
         asked(store, Engine.TRIP).filter { trips.byUuid(it) != null }.associateWith { title(it) },
-        zones.waiting(store), roads.waiting(store), sightings.waiting(store), views.waiting(store), store.get(HELD_BACK)?.toInt() ?: 0,
+        zones.waiting(store), roads.waiting(store), sightings.waiting(store), views.waiting(store), store.get(HELD_BACK)?.toInt() ?: 0, moments.waiting(store),
     )
 
     suspend fun confirm(store: Store, p: PendingDeletes) {
@@ -566,11 +571,11 @@ class PhoneReplica(
             settled(store, Engine.TRIP, id)
             db.changes().forget(id)
         }
-        zones.delete(store, p.zones.keys); roads.delete(store, p.roads.keys); sightings.delete(store, p.sightings.keys); views.delete(store, p.views.keys)
+        zones.delete(store, p.zones.keys); roads.delete(store, p.roads.keys); sightings.delete(store, p.sightings.keys); views.delete(store, p.views.keys); moments.delete(store, p.moments.keys)
     }
 
     fun keep(store: Store, p: PendingDeletes) {
-        for ((kind, ids) in listOf(Engine.TRIP to p.trips, Things.ZONE to p.zones, Things.ROAD to p.roads, Things.SIGHTING to p.sightings, Things.VIEW to p.views)) {
+        for ((kind, ids) in listOf(Engine.TRIP to p.trips, Things.ZONE to p.zones, Things.ROAD to p.roads, Things.SIGHTING to p.sightings, Things.VIEW to p.views, Things.MOMENT to p.moments)) {
             ids.keys.forEach { store.edit(kind, it, TripFields.DELETED, "0") }
         }
     }

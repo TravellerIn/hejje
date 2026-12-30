@@ -30,6 +30,8 @@ data class BackupFile(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val edits: Map<String, Long> = emptyMap(),
     /** Saved views and queries of Analyse (since 1.47.0); on GitHub they are in a file of their own, see [ViewsFile]. */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val views: List<BackupView> = emptyList(),
+    /** What the user marked (since 1.53.0). */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val moments: List<BackupMoment> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "hejje-backup"
@@ -119,3 +121,10 @@ data class BackupRoadSegment(val name: String, val aLat: Double, val aLon: Doubl
 /** An animal the user saw. [createdAt] tells it apart, also after it was changed. */
 @Serializable
 data class BackupSighting(val kind: String, val name: String? = null, val count: Int = 1, val lat: Double, val lon: Double, val time: Long, val createdAt: Long)
+
+/** A moment the user marked. [uuid] tells it apart; see [Moment]. */
+@Serializable
+data class BackupMoment(
+    val uuid: String, val kind: String, val name: String = "", val note: String = "", val lat: Double? = null, val lon: Double? = null, val time: Long,
+    val speed: Float? = null, val rpm: Float? = null, val createdAt: Long, val editedAt: Long,
+)

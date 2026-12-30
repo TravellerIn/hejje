@@ -18,8 +18,9 @@ Order: choose the design, build, test, merge, release.
 
 ## Trip page
 - The map of the whole trip follows the device's theme. Only a chosen part (Day 1, Night 1...) takes the light and weather it had.
-- Standing still: Bluetooth connected, not moving. Rest: the time between two recordings of a joined trip, such as a night. Rest is shown apart and is not part of the trip's time.
-- Today "Total time" does count the rest; that changes everywhere it is shown or compared. Recordings are not touched, the figures are worked out from them.
+- Standing still: Bluetooth connected, not moving. Parked: the time between two recordings of a joined trip, such as a night. The word "Rest" is not used.
+- The six figures stay in three columns. Driving time and parked time are one of them, with a slash ("Time / parked: 14 h / 46 h"), as average / top RPM is shown. They are never added up. Without parked time it is only "Time".
+- Today "Total time" does count the parked time; that changes everywhere it is shown or compared. Recordings are not touched, the figures are worked out from them.
 
 ## Moving to the new version
 - The database is copied and checked before the upgrade (`SafeDb`) and compared after it. The upgrade only adds.

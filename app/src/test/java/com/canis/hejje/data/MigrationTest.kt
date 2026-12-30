@@ -53,8 +53,9 @@ class MigrationTest {
         helper.runMigrationsAndValidate(name, 11, true, HejjeDb.MIGRATION_10_11).close()
         helper.runMigrationsAndValidate(name, 12, true, HejjeDb.MIGRATION_11_12).close()
         helper.runMigrationsAndValidate(name, 13, true, HejjeDb.MIGRATION_12_13).close()
+        helper.runMigrationsAndValidate(name, 14, true, HejjeDb.MIGRATION_13_14).close()
         val db = Room.databaseBuilder(app, HejjeDb::class.java, name)
-            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7, HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12, HejjeDb.MIGRATION_12_13).allowMainThreadQueries().build()
+            .addMigrations(HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7, HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12, HejjeDb.MIGRATION_12_13, HejjeDb.MIGRATION_13_14).allowMainThreadQueries().build()
         runBlocking {
             val trip = db.trips().trip(7)!!
             assertEquals("kept", trip.note)
@@ -85,9 +86,9 @@ class MigrationTest {
     @Test fun everyEarlierVersion_opensInThisOne() {
         val all = arrayOf(
             HejjeDb.MIGRATION_1_2, HejjeDb.MIGRATION_2_3, HejjeDb.MIGRATION_3_4, HejjeDb.MIGRATION_4_5, HejjeDb.MIGRATION_5_6, HejjeDb.MIGRATION_6_7,
-            HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12, HejjeDb.MIGRATION_12_13,
+            HejjeDb.MIGRATION_7_8, HejjeDb.MIGRATION_8_9, HejjeDb.MIGRATION_9_10, HejjeDb.MIGRATION_10_11, HejjeDb.MIGRATION_11_12, HejjeDb.MIGRATION_12_13, HejjeDb.MIGRATION_13_14,
         )
-        for (version in 1..12) {
+        for (version in 1 until HejjeDb.VERSION) {
             val file = "from-$version.db"
             helper.createDatabase(file, version).apply {
                 // Every column that must have a value gets one, whatever this version calls them.
@@ -97,9 +98,9 @@ class MigrationTest {
                 execSQL("INSERT INTO trips (id, uuid, distanceM${columns.joinToString("") { ", " + it.first }}) VALUES (7, 'u-7', 12400.5${columns.joinToString("") { ", " + it.second }})")
                 close()
             }
-            helper.runMigrationsAndValidate(file, 13, true, *all).use { db ->
+            helper.runMigrationsAndValidate(file, HejjeDb.VERSION, true, *all).use { db ->
                 db.query("SELECT uuid, distanceM FROM trips").use { c -> assertTrue(c.moveToFirst()); assertEquals("u-7", c.getString(0)); assertEquals(12400.5, c.getDouble(1), 0.0) }
-                db.query("SELECT count(*) FROM saved_views").use { c -> c.moveToFirst(); assertEquals("from $version", 0, c.getInt(0)) }
+                for (new in listOf("saved_views", "moments")) db.query("SELECT count(*) FROM $new").use { c -> c.moveToFirst(); assertEquals("from $version", 0, c.getInt(0)) }
             }
         }
     }

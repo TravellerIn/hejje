@@ -96,6 +96,7 @@ class AppContainer(val app: Application) {
             sync = com.canis.hejje.data.PhoneSync(app, db, trips, settings, backup, goOn = { !controller.isRecording && !controller.finishing.value }),
         )
     }
+    val moments = com.canis.hejje.data.MomentStore(db)
     val replays by lazy { com.canis.hejje.replay.ReplayJobs(app, this) }
     private val buffer = RawBuffer(File(app.filesDir, "raw"), db.raw())
     val log = DriveLog(db.log(), scope)
@@ -109,6 +110,7 @@ class AppContainer(val app: Application) {
     val obd = com.canis.hejje.obd.ObdManager(app, settings, db.obd(), controller, scope, log)
     val engineVoice by lazy { com.canis.hejje.obd.EngineSpeaker(app, settings, controller, obd.live, scope, { faultCodes }) }
     init { engineVoice.watch() }
+    init { finalizer.saved = { moments.fill(listOf(it)) } }
     val food = FoodManager(app, db, settings, trips, notifier, controller.live, scope).also { f ->
         finalizer.afterParked = { at ->
             f.onParked(at)

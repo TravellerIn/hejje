@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import com.canis.hejje.HejjeApp
+import com.canis.hejje.data.db.MomentEntity
 import com.canis.hejje.data.db.HejjeDb
 import com.canis.hejje.data.db.ZoneEntity
 import com.canis.hejje.domain.BackupView
@@ -85,7 +86,7 @@ class PhoneSyncTest {
         /** All a person can see, and all that was recorded. */
         suspend fun all(): Map<String, Any> = trips.all().associate { t ->
             t.uuid to listOf(t.note, t.startPlace, t.endPlace, t.vehicleId, t.passenger, trips.tagNames(t.id).sorted(), Content.drive(trips.segments(t.id)), trips.raw(t.id).map(Content::raw))
-        } + db.zones().all().associate { "z" + it.lat to it.copy(id = 0) } + db.savedViews().all().associate { it.uuid to it.copy(id = 0) }
+        } + db.zones().all().associate { "z" + it.lat to it.copy(id = 0) } + db.savedViews().all().associate { it.uuid to it.copy(id = 0) } + db.moments().all().associate { "m" + it.uuid to it.copy(id = 0) }
     }
 
     @After fun close() = devices.forEach { it.sync.store.db.close(); it.db.close(); it.context.getSharedPreferences("github-backup", Context.MODE_PRIVATE).edit().clear().commit(); it.context.filesDir.deleteRecursively() }
@@ -765,7 +766,7 @@ class PhoneSyncTest {
                 5 -> trip?.let { x.trips.setVehicle(it.id, r.nextLong(0, 2), r.nextBoolean()) }
                 6 -> if (r.nextInt(3) == 0) trip?.let { x.trips.delete(it.id); deleted += it.uuid }
                 7 -> x.db.zones().all().randomOrNull(r)?.let { x.db.zones().upsert(it.copy(name = "place ${r.nextInt(100)}")) } ?: x.db.zones().upsert(ZoneEntity(0, "new", 1.0 + r.nextInt(5), 2.0, 100.0))
-                8 -> if (r.nextBoolean()) x.restart() else x.sync.notice()
+                8 -> when (r.nextInt(4)) { 0 -> x.restart(); 1 -> x.sync.notice(); else -> moment(x, r) }
                 else -> { if (r.nextInt(3) == 0) hub.dropAfter = r.nextInt(1, 25); val e = runCatching { if (r.nextInt(4) == 0) x.gh.sync() else x.gh.syncBoth() }.exceptionOrNull(); hub.dropAfter = -1; if (e != null && e !is IOException) throw e }
             }
         }
@@ -784,6 +785,24 @@ class PhoneSyncTest {
         for (id in d.flatMap { x -> x.trips.all().flatMap { x.trips.raw(it.id) } }.map(Content::raw)) { assertTrue(id in there); assertTrue(id in recorded) }
     }
 
+    @Test fun moments_travel_joinPartByPart_andAreAskedAboutBeforeTheyGo() = runBlocking {
+        val a = Device("a", 0); val b = Device("b", 0)
+        val m = MomentEntity(0, "one", "", "", "", null, null, 5_000, 12.5f, null, 6_000, 6_000)
+        a.db.moments().upsert(m)
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("nothing made up for what is not known", m, b.db.moments().all().single().copy(id = 0))
+        // Its kind said on one, its note on the other.
+        real += 1000; a.db.moments().upsert(a.db.moments().byUuid("one")!!.copy(kind = "Temple"))
+        real += 1000; b.db.moments().upsert(b.db.moments().byUuid("one")!!.copy(note = "early"))
+        a.gh.syncBoth(); b.gh.syncBoth(); a.gh.syncBoth()
+        for (x in listOf(a, b)) x.db.moments().all().single().let { assertEquals("Temple" to "early", it.kind to it.note) }
+        a.db.moments().delete("one")
+        a.gh.syncBoth(); b.gh.syncBoth()
+        assertEquals("asked first", 1, b.db.moments().all().size); assertEquals(mapOf("one" to "Temple"), b.gh.pending.value.moments)
+        b.gh.confirmDeletes(); assertTrue(b.db.moments().all().isEmpty())
+        a.gh.syncBoth(); assertTrue(a.db.moments().all().isEmpty())
+    }
+
     /**
      * As above, and all else a person or the app does: trips cut, split, joined and undone, put on the roads, details
      * looked up, queries pinned, two phones at the same moment, edits while it syncs, and a move to a new repository.
@@ -794,6 +813,17 @@ class PhoneSyncTest {
         val from = System.getProperty("hejje.from")?.toInt() ?: 1
         for (seed in only?.let { listOf(it) } ?: (from until from + SEEDS)) try { runBlocking { everything(seed) } } catch (e: Throwable) { if (only != null) throw e; bad += "seed $seed: ${e.javaClass.simpleName} ${e.message?.take(300)} ${e.stackTrace.firstOrNull { "PhoneSyncTest" in it.className }}" }
         assertEquals("${bad.size} of $SEEDS:\n" + bad.take(12).joinToString("\n"), 0, bad.size)
+    }
+
+    /** Marks, says more about, or removes a moment. */
+    private suspend fun moment(x: Device, r: Random) {
+        val m = x.db.moments().all().randomOrNull(r)
+        when {
+            m == null || r.nextInt(3) == 0 -> x.db.moments().upsert(MomentEntity(0, "m-${r.nextLong()}", "", "", "", if (r.nextBoolean()) 12.5 else null, 77.5, 5_000, null, 1800f, 6_000, 6_000))
+            r.nextInt(5) == 0 -> x.db.moments().delete(m.uuid)
+            r.nextBoolean() -> x.db.moments().upsert(m.copy(kind = listOf("food", "Temple", "view").random(r)))
+            else -> x.db.moments().upsert(m.copy(note = "n ${r.nextInt(50)}"))
+        }
     }
 
     private suspend fun everything(seed: Int) {
@@ -823,7 +853,7 @@ class PhoneSyncTest {
                 11 -> trip?.let { did("roads") { x.trips.replaceSegments(it.id, x.trips.segments(it.id).map { s -> Segment(s.start, s.end, s.data.copy(roads = com.canis.hejje.domain.RoadFit(4, .9f, s.data.route))) }) } }
                 12 -> trip?.let { did("looks up") { look(x, it.uuid, "m$n") } }
                 13 -> if (r.nextBoolean()) x.backup.putViews(listOf(BackupView("v${r.nextInt(2)}", "sql", "Q", "SELECT ${r.nextInt(9)}", 5, 5))) else x.db.zones().all().randomOrNull(r)?.let { x.db.zones().upsert(it.copy(name = "place ${r.nextInt(100)}")) } ?: x.db.zones().upsert(ZoneEntity(0, "new", 1.0 + r.nextInt(5), 2.0, 100.0))
-                14 -> if (r.nextBoolean()) x.restart() else x.sync.notice()
+                14 -> when (r.nextInt(4)) { 0 -> x.restart(); 1 -> x.sync.notice(); else -> moment(x, r) }
                 else -> {
                     val at = if (x.gh.config.value.repo == "me/fresh") fresh else hub
                     val other = d.filter { it !== x }.random(r)

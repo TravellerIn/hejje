@@ -254,6 +254,23 @@ data class SightingEntity(
     val createdAt: Long,
 )
 
+/** A moment the user marked, see [com.canis.hejje.domain.Moment]. It belongs to a time, so no trip has to know of it. */
+@Entity(tableName = "moments", indices = [Index(value = ["uuid"], unique = true), Index(value = ["time"])])
+data class MomentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uuid: String,
+    val kind: String,
+    val name: String,
+    val note: String,
+    val lat: Double?,
+    val lon: Double?,
+    val time: Long,
+    val speed: Float?,
+    val rpm: Float?,
+    val createdAt: Long,
+    val editedAt: Long,
+)
+
 /** A saved segment: a piece of road between two points, in that direction, to compare drives on. */
 @Entity(tableName = "road_segments")
 data class RoadSegmentEntity(

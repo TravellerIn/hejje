@@ -121,7 +121,7 @@ class BackupManager(
 
     /** Writes everything into one file, a trip at a time. */
     suspend fun writeBackup(out: OutputStream): Written = withContext(Dispatchers.IO) {
-        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views()))
+        val head = HejjeJson.encodeToString(BackupFile.serializer(), meta().copy(exportedAt = System.currentTimeMillis(), appVersion = BuildConfig.VERSION_NAME, views = views(), moments = db.moments().all().map { it.packed() }))
         val at = head.indexOf(NO_TRIPS) + NO_TRIPS.length - 1
         val written = HashSet<String>()
         val unread = HashSet<String>()
@@ -347,6 +347,8 @@ class BackupManager(
             .forEach { db.roadSegments().upsert(RoadSegmentEntity(name = it.name, aLat = it.aLat, aLon = it.aLon, bLat = it.bLat, bLon = it.bLon, createdAt = System.currentTimeMillis())) }
         addSightings(file.sightings)
         addViews(file.views)
+        val have = db.moments().all().map { it.uuid }.toSet()
+        file.moments.filter { it.uuid !in have }.forEach { db.moments().upsert(it.entity()) }
         val zones = db.zones().all()
         file.zones.filter { z -> zones.none { it.lat == z.lat && it.lon == z.lon && it.radiusM == z.radiusM } }
             .forEach { db.zones().upsert(ZoneEntity(0, it.name, it.lat, it.lon, it.radiusM, it.icon, it.hide, it.tag, it.rating, it.purpose)) }

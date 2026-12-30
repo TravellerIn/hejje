@@ -344,6 +344,34 @@ interface SightingDao {
 }
 
 @Dao
+interface MomentDao {
+    @Query("SELECT * FROM moments ORDER BY time DESC, id DESC")
+    fun observe(): Flow<List<MomentEntity>>
+
+    @Query("SELECT * FROM moments ORDER BY time DESC, id DESC")
+    suspend fun all(): List<MomentEntity>
+
+    @Query("SELECT * FROM moments WHERE uuid = :uuid")
+    suspend fun byUuid(uuid: String): MomentEntity?
+
+    @Query("SELECT * FROM moments WHERE lat IS NULL AND time BETWEEN :from AND :to")
+    suspend fun withoutPlace(from: Long, to: Long): List<MomentEntity>
+
+    /** Only while it has none: a place is never put in the place of another. */
+    @Query("UPDATE moments SET lat = :lat, lon = :lon WHERE uuid = :uuid AND lat IS NULL")
+    suspend fun place(uuid: String, lat: Double, lon: Double)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(moment: MomentEntity): Long
+
+    @Query("DELETE FROM moments WHERE uuid = :uuid")
+    suspend fun delete(uuid: String)
+
+    @Query("DELETE FROM moments")
+    suspend fun deleteAll()
+}
+
+@Dao
 interface SavedViewDao {
     @Query("SELECT * FROM saved_views ORDER BY createdAt DESC, id DESC")
     fun observe(): Flow<List<SavedViewEntity>>

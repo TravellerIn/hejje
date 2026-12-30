@@ -6,7 +6,10 @@ import com.canis.hejje.desktop.numberOf
 import com.canis.hejje.domain.BackupZone
 import com.canis.hejje.sync.Store
 import com.canis.hejje.domain.BackupRoadSegment
+import com.canis.hejje.domain.BackupMoment
 import com.canis.hejje.domain.BackupSighting
+import com.canis.hejje.data.entity
+import com.canis.hejje.data.packed
 import com.canis.hejje.domain.BackupView
 import com.canis.hejje.domain.SyncMeta
 import com.canis.hejje.sync.Things
@@ -21,11 +24,13 @@ class HejjeDb(container: AppContainer) {
     private val segments = Segments(container)
     private val sightings = Sightings(container)
     private val views = Views(container)
+    private val moments = Moments(container)
     private val trips = Trips(container)
     fun zones() = zones
     fun roadSegments() = segments
     fun sightings() = sightings
     fun savedViews() = views
+    fun moments() = moments
     fun trips() = trips
 
     class Zones(private val container: AppContainer) {
@@ -78,6 +83,12 @@ class HejjeDb(container: AppContainer) {
 
     class Views(c: AppContainer) : Shared<SavedViewEntity, BackupView>(c, Things.VIEW, BackupView.serializer(), { n, v -> SavedViewEntity(n, v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt) }) {
         suspend fun upsert(v: SavedViewEntity): Long = save(v.id, BackupView(v.uuid, v.kind, v.name, v.body, v.createdAt, v.editedAt), v.uuid)
+        suspend fun delete(uuid: String) = remove { _, id -> id == uuid }
+    }
+
+    class Moments(c: AppContainer) : Shared<MomentEntity, BackupMoment>(c, Things.MOMENT, BackupMoment.serializer(), { n, m -> m.entity(n) }) {
+        suspend fun byUuid(uuid: String): MomentEntity? = all().firstOrNull { it.uuid == uuid }
+        suspend fun upsert(m: MomentEntity): Long = save(m.id, m.packed(), m.uuid)
         suspend fun delete(uuid: String) = remove { _, id -> id == uuid }
     }
 

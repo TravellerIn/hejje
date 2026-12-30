@@ -3,6 +3,7 @@ package com.canis.hejje.sync
 import com.canis.hejje.domain.BackupFile
 import com.canis.hejje.domain.BackupRoadSegment
 import com.canis.hejje.domain.BackupSegment
+import com.canis.hejje.domain.BackupMoment
 import com.canis.hejje.domain.BackupSighting
 import com.canis.hejje.domain.BackupTrip
 import com.canis.hejje.domain.BackupView
@@ -26,6 +27,7 @@ object Things {
     const val ROAD = "road"
     const val SIGHTING = "sighting"
     const val VIEW = "view"
+    const val MOMENT = "moment"
     const val VEHICLE = "vehicle"
     const val TAG = "tag"
     const val DEVICE = "device"
@@ -140,6 +142,7 @@ class OldFormat(private val store: Store, private val remote: Remote, /** Send o
         f.roadSegments.forEach { all(Things.ROAD, Things.roadId(it.aLat, it.aLon, it.bLat, it.bLon), BackupRoadSegment.serializer(), it, f.edits["r:" + SyncMeta.roadKey(it)] ?: 0) }
         f.sightings.forEach { all(Things.SIGHTING, SyncMeta.sightingKey(it), BackupSighting.serializer(), it, f.edits["s:" + SyncMeta.sightingKey(it)] ?: 0) }
         f.views.forEach(::view)
+        f.moments.forEach { m -> Things.fields(BackupMoment.serializer(), m).forEach { (k, x) -> put(Things.MOMENT, m.uuid, k, x, m.editedAt) } }
         f.tags.forEach { put(Things.TAG, Things.tagId(it), "name", it, 0) }
         Garage.decode(f.settings[SyncMeta.VEHICLES]).orEmpty().filter { it != Vehicle.DEFAULT }.forEach { all(Things.VEHICLE, it.id.toString(), Vehicle.serializer(), it, f.edits["v:${it.id}"] ?: 0) }
         f.settings["obdAdapters"]?.takeIf { it.isNotBlank() }?.let { put(Things.ADAPTERS, "all", "list", it, f.edits["o:obdAdapters"] ?: 0) }

@@ -153,6 +153,8 @@ class DataTest {
         settings.update { it.copy(miles = true, mergeGapMin = 45) }
         db.sightings().upsert(com.canis.hejje.data.db.SightingEntity(0, "GAUR", "Old bull", 3, 11.6, 76.6, 5, 77))
         db.savedViews().upsert(com.canis.hejje.data.db.SavedViewEntity(0, "u1", com.canis.hejje.domain.SavedView.QUERY, "Mine", "select 1", 5, 6))
+        val moment = com.canis.hejje.data.db.MomentEntity(0, "m1", "Temple", "Bhoga Nandeeshwara", "early", 13.38, null, 42, null, 2100.5f, 43, 44)
+        db.moments().upsert(moment)
         val before = trips.all()
 
         val bytes = ByteArrayOutputStream().also { backup.writeBackup(it) }.toByteArray()
@@ -162,7 +164,7 @@ class DataTest {
         trips.deleteEverything()
         settings.reset()
         assertTrue(trips.all().isEmpty())
-        assertTrue("a saved view can name a place", db.savedViews().all().isEmpty())
+        assertTrue("a saved view can name a place", db.savedViews().all().isEmpty() && db.moments().all().isEmpty())
         assertEquals(ImportResult(added = 2, duplicates = 0, failed = 0), backup.read(ByteArrayInputStream(bytes)))
         val after = trips.all()
         assertEquals(before.map { it.uuid }, after.map { it.uuid })
@@ -171,6 +173,7 @@ class DataTest {
         assertEquals(listOf("Weekend"), trips.tagNames(restored.id))
         assertEquals(1, db.zones().all().size)
         assertEquals(listOf("Old bull" to 3), db.sightings().all().map { it.name to it.count })
+        assertEquals(listOf(moment), db.moments().all().map { it.copy(id = 0) })
         assertEquals(listOf("Mine" to "select 1"), db.savedViews().all().map { it.name to it.body })
         assertTrue(settings.current.miles)
         assertEquals(45, settings.current.mergeGapMin)

@@ -127,8 +127,9 @@ data class PendingDeletes(
     val views: Map<String, String> = emptyMap(),
     /** Many trips deleted here at once: how many wait for a yes before they leave GitHub. */
     val out: Int = 0,
+    val moments: Map<String, String> = emptyMap(),
 ) {
-    val count: Int get() = trips.size + zones.size + roads.size + sightings.size + views.size
+    val count: Int get() = trips.size + zones.size + roads.size + sightings.size + views.size + moments.size
 }
 
 /**

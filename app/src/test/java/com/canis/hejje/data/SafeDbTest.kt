@@ -102,8 +102,8 @@ class SafeDbTest {
         old(12)
         val before = trips(file)
         // A step that loses something.
-        val bad = object : androidx.room.migration.Migration(12, 13) {
-            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_12_13.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
+        val bad = object : androidx.room.migration.Migration(12, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { HejjeDb.MIGRATION_12_13.migrate(db); HejjeDb.MIGRATION_13_14.migrate(db); db.execSQL("DELETE FROM trips WHERE id = 3") }
         }
         val db = androidx.room.Room.databaseBuilder(app, HejjeDb::class.java, name).openHelperFactory(SafeDb.Factory()).addMigrations(bad).allowMainThreadQueries().build()
         val stop = runCatching { db.openHelper.writableDatabase }.exceptionOrNull()
@@ -133,7 +133,7 @@ class SafeDbTest {
             runCatching { db.close() }
             assertEquals("kept, whatever it is", lost, File(file.path + SafeDb.WANTING).exists())
             assertEquals(lost, stop is UpgradeStop); assertFalse(counted.exists())
-            assertEquals(if (lost) 12 else 13, SafeDb.version(file)); assertEquals(before, trips(file))
+            assertEquals(if (lost) 12 else HejjeDb.VERSION, SafeDb.version(file)); assertEquals(before, trips(file))
         }
     }
 
@@ -193,12 +193,12 @@ class SafeDbTest {
             // The same file as a whole upgrade leaves it, put in by way of the log.
             val steps = HejjeDb.create(app, name = "safe-steps.db").run {
                 fun ask(sql: String) = openHelper.writableDatabase.query(sql).use { buildList { while (it.moveToNext()) add(it.getString(0)) } }
-                (ask("SELECT sql FROM sqlite_master WHERE tbl_name = 'trip_extras' AND type <> 'trigger' ORDER BY type DESC") +
+                (ask("SELECT sql FROM sqlite_master WHERE tbl_name IN ('trip_extras', 'moments') AND type <> 'trigger' ORDER BY type DESC") +
                     ask("SELECT identity_hash FROM room_master_table").map { "UPDATE room_master_table SET identity_hash = '$it'" }).also { close() }
             }
             val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING)
             db.beginTransactionNonExclusive()
-            steps.forEach(db::execSQL); if (lost) db.execSQL("DELETE FROM trips WHERE id = 3"); db.version = 13
+            steps.forEach(db::execSQL); if (lost) db.execSQL("DELETE FROM trips WHERE id = 3"); db.version = HejjeDb.VERSION
             db.setTransactionSuccessful(); db.endTransaction()
             val dead = file.parentFile!!.listFiles()!!.filter { it.name.startsWith("safe.db") }.associate { it.name to it.readBytes() }
             db.close()
@@ -209,7 +209,7 @@ class SafeDbTest {
             val stop = runCatching { next.openHelper.writableDatabase }.exceptionOrNull()
             runCatching { next.close() }
             assertEquals(if (lost) SafeDb.Problem.DIFFERENT else null, (stop as? UpgradeStop)?.why)
-            assertEquals(before, trips(file)); assertEquals(if (lost) 12 else 13, SafeDb.version(file))
+            assertEquals(before, trips(file)); assertEquals(if (lost) 12 else HejjeDb.VERSION, SafeDb.version(file))
             assertEquals("the copy is still the one from before", 12, SafeDb.version(copy)); assertEquals(before, trips(copy))
         }
     }
@@ -288,7 +288,10 @@ class SafeDbTest {
             val before = everything(file, columns)
             assertTrue("version $v has trips and drives", before.getValue("trips").size == 40 && before.getValue("segments").size == 55)
             open().run {
-                assertEquals("from $v: every trip waits for each kind", 40L * com.canis.hejje.domain.Extras.KINDS.size, openHelper.writableDatabase.query("SELECT count(*) FROM trip_extras WHERE state = 0 AND body IS NULL").use { it.moveToFirst(); it.getLong(0) })
+                val opened = openHelper.writableDatabase
+                assertEquals("from $v: no moments made up", 0L, opened.query("SELECT count(*) FROM moments").use { it.moveToFirst(); it.getLong(0) })
+                // From 13 on they wait already, and those rows are compared below.
+                if (v < 13) assertEquals("from $v: every trip waits for each kind", 40L * com.canis.hejje.domain.Extras.KINDS.size, opened.query("SELECT count(*) FROM trip_extras WHERE state = 0 AND body IS NULL").use { it.moveToFirst(); it.getLong(0) })
                 close()
             }
             val after = everything(file, columns)

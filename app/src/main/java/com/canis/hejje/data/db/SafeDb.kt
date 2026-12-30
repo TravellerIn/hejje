@@ -224,7 +224,9 @@ object SafeDb {
             "SELECT group_concat(id || name || lat || lon || radiusM || icon || hide || coalesce(tag, '') || rating || coalesce(purpose, '')) FROM zones",
             "SELECT group_concat(id || name) FROM road_segments", "SELECT group_concat(id || kind || coalesce(name, '') || count) FROM sightings", "SELECT group_concat(uuid || name || body) FROM saved_views",
         ).joinToString("|") { one(it) }
-        return Fingerprint(c.copy(rows = c.rows - setOf("log", "places", "changes", "stop_asks")), text)
+        // Not there yet in a database from before 1.53.
+        val moments = if ("moments" in c.rows) "|" + one("SELECT group_concat(uuid || kind || name || note || editedAt || coalesce(lat, '')) FROM moments") else ""
+        return Fingerprint(c.copy(rows = c.rows - setOf("log", "places", "changes", "stop_asks")), text + moments)
     }
 
     /** The restored database is whole and checked: it takes its place when Hejje next starts. */
