@@ -139,7 +139,7 @@ class AnalyseTest {
             val f = facts.single { it.id == e.id }
             val segs = trips.segments(e.id)
             val s = ObdStats.compute(segs)
-            assertEquals(e.distanceM, f.distanceM, 0.0); assertEquals(e.movingMs, f.movingMs); assertEquals(e.idleMs, f.standingMs); assertEquals(e.endTime - e.startTime, f.totalMs)
+            assertEquals(e.distanceM, f.distanceM, 0.0); assertEquals(e.movingMs, f.movingMs); assertEquals(e.idleMs, f.standingMs); assertEquals(e.driveMs, f.totalMs)
             assertEquals(s?.fuel, f.fuel?.toFloat()); assertEquals(s?.economy, Analyse.of(Measure.ECONOMY, f)?.toFloat()); assertEquals(s?.rpmAvg, Analyse.of(Measure.RPM, f)?.toFloat())
             assertEquals(s?.coolantMax, f.coolant?.toFloat()); assertEquals(s?.warmUpMs, f.warmUpMs); assertEquals(s?.voltStart, f.startVolts?.toFloat())
             val r = sums.getValue(e.id)

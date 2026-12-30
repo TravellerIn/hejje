@@ -113,7 +113,7 @@ class QueryText(columns: List<String>, private val rows: List<List<Any?>>, priva
         private fun measured(n: String): String = if (n in KNOWN) n else n.substringBeforeLast('_').takeIf { n.substringAfterLast('_') in WAYS && it in KNOWN } ?: n
         fun isId(name: String) = ID.matches(plain(name))
         private val WORDS = mapOf(
-            "km" to "Distance", "kmpl" to "Economy", "moving_min" to "Moving", "standing_min" to "Standing still", "total_min" to "Total time", "kmh" to "Speed", "at" to "Time",
+            "km" to "Distance", "kmpl" to "Economy", "moving_min" to "Moving", "standing_min" to "Standing still", "parked_min" to "Parked", "total_min" to "Total time", "kmh" to "Speed", "at" to "Time",
             "min" to "Time", "minutes" to "Time", "rpm" to "RPM", "avg_rpm" to "Average RPM", "peak_rpm" to "Top RPM", "avg_kmh" to "Average speed", "top_kmh" to "Top speed",
         )
         private val WAYS = mapOf("avg" to "average", "average" to "average", "max" to "highest", "highest" to "highest", "min" to "lowest", "lowest" to "lowest", "sum" to "total", "total" to "total")

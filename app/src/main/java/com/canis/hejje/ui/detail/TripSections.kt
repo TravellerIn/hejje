@@ -69,6 +69,14 @@ internal class TimeParts(val moving: Long, val idle: Long, val parked: Long, val
     }
 }
 
+/** Parked between two parts of the trip, without a way driven unrecorded; under a minute is none. */
+internal fun parkedMs(stoppedMs: Long, c: Coverage?): Long = (stoppedMs - (c?.unrecordedMs ?: 0)).takeIf { it >= 60_000 } ?: 0
+
+/** "Time", or "Time / parked" when the vehicle was parked on the way: beside each other, never added up. */
+@Composable
+internal fun timeLabel(parkedMs: Long): String = stringResource(if (parkedMs > 0) R.string.stat_time_parked else R.string.stat_time)
+internal fun timeText(driveMs: Long, parkedMs: Long, f: Formatter): String = f.duration(driveMs) + if (parkedMs > 0) " / " + f.duration(parkedMs) else ""
+
 /** What the figures leave out, in a sentence or two; null when nothing worth a word is missing. */
 internal fun coverText(res: android.content.res.Resources, c: Coverage, f: Formatter): String? = listOfNotNull(
     if (c.noGpsMs > 0) res.getString(if (c.between) R.string.cover_between else R.string.cover_ends, f.duration(c.noGpsMs)) else null,

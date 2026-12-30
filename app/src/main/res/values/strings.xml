@@ -235,7 +235,8 @@
     <string name="stat_max_speed">Top speed</string>
     <string name="stat_moving">Moving</string>
     <string name="stat_idle">Standing still</string>
-    <string name="stat_total_time">Total time</string>
+    <string name="stat_time">Time</string>
+    <string name="stat_time_parked">Time / parked</string>
     <string name="hard_accel_short">Acceleration</string>
     <string name="hard_brake_short">Braking</string>
     <string name="hard_brake_detail">Hard braking · %1$s g · %2$s · at %3$s</string>
@@ -1297,7 +1298,7 @@
     </plurals>
     <string name="usual_this">This drive</string>
     <string name="usual_usual">Usual</string>
-    <string name="usual_total">Total time</string>
+    <string name="usual_total">Time</string>
     <string name="usual_standing">Standing still</string>
     <string name="usual_speed">Average speed</string>
     <string name="usual_moving">Moving</string>
@@ -1555,7 +1556,7 @@
         <item>id=trip number, for joining</item><item>trip_id=the id in trips</item><item>date=2026-11-03</item><item>start=18:05</item><item>started=2026-11-03 18:05:00</item><item>ended=when it ended</item>
         <item>year=2026</item><item>month=2026-11</item><item>week=its Monday</item><item>weekday=Mon to Sun</item><item>day_no=0 is Monday</item><item>hour=it set off, 0 to 23</item>
         <item>from_place=where it began</item><item>to_place=where it ended</item><item>vehicle=its name</item><item>vehicle_id=its number</item><item>tags=all in one text</item><item>note=your note</item><item>passenger=1 when you were one</item>
-        <item>km=distance</item><item>total_min=start to end</item><item>moving_min=moving</item><item>standing_min=standing still</item><item>avg_kmh=while moving</item><item>top_kmh=top speed</item><item>cruise_kmh=cruising</item>
+        <item>km=distance</item><item>total_min=moving and standing, not parked</item><item>moving_min=moving</item><item>standing_min=standing still</item><item>parked_min=parked between two parts of a trip</item><item>avg_kmh=while moving</item><item>top_kmh=top speed</item><item>cruise_kmh=cruising</item>
         <item>hard_brakes=how many</item><item>hard_accels=how many</item><item>climb_m=climbed</item><item>fuel_l=fuel used, estimate</item><item>kmpl=economy</item><item>obd_km=distance with fuel readings</item><item>obd_fuel_l=fuel on that distance</item>
         <item>idle_fuel_l=standing, engine on</item><item>fuel_unit=L, or kg for CNG</item><item>peak_coolant_c=coolant peak</item><item>warmup_min=warm-up</item><item>avg_rpm=while moving</item><item>rpm_min=moving time with RPM</item><item>peak_rpm=highest</item>
         <item>start_volts=battery at start</item><item>obd_min=the adapter was reading</item><item>recorded_min=recorded</item><item>at=when</item><item>sec=seconds since the start</item><item>seconds=its length, 5 or less</item>

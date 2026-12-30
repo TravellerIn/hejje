@@ -11,7 +11,7 @@ object SqlText {
     val TABLES = listOf(
         SqlTable(
             "trips",
-            ("id date start started ended year month week weekday day_no hour from_place to_place vehicle vehicle_id tags note passenger km total_min moving_min standing_min avg_kmh top_kmh cruise_kmh " +
+            ("id date start started ended year month week weekday day_no hour from_place to_place vehicle vehicle_id tags note passenger km total_min moving_min standing_min parked_min avg_kmh top_kmh cruise_kmh " +
                 "hard_brakes hard_accels climb_m fuel_l kmpl obd_km obd_fuel_l idle_fuel_l fuel_unit peak_coolant_c warmup_min avg_rpm rpm_min peak_rpm start_volts obd_min recorded_min").split(' '),
         ),
         SqlTable(

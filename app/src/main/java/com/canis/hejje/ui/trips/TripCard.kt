@@ -72,7 +72,7 @@ fun TripCard(item: TripWithTags, f: Formatter, modifier: Modifier = Modifier, fu
     // No-break spaces keep "69 km/h" together when the line wraps.
     // Fuel (with OBD on: [fuelUnit] set) only for trips the adapter saw for most of their time.
     val fuel = fuelUnit?.let { unit -> trip.fuel?.takeIf { (trip.obdShare ?: 0.0) >= 0.5 }?.let { ObdFormat.fuel(it.toFloat(), unit) } }
-    val stats = (listOf(f.distance(trip.distanceM), f.duration(trip.totalMs), f.speed(trip.avgMovingSpeed)) + listOfNotNull(fuel))
+    val stats = (listOf(f.distance(trip.distanceM), f.duration(trip.driveMs), f.speed(trip.avgMovingSpeed)) + listOfNotNull(fuel))
         .joinToString("  ·  ") { it.replace(' ', '\u00A0') }
     HejjeCard(modifier, onClick = onClick, padding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

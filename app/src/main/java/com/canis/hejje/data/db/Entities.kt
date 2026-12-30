@@ -60,7 +60,8 @@ data class TripEntity(
     /** When you last edited it (0: not since 1.45.0). Road matching and place names are no edits. */
     @ColumnInfo(defaultValue = "0") val editedAt: Long = 0,
 ) {
-    val totalMs: Long get() = endTime - startTime
+    /** Moving and standing still. Parked between two parts of the trip ([stoppedMs], such as a night) is never part of it. */
+    val driveMs: Long get() = movingMs + idleMs
     val avgMovingSpeed: Float get() = if (movingMs > 0) (distanceM / (movingMs / 1000.0)).toFloat() else 0f
     val bandsMs: List<Long> get() = bands.split(',').mapNotNull { it.toLongOrNull() }
 }

@@ -270,7 +270,7 @@ class AnalyseDb(
         put("vehicle_id", v.id); put("vehicle", if (v.unset) null else vehicleName(v))
         put("passenger", if (e.passenger) 1 else 0); put("note", e.note.ifBlank { null })
         put("tags", t.tags.map { it.name }.sorted().joinToString(", ").ifEmpty { null })
-        put("metres", e.distanceM); put("moving_ms", e.movingMs); put("standing_ms", e.idleMs)
+        put("metres", e.distanceM); put("moving_ms", e.movingMs); put("standing_ms", e.idleMs); put("parked_ms", e.stoppedMs)
         put("top", e.maxSpeed.toDouble()); put("cruising", e.cruising?.toDouble())
         put("hard_brakes", e.hardBrakes); put("hard_accels", e.hardAccels); // Without any height the climb is not known, which is not none.
         put("climb", if (e.altMin == null) null else e.elevGain.toDouble())
@@ -347,7 +347,7 @@ class AnalyseDb(
         while (c.moveToNext()) add(
             DriveFacts(
                 long("id"), LocalDateTime.ofEpochSecond(long("start_local"), 0, ZoneOffset.UTC), long("vehicle_id"), long("passenger") == 1L, text("from_place"), text("to_place"),
-                tags[long("id")].orEmpty(), num("metres"), long("end_ms") - long("start_ms"), long("moving_ms"), long("standing_ms"), num("top"), numOrNull("cruising"),
+                tags[long("id")].orEmpty(), num("metres"), long("moving_ms") + long("standing_ms"), long("moving_ms"), long("standing_ms"), num("top"), numOrNull("cruising"),
                 long("hard_brakes").toInt(), long("hard_accels").toInt(), numOrNull("climb"), numOrNull("fuel"), text("fuel_unit"), num("eco_metres"), num("eco_fuel"), numOrNull("idle_fuel"),
                 numOrNull("coolant"), numOrNull("warm_up_ms")?.toLong(), num("rpm_ms"), long("rpm_moving_ms"), numOrNull("peak_rpm"), numOrNull("volts"), long("obd_ms"), long("recorded_ms"),
             ),
@@ -366,7 +366,7 @@ class AnalyseDb(
     companion object {
         const val NAME = "analyse.db"
         /** Raise it when the tables or how they are worked out change: the copy is then made again. */
-        const val VERSION = 2
+        const val VERSION = 3
         const val LIMIT_MS = 10_000L
         const val MAX_ROWS = 5_000
         const val FILE_LIMIT_MS = 120_000L
@@ -393,7 +393,7 @@ class AnalyseDb(
         private val SCHEMA = listOf(
             "CREATE TABLE _made (v TEXT NOT NULL)",
             "CREATE TABLE _trips (id INTEGER PRIMARY KEY, k_drive TEXT, k_rest TEXT, start_ms INTEGER, end_ms INTEGER, start_local INTEGER, end_local INTEGER, from_place TEXT, to_place TEXT, " +
-                "vehicle_id INTEGER, vehicle TEXT, passenger INTEGER, note TEXT, tags TEXT, metres REAL, moving_ms INTEGER, standing_ms INTEGER, top REAL, cruising REAL, hard_brakes INTEGER, " +
+                "vehicle_id INTEGER, vehicle TEXT, passenger INTEGER, note TEXT, tags TEXT, metres REAL, moving_ms INTEGER, standing_ms INTEGER, parked_ms INTEGER, top REAL, cruising REAL, hard_brakes INTEGER, " +
                 "hard_accels INTEGER, climb REAL, start_lat REAL, start_lon REAL, end_lat REAL, end_lon REAL, recorded_ms INTEGER, obd_ms INTEGER, fuel REAL, idle_fuel REAL, fuel_unit TEXT, " +
                 "eco_metres REAL, eco_fuel REAL, coolant REAL, warm_up_ms INTEGER, rpm_ms REAL, rpm_moving_ms INTEGER, peak_rpm REAL, volts REAL)",
             "CREATE TABLE _readings (" + READING.joinToString { it + if (it in setOf("trip_id", "part", "i", "off_ms", "local") || it.endsWith("_ms")) " INTEGER" else " REAL" } +
@@ -410,7 +410,7 @@ class AnalyseDb(
                 "strftime('%Y-%m', start_local, 'unixepoch') AS month, date(start_local, 'unixepoch', '-6 days', 'weekday 1') AS week, " +
                 "substr('SunMonTueWedThuFriSat', 1 + 3 * strftime('%w', start_local, 'unixepoch'), 3) AS weekday, (strftime('%w', start_local, 'unixepoch') + 6) % 7 AS day_no, " +
                 "CAST(strftime('%H', start_local, 'unixepoch') AS INTEGER) AS hour, from_place, to_place, vehicle, vehicle_id, tags, note, passenger, metres / 1000.0 AS km, " +
-                "(end_ms - start_ms) / 60000.0 AS total_min, moving_ms / 60000.0 AS moving_min, standing_ms / 60000.0 AS standing_min, " +
+                "(moving_ms + standing_ms) / 60000.0 AS total_min, moving_ms / 60000.0 AS moving_min, standing_ms / 60000.0 AS standing_min, parked_ms / 60000.0 AS parked_min, " +
                 "CASE WHEN moving_ms > 0 THEN metres / (moving_ms / 1000.0) * 3.6 END AS avg_kmh, top * 3.6 AS top_kmh, cruising * 3.6 AS cruise_kmh, hard_brakes, hard_accels, climb AS climb_m, " +
                 "fuel AS fuel_l, CASE WHEN eco_fuel > 0.01 THEN eco_metres / 1000.0 / eco_fuel END AS kmpl, CASE WHEN fuel IS NOT NULL THEN eco_metres / 1000.0 END AS obd_km, " +
                 "CASE WHEN fuel IS NOT NULL THEN eco_fuel END AS obd_fuel_l, idle_fuel AS idle_fuel_l, fuel_unit, coolant AS peak_coolant_c, warm_up_ms / 60000.0 AS warmup_min, " +

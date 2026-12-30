@@ -208,7 +208,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
             Column {
                 StatRow {
                     StatTile(stringResource(R.string.stat_distance), f.distance(stats.distanceM), Modifier.weight(1f))
-                    StatTile(stringResource(R.string.stat_duration), f.exact(stats.totalMs), Modifier.weight(1f))
+                    StatTile(if (stats.stoppedMs >= 60_000) stringResource(R.string.stat_time_parked) else stringResource(R.string.stat_duration), f.exact(stats.driveMs) + if (stats.stoppedMs >= 60_000) " / " + f.duration(stats.stoppedMs) else "", Modifier.weight(1f))
                 }
                 StatRow {
                     StatTile(stringResource(R.string.stat_avg_speed), f.speed(stats.avgMovingSpeed), Modifier.weight(1f))

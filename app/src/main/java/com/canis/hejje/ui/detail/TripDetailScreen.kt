@@ -480,10 +480,11 @@ fun TripDetailScreen(
                             TextButton(onClick = { choosingVehicle = true }) { Text(stringResource(R.string.action_change), color = LocalPalette.current.accentText) }
                         }
                     }
+                    val parkedMs = parkedMs(trip.stoppedMs, cover)
                     StatRow {
                         val small = MaterialTheme.typography.titleMedium
                         StatTile(labelDistance, f.distanceValue(countUp(trip.distanceM.toFloat()).toDouble()) + " " + f.distanceUnit, Modifier.weight(1f), small)
-                        StatTile(stringResource(R.string.stat_total_time), f.duration(countUp(trip.totalMs.toFloat()).toLong()), Modifier.weight(1f), small)
+                        StatTile(timeLabel(parkedMs), timeText(countUp(trip.driveMs.toFloat()).toLong(), parkedMs, f), Modifier.weight(1f), small)
                         StatTile(stringResource(R.string.stat_moving), f.duration(countUp(trip.movingMs.toFloat()).toLong()), Modifier.weight(1f), small)
                     }
                     StatRow {
@@ -654,7 +655,7 @@ fun TripDetailScreen(
                                 distance = t.distanceM / if (f.miles) 1609.344 else 1000.0,
                                 unit = f.distanceUnit.uppercase(),
                                 stats = listOf(
-                                    ShareCard.Stat(labelDuration, f.duration(t.totalMs)), ShareCard.Stat(labelShareAvg, f.speed(t.avgMovingSpeed)),
+                                    ShareCard.Stat(labelDuration, f.duration(t.driveMs)), ShareCard.Stat(labelShareAvg, f.speed(t.avgMovingSpeed)),
                                     ShareCard.Stat(labelTop, f.speed(t.maxSpeed)),
                                     if (vehicleOfTrip.hasFluidity(t.passenger) && vm.cover.value?.hardSeen != false) ShareCard.Stat(labelFluidity, "${t.smoothness}/100")
                                     else ShareCard.Stat(labelMoving, f.duration(t.movingMs)),

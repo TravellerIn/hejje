@@ -13,6 +13,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## What was not measured
 - `Coverage` says what a trip does not know: time without GPS, a stretch nobody recorded, hard braking that could not be seen, a fault lamp that was not read. It is told apart from standing still, from none and from "Off".
 - An average says over what time it was made ("Avg moving").
+- A trip's time (`driveMs`) is moving and standing still. Parked between two parts of a trip, such as a night, is never added to it: "Time / parked", beside each other in one tile. The word "rest" is not used for it.
 
 ## Look
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.

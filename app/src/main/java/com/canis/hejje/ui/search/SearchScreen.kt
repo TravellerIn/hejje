@@ -320,7 +320,7 @@ private fun ResultRow(row: SearchRow, words: List<String>, place: String, f: For
     // "To Nandi Hills" only when the title doesn't already say it (a saved place can stand in for the area's name).
     val why = row.why?.takeUnless { w -> (w.startsWith("To ") || w.startsWith("From ")) && title.contains(w.substringAfter(' '), ignoreCase = true) }
     val reason = row.near?.let { nearText(it, place, f) } ?: why
-    val stats = listOf(f.distance(trip.distanceM), f.duration(trip.totalMs)).joinToString(" · ") { it.replace(' ', ' ') }
+    val stats = listOf(f.distance(trip.distanceM), f.duration(trip.driveMs)).joinToString(" · ") { it.replace(' ', ' ') }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClick = onClick).padding(horizontal = ScreenPadding, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -79,7 +79,7 @@ class TripsViewModel(private val container: AppContainer) : ViewModel() {
             tags = trips.flatMap { t -> t.tags.map { it.name } }.distinct().sorted(),
             selectedTag = f.tag,
             query = f.query,
-            week = Totals(week.size, week.sumOf { it.trip.distanceM }, week.sumOf { it.trip.movingMs }, week.sumOf { it.trip.totalMs }),
+            week = Totals(week.size, week.sumOf { it.trip.distanceM }, week.sumOf { it.trip.movingMs }, week.sumOf { it.trip.driveMs }),
             settings = settings,
             parkedPlace = parkedPlace(trips.maxByOrNull { it.trip.endTime }?.trip, settings),
         )

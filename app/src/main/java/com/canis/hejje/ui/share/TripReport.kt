@@ -172,10 +172,11 @@ object TripReport {
             }
         }
         // The headline figures, as on the trip page.
+        val parked = com.canis.hejje.ui.detail.parkedMs(s.stoppedMs, c.cover)
         out += figures(
             listOf(
                 str(R.string.stat_distance) to f.distance(s.distanceM),
-                str(R.string.stat_total_time) to f.duration(s.totalMs),
+                str(if (parked > 0) R.string.stat_time_parked else R.string.stat_time) to com.canis.hejje.ui.detail.timeText(s.driveMs, parked, f),
                 str(R.string.stat_moving) to f.duration(s.movingMs),
                 str(R.string.stat_avg_speed) to f.speed(s.avgMovingSpeed),
                 str(R.string.stat_cruising) to (c.cruising?.takeUnless { it.isNaN() }?.let { str(R.string.approx_value, f.speed(it)) } ?: "–"),

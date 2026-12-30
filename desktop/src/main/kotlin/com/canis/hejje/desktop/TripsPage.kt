@@ -120,7 +120,7 @@ fun TripsList(memory: TripsMemory, desk: Desk, state: Desk.State, keys: Keys, se
     val tags by loaded(lib, state.version) { lib.usedTags() }
     val week by loaded(lib, state.version, LocalDate.now()) {
         val from = Insights.weekStart(LocalDate.now())
-        lib.trips(Filter(from = from, twins = false), 10_000).map { it.trip }.let { w -> Totals(w.size, w.sumOf { it.distanceM }, w.sumOf { it.movingMs }, w.sumOf { it.totalMs }) }
+        lib.trips(Filter(from = from, twins = false), 10_000).map { it.trip }.let { w -> Totals(w.size, w.sumOf { it.distanceM }, w.sumOf { it.movingMs }, w.sumOf { it.driveMs }) }
     }
     LaunchedEffect(searches) { if (searches > memory.searches) { memory.searches = searches; searching = true; delay(50); runCatching { focus.requestFocus() } } }
     val now by rememberUpdatedState(chosen)

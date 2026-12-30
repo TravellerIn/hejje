@@ -339,9 +339,10 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         },
     ) {
         item(key = "figures") {
+            val parked = com.canis.hejje.ui.detail.parkedMs(trip.stoppedMs, o.cover)
             StatRow {
                 StatTile(stringResource(R.string.stat_distance), f.distance(trip.distanceM), Modifier.weight(1f), small)
-                StatTile(stringResource(R.string.stat_total_time), f.duration(trip.totalMs), Modifier.weight(1f), small)
+                StatTile(com.canis.hejje.ui.detail.timeLabel(parked), com.canis.hejje.ui.detail.timeText(trip.driveMs, parked, f), Modifier.weight(1f), small)
                 StatTile(stringResource(R.string.stat_moving), f.duration(trip.movingMs), Modifier.weight(1f), small)
             }
             StatRow {

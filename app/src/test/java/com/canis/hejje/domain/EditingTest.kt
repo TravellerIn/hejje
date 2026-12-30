@@ -46,6 +46,7 @@ class EditingTest {
         val merged = TripEditor.merge(listOf(b), listOf(a))
         val s = StatsCalculator.compute(merged)
         assertEquals(gap, s.stoppedMs)
+        assertEquals("parked is no driving time", a.durationMs + b.durationMs, s.driveMs)
         assertEquals(1, s.stops.count { it.parked })
         assertEquals(a.durationMs + b.durationMs + gap, s.totalMs)
         assertEquals(StatsCalculator.compute(listOf(a)).distanceM + StatsCalculator.compute(listOf(b)).distanceM, s.distanceM, 0.01)

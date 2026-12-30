@@ -58,5 +58,5 @@ class SimilarDrives(private val trips: TripRepository) {
         }
     }
 
-    private fun time(t: TripEntity) = DriveTime(t.id, t.startTime, t.totalMs, (t.totalMs - t.movingMs).coerceAtLeast(0), t.avgMovingSpeed)
+    private fun time(t: TripEntity) = DriveTime(t.id, t.startTime, t.driveMs, t.idleMs, t.avgMovingSpeed)
 }

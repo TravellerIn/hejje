@@ -61,7 +61,7 @@ class MapPicturesTest {
             for (dark in listOf(false, true)) shot("tiles" + if (dark) "-dark" else "", d, Page.TRIPS, dark, width = 1600, tiles = true)
             val trips = d.library.trips(Filter(twins = false), 100)
             val a = trips.first(); val n = numberOf(a.id)
-            val mid = a.trip.startTime + a.trip.totalMs / 3 to a.trip.startTime + a.trip.totalMs * 2 / 3
+            val mid = a.trip.startTime + (a.trip.endTime - a.trip.startTime) / 3 to a.trip.startTime + (a.trip.endTime - a.trip.startTime) * 2 / 3
             for ((name, o) in listOf(
                 "similar" to Over.Similar(n), "sighting" to Over.Sighting(n, 0), "part" to Over.Stretch(trip = n, part = true), "section" to Over.Section(n, mid.first, mid.second),
                 "segment-new" to Over.Stretch(), "roads" to Over.Roads(com.canis.hejje.domain.PeriodKind.ALL, 0, "mine"),

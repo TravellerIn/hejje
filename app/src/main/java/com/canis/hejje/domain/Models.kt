@@ -194,7 +194,10 @@ data class TripStats(
     /** What the stats were worked out for. */
     val kind: VehicleKind = VehicleKind.CAR,
 ) {
+    /** From the start to the end, with all that lies between. */
     val totalMs: Long get() = end - start
+    /** Moving and standing still; not parked. */
+    val driveMs: Long get() = movingMs + idleMs
     val avgMovingSpeed: Float get() = if (movingMs > 0) (distanceM / (movingMs / 1000.0)).toFloat() else 0f
     val stopMs: Long get() = stops.sumOf { it.durationMs }
 }
