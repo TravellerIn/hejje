@@ -79,7 +79,7 @@ class ClickTest {
     }
 
     @Test fun askEngineAnswersAndKeepsAPinnedQuery() = app { d, _ ->
-        click("Ask Engine"); there("As in Insights"); shot("ask-hello")
+        click("Ask"); there("As in Insights"); shot("ask-hello")
         click("As in Insights")
         onNodeWithContentDescription("Send").performClick()
         waitUntil("an answer", 20_000) { onAllNodesWithText("ms", substring = true).fetchSemanticsNodes().isNotEmpty() && onAllNodesWithText("Table").fetchSemanticsNodes().isNotEmpty() }

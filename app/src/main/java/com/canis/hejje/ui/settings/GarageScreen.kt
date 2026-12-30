@@ -221,7 +221,7 @@ fun VehicleScreen(id: Long, onBack: () -> Unit, onOpen: (String) -> Unit = {}) {
             item(key = "type") {
                 Column(Modifier.padding(horizontal = ScreenPadding)) {
                     SectionTitle(stringResource(R.string.vehicle_type))
-                    KindChips(v.kind, { k -> haptics.tick(); save { it.copy(kind = k) } })
+                    KindChips(v.kind, { k -> haptics.tick(); save { it.copy(kind = k) } }, Modifier.padding(bottom = 8.dp))
                 }
                 SettingRow(stringResource(R.string.vehicle_name), v.label()) { renaming = true }
             }

@@ -214,7 +214,7 @@ private fun figure(value: String, muted: Color, size: TextUnit): AnnotatedString
     val cut = value.indexOf(" / ").takeIf { it > 0 && value.any { c -> c.isLetter() } } ?: value.length
     return buildAnnotatedString {
         val m = WITH_UNIT.matchEntire(value.take(cut))
-        if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3]) } }
+        if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + if (cut < value.length && m.groupValues[2].isNotEmpty()) "\u00A0" else m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3]) } }
         if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(" /\u00A0" + value.substring(cut + 3).replace(' ', '\u00A0')) }
     }
 }
