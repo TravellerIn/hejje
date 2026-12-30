@@ -207,15 +207,16 @@ fun PartTitle(text: String, modifier: Modifier = Modifier) = Text(
 
 private val WITH_UNIT = Regex("^(.*\\d)( ?)([^\\d\\s]+)$")
 
-/** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter and stays together. */
+/** A figure's number large and its unit small beside it; what follows a slash ("2 h 48 / 12 h 4 min") is a step quieter and stays together
+ * (Android breaks no line before a slash unless a zero-width space says it may), and "km/h" is never broken. */
 private fun figure(value: String, muted: Color, size: TextUnit): AnnotatedString {
     // A size of its own, not a part of the text's: the desktop would take that part twice.
     val quiet = SpanStyle(fontSize = size * .66f, fontWeight = FontWeight.SemiBold)
     val cut = value.indexOf(" / ").takeIf { it > 0 && value.any { c -> c.isLetter() } } ?: value.length
     return buildAnnotatedString {
         val m = WITH_UNIT.matchEntire(value.take(cut))
-        if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + if (cut < value.length && m.groupValues[2].isNotEmpty()) "\u00A0" else m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3]) } }
-        if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(" /\u00A0" + value.substring(cut + 3).replace(' ', '\u00A0')) }
+        if (m == null) append(value.take(cut)) else { append(m.groupValues[1] + if (cut < value.length && m.groupValues[2].isNotEmpty()) "\u00A0" else m.groupValues[2]); withStyle(quiet) { append(m.groupValues[3].replace("/", "/\u2060")) } }
+        if (cut < value.length) withStyle(quiet.copy(color = muted)) { append(" \u200B/\u00A0" + value.substring(cut + 3).replace(' ', '\u00A0')) }
     }
 }
 
