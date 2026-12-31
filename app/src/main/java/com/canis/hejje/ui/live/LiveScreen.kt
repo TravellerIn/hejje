@@ -237,7 +237,7 @@ internal fun LiveHead(live: LiveState, obd: com.canis.hejje.obd.ObdLive?, road: 
         Row(Modifier.width(FIRST).clearAndSetSemantics { contentDescription = said }) {
             Text(
                 s.speed?.let { f.speedValue(it) } ?: "–", Modifier.alignByBaseline(), maxLines = 1,
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp, lineHeight = 56.sp),
+                style = MaterialTheme.typography.displayLarge.copy(fontSize = 60.sp, lineHeight = 64.sp),
                 color = if (s.unsure || s.speed == null) muted else text,
             )
             Text(f.speedUnit, Modifier.alignByBaseline().padding(start = 6.dp), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1)
@@ -271,7 +271,7 @@ internal fun LiveFigures(live: LiveState, f: Formatter, text: Color, muted: Colo
 }
 
 /** The first column of the figures: the speed, and the distance under it. */
-private val FIRST = 132.dp
+private val FIRST = 148.dp
 
 /** The recording card's picture of the drive so far: the whole route, and where the vehicle is on it. */
 @Composable

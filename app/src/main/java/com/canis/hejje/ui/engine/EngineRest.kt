@@ -126,7 +126,7 @@ fun EngineRest(
         // The same gap as between any two sections (SectionTitle).
         Spacer(Modifier.height(28.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(colors.surfaceContainerLow)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainerLow)
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -271,7 +271,7 @@ fun MoodGraph(trip: EngineTrip, f: Formatter, /** The other graphs of the trip, 
             )
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh)
+                Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(14.dp)).background(colors.surfaceContainerHigh)
                     .clickable { picked = null; onMoment(null) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

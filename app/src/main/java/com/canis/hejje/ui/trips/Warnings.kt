@@ -54,7 +54,7 @@ internal fun WarningLine(obd: ObdLive?, unwritten: Boolean, modifier: Modifier =
         DriveWarning.ADAPTER_MISSING -> stringResource(R.string.drive_alert_missing)
     }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Drive.warnBack).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Drive.warnBack).padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(HejjeIcons.Warning, null, Modifier.size(16.dp), tint = Drive.warn)

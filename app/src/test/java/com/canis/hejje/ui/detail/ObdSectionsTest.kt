@@ -74,14 +74,22 @@ class ObdSectionsTest {
         val s = com.canis.hejje.domain.TripProcessor.process(sim.points, sim.points.first().t, sim.t + 25 * 60_000L)!!
         val t = com.canis.hejje.domain.StatsCalculator.compute(listOf(s))
         val c = com.canis.hejje.domain.Coverage.of(listOf(s), emptyList())
-        rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { TimeSection(t, Formatter(), c); StyleSection(t, Formatter(), emptyList(), seen = false) } } }
+        rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { TimeSection(t, Formatter(), c); StyleSection(t, Formatter(), emptyList(), seen = false, score = c.fluidity) } } }
         java.io.File("build/screens").mkdirs()
         java.io.File("build/screens/detail-no-gps.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         rule.onNodeWithText("GPS was missing for 25 min. Distance and times there are not known.").assertExists()
         rule.onNodeWithContentDescription("Moving 9 min, No GPS 25 min").assertExists()
         rule.onNodeWithText("Not measured: the GPS", substring = true).assertExists()
+        // The score is still an answer, but only about.
+        rule.onNodeWithText("≈ ", substring = true).assertExists()
+        rule.onNodeWithText("No hard acceleration", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun aDriveWithNothingToGoBy_hasNoFluidity() {
+        val sim = com.canis.hejje.domain.DriveSim().drive(600, 14f)
+        val t = com.canis.hejje.domain.StatsCalculator.compute(listOf(com.canis.hejje.domain.TripProcessor.process(sim.points, sim.points.first().t, sim.t)!!))
+        rule.setContent { HejjeTheme { Column(Modifier.verticalScroll(rememberScrollState())) { StyleSection(t, Formatter(), emptyList(), seen = false, score = com.canis.hejje.domain.Coverage.Score.NOT) } } }
         rule.onNodeWithText("Not measured").assertExists()
         rule.onNodeWithText("/ 100", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("No hard acceleration", substring = true).assertDoesNotExist()
     }
 }

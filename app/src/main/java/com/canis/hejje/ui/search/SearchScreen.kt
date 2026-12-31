@@ -414,7 +414,7 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
                 val dLat = d / 111_320.0
                 val dLon = d / (111_320.0 * cos(Math.toRadians(hit.lat)).coerceAtLeast(0.2))
                 TripMap(
-                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(RoundedCornerShape(14.dp)),
+                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(RoundedCornerShape(22.dp)),
                     bySpeed = false, circles = listOf(MapCircle(hit.lat, hit.lon, m.radius)), interactive = false,
                     description = hit.name,
                     focus = listOf(hit.lat - dLat to hit.lon - dLon, hit.lat + dLat to hit.lon + dLon),

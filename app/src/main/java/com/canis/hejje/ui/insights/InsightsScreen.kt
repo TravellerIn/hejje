@@ -333,7 +333,7 @@ fun InsightsScreen(
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.tab_insights)) {
+        HejjeTopBar(stringResource(R.string.tab_insights), titleStyle = MaterialTheme.typography.headlineMedium) {
             // Its text ends on the page's edge, as everything below does.
             if (onAnalyse != null && all.summaries.isNotEmpty()) TextButton(onClick = { onAnalyse(kind, back, who) }, Modifier.padding(end = 4.dp)) {
                 if (com.canis.hejje.ui.analyse.engineShown()) com.canis.hejje.ui.analyse.EngineFace(null, 38.dp) else Icon(HejjeIcons.Analyse, null, Modifier.size(20.dp))

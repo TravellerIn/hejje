@@ -1553,7 +1553,8 @@
     <string name="road_unknown">%1$s not known: in private places, off the road, not on the map, or not looked up yet.</string>
     <string name="percent_under">&lt;%1$d%%</string>
     <string name="land_title">The land you crossed</string>
-    <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, nothing is shown.</string>
+    <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, it says not named.</string>
+    <string name="land_unnamed">Not named</string>
     <string name="land_range">%1$s–%2$s %3$s</string>
     <string name="obd_code_maker">A code of the car’s maker. Its meaning differs from maker to maker, so it is not explained here.</string>
     <string name="obd_code_unknown">Not in Hejje’s list of standard codes.</string>

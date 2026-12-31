@@ -105,7 +105,7 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
             // The tiger sleeps where the vehicle stands. Right after a drive it lies down first.
             key(settings.parkedAt) {
                 val justNow = remember { System.currentTimeMillis() - settings.parkedAt in 0..JUST_NOW_MS }
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(mapHeight(210, .28f)).clip(RoundedCornerShape(26.dp)).background(Drive.window)) {
+                Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(mapHeight(210, .28f)).clip(RoundedCornerShape(22.dp)).background(Drive.window)) {
                     ParkedPreview(justNow, Modifier.fillMaxSize().clearAndSetSemantics {})
                     MapCredit(Modifier.align(Alignment.BottomEnd))
                     // Takes the taps, so the list scrolls over it. The row below says the same to a screen reader.
@@ -130,7 +130,7 @@ internal fun IdleCard(settings: SettingsData, parkedPlace: String?, f: Formatter
             )
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onSetUp).heightIn(min = 48.dp),
+                Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onSetUp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.summary_idle_setup), Modifier.weight(1f).padding(end = 6.dp), style = MaterialTheme.typography.titleSmall, color = Drive.text)
@@ -182,7 +182,7 @@ internal fun DriveCard(
         }
         // The drive so far on its map. It opens the live page and takes no fingers itself, so the list scrolls.
         val label = stringResource(R.string.live_open)
-        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(RoundedCornerShape(26.dp)).background(Drive.window)) {
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp).height(mapHeight(260, .3f) - if (driveWarning(obd) != null) 52.dp else 0.dp).clip(RoundedCornerShape(22.dp)).background(Drive.window)) {
             LivePreview(Modifier.fillMaxSize().clearAndSetSemantics {}, place)
             MapCredit(Modifier.align(Alignment.BottomEnd))
             Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onMap).semantics { contentDescription = label })

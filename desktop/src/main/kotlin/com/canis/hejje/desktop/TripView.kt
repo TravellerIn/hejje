@@ -398,7 +398,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         item(key = "speed") { TripSpeed(o.stats, chart, selected, pick, f, stringResource(R.string.detail_chart_description, f.speed(trip.avgMovingSpeed), f.speed(trip.maxSpeed))) }
         item(key = "elevation") { TripElevation(o.stats, chart, selected, pick, trip.baro, f) }
         if (ground.roads.isNotEmpty()) item(key = "roads") { RoadSection(ground.roads, f) }
-        if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, f) }
+        if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, trip.distanceM, f) }
         item(key = "style") {
             StyleSection(
                 o.stats, f, o.events, picked,

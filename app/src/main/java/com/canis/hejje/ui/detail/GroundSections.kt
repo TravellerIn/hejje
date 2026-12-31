@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -62,16 +63,30 @@ internal fun roadName(kind: String): Int = when (kind) {
     else -> R.string.road_small
 }
 
-/** The landscapes in the order they were crossed, each with where in the drive. */
+/** The landscapes in the order they were crossed, each with where in the drive. What has no name on the map says so: the shares are of the [whole] drive. */
 @Composable
-internal fun LandSection(lands: List<Extras.Crossed>, f: Formatter) {
+internal fun LandSection(lands: List<Extras.Crossed>, whole: Double, f: Formatter) {
     InfoTitle(stringResource(R.string.land_title), stringResource(R.string.land_note))
-    val total = lands.sumOf { it.toM - it.fromM }.coerceAtLeast(1.0)
+    val parts = remember(lands, whole) { withGaps(lands, whole) }
     // The same landscape crossed twice keeps its colour.
     val names = lands.map { it.name }.distinct()
     val colours = LocalPalette.current.let { listOf(it.steps[3], it.kinds[2], it.steps[1], it.night, it.kinds[3]) }
+    val blank = MaterialTheme.colorScheme.surfaceContainerHighest
+    val total = parts.sumOf { it.toM - it.fromM }.coerceAtLeast(1.0)
     ShareBars(
-        lands.map { ((it.toM - it.fromM) / total).toFloat() }, label = { lands[it].name }, colours = lands.map { colours[names.indexOf(it.name) % colours.size] },
-        value = { stringResource(R.string.land_range, f.whole(lands[it].fromM), f.whole(lands[it].toM), f.distanceUnit) },
+        parts.map { ((it.toM - it.fromM) / total).toFloat() }, label = { parts[it].name.ifEmpty { stringResource(R.string.land_unnamed) } },
+        colours = parts.map { if (it.name.isEmpty()) blank else colours[names.indexOf(it.name) % colours.size] },
+        value = { stringResource(R.string.land_range, f.whole(parts[it].fromM), f.whole(parts[it].toM), f.distanceUnit) },
     )
+}
+
+/** [lands] with what lies between them, before and after, as parts without a name. Under a kilometre is the map's own roughness. */
+internal fun withGaps(lands: List<Extras.Crossed>, whole: Double): List<Extras.Crossed> = buildList {
+    var at = 0.0
+    for (l in lands) {
+        if (l.fromM - at >= 1_000) add(Extras.Crossed("", at, l.fromM))
+        add(l)
+        at = l.toM
+    }
+    if (whole - at >= 1_000) add(Extras.Crossed("", at, whole))
 }

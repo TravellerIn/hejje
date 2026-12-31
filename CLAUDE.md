@@ -19,9 +19,9 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 ## Look
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
-- Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`) before making new ones.
+- Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`, and in `Shaped`: `PageHead`, `RowOf`, `ListRow`, `ShapeMark`, `MainButton`, `TonalButton`) before making new ones. Every page is made of them.
 - One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
-- The top card on Trips keeps its map. Nothing weekly on it: the week is on the widget.
+- The top card on Trips keeps its map. Nothing weekly on it: the week is on the widgets.
 - Shares of a whole (speed, RPM, roads, land) are one bar and under it a list with colour, name, share and value.
 
 ## Trip maps
@@ -38,7 +38,8 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
 - The route's line is there from the first moment; the map comes in behind it. On a round trip the two flags lean apart.
 - The trip page is a sheet over the map (`PullSheet`) with three views: mostly trip, both (a trip opens so), and mostly map with only the trip's name. A tap on the handle goes through them. The map never changes size while it moves.
-- Tapping or dragging any graph moves the map to that place.
+- Tapping or dragging any graph moves the map to that place. The graph stays under the finger: only the sheet's top edge moves.
+- Fluidity is said with ≈ where less was measured, and "Not measured" only where nothing usable was, with the reason.
 - Order on it: name, date and vehicle, six figures, tags, note, timeline, Compared to usual, Wildlife, speed, elevation, Road details, The land you crossed, style, car, route, engine. Never change the order of a page unless asked to.
 - Nothing heavy while a trip opens: work off the main thread, few corners in the night's outline.
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
@@ -61,7 +62,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Waiting, found and nothing found are three things. No answer (an `IOException`) is never "nothing found". What is not known is not shown.
 - A saved result goes only when a new one is there in full, also after a trim, split or join.
 - Raise `Extras.VERSION` only when results of before are wrong: every trip is then looked up again.
-- Landscapes only from 100 km on, and only where they change. No rock, soil, river basins, paved or unpaved, speed limits or tolls: no source is good enough.
+- Landscapes only from 100 km on, and only where they change. What has no name on that map is a part of its own, "Not named". No rock, soil, river basins, paved or unpaved, speed limits or tolls: no source is good enough.
 - Fault codes come with the app (`codes.txt`). A maker's own code is said to be one, never guessed.
 
 ## Moments

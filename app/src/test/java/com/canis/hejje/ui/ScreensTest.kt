@@ -767,7 +767,7 @@ class ScreensTest {
         rule.waitUntil(20_000) { rule.onAllNodesWithContentDescription("Remove from saved", substring = true).fetchSemanticsNodes().isNotEmpty() }
         // The page now goes by its name, which can be changed; removing it can be undone.
         rule.onNodeWithText("Gate to junction").assertExists()
-        rule.onNodeWithText("Rename").performClick()
+        rule.onNodeWithContentDescription("Rename").performClick()
         rule.waitUntil(20_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasSetTextAction()).performTextReplacement("Gate to signal")
         rule.onNodeWithText("Save").performClick()

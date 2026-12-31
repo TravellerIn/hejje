@@ -58,10 +58,12 @@ import com.canis.hejje.recording.CarBluetooth
 import com.canis.hejje.recording.Health
 import com.canis.hejje.recording.HealthId
 import com.canis.hejje.recording.PhoneMaker
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.labelRes
 import com.canis.hejje.ui.settings.rememberCarLinker
@@ -160,10 +162,10 @@ fun OnboardingScreen() {
                     Wordmark(MaterialTheme.typography.displaySmall, palette.accent)
                     Spacer(Modifier.height(20.dp))
                 } else {
-                    Icon(st.icon, null, Modifier.size(56.dp), tint = palette.accent)
+                    ShapeMark(st.icon, blob = Blob.COOKIE, size = 112.dp, back = MaterialTheme.colorScheme.primaryContainer, ink = MaterialTheme.colorScheme.onPrimaryContainer)
                     Spacer(Modifier.height(24.dp))
                 }
-                Text(stringResource(ph.title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+                Text(stringResource(ph.title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(12.dp))
                 Text(stringResource(ph.body), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 if (ph.fix == HealthId.BLUETOOTH_PERMISSION) {

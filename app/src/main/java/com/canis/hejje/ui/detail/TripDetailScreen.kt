@@ -596,7 +596,7 @@ fun TripDetailScreen(
                         TripElevation(stats, chart, selected, pick, trip.baro, f)
                     }
                     if (ground.roads.isNotEmpty()) item(key = "roads") { RoadSection(ground.roads, f) }
-                    if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, f) }
+                    if (Extras.long(trip.distanceM) && ground.lands.isNotEmpty()) item(key = "land") { LandSection(ground.lands, trip.distanceM, f) }
                     item(key = "style") {
                         val vehicle = state.settings.vehicle(trip.vehicleId)
                         val events = remember(state.segments, vehicle) { if (trip.passenger || vehicle.unset) emptyList() else HardEvents.of(state.segments, vehicle) }

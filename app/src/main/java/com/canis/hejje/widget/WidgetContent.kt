@@ -228,7 +228,7 @@ fun ParkedContent(d: WidgetData) {
 private fun Shape(back: Int, action: Action, says: String, content: @Composable () -> Unit) {
     Box(GlanceModifier.fillMaxSize().clickable(action).semantics { contentDescription = says }, contentAlignment = Alignment.Center) {
         Image(ImageProvider(back), null, GlanceModifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        Column(GlanceModifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
+        Column(GlanceModifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
     }
 }
 

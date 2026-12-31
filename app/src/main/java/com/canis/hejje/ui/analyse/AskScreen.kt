@@ -155,7 +155,7 @@ fun AskScreen(vm: AnalyseViewModel, onBack: (() -> Unit)?, toTrip: (Long) -> Uni
     val unpinned = stringResource(R.string.ask_unpinned)
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        HejjeTopBar(stringResource(R.string.analyse_title), onBack) {
+        HejjeTopBar(stringResource(R.string.analyse_title), onBack, MaterialTheme.typography.headlineMedium) {
             IconButton(onClick = onPinned) { Icon(HejjeIcons.Pushpin, stringResource(R.string.ask_pinned)) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(HejjeIcons.More, stringResource(R.string.action_more)) }
