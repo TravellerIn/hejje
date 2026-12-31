@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,8 +73,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.TripRepository
@@ -331,8 +329,8 @@ val TileShape = RoundedCornerShape(6.dp)
  */
 @Composable
 fun StatRow(modifier: Modifier = Modifier, first: Boolean = true, last: Boolean = true, content: @Composable RowScope.() -> Unit) {
-    val top = if (first) 20.dp else 6.dp
-    val bottom = if (last) 20.dp else 6.dp
+    val top = if (first) 22.dp else 6.dp
+    val bottom = if (last) 22.dp else 6.dp
     Row(
         modifier.fillMaxWidth().padding(top = if (first) 12.dp else 3.dp).height(IntrinsicSize.Min).clip(RoundedCornerShape(top, top, bottom, bottom)),
         horizontalArrangement = Arrangement.spacedBy(3.dp), content = content,
@@ -355,31 +353,22 @@ val LocalRowGroup = staticCompositionLocalOf { false }
 @Composable
 fun RowGroup(modifier: Modifier = Modifier, inset: Dp = ScreenPadding, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalRowGroup provides true) {
-        Column(modifier.padding(horizontal = inset).fillMaxWidth().clip(RoundedCornerShape(24.dp)), verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
+        Column(modifier.padding(horizontal = inset).fillMaxWidth().clip(CardShape), verticalArrangement = Arrangement.spacedBy(3.dp)) { content() }
     }
 
 /** The ground of one row: a tile of a [RowGroup], or one on its own, [inset] from the page's edge. */
 @Composable
-fun Modifier.rowTile(inset: Dp = ScreenPadding): Modifier {
+fun Modifier.rowTile(inset: Dp = ScreenPadding, back: Color = MaterialTheme.colorScheme.surfaceContainerLow): Modifier {
     val grouped = LocalRowGroup.current
     return (if (grouped) this else padding(horizontal = inset, vertical = 4.dp)).fillMaxWidth()
-        .clip(RoundedCornerShape(if (grouped) 6.dp else 20.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .clip(if (grouped) TileShape else CardShape).background(back)
 }
 
 /** A row that opens something: a mark, its name with a line below, and what stands at its end. */
 @Composable
-fun LinkRow(title: String, summary: String? = null, icon: ImageVector? = null, end: String? = null, chevron: Boolean = true, inset: Dp = ScreenPadding, onClick: () -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.rowTile(inset).clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (icon != null) Icon(icon, null, Modifier.size(24.dp), tint = muted)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = muted)
-        }
+fun LinkRow(title: String, summary: String? = null, icon: ImageVector? = null, end: String? = null, chevron: Boolean = true, inset: Dp = ScreenPadding, blob: Blob = Blob.SQUARE, onClick: () -> Unit) = ListRow(
+    title, summary, icon?.let { { ShapeMark(it, blob = blob) } }, inset, onClick = onClick, end = {
         if (end != null) Text(end, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText)
-        if (chevron) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = muted)
-    }
-}
+        if (chevron) Chevron()
+    },
+)

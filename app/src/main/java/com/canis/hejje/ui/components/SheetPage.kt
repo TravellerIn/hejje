@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -133,7 +132,7 @@ fun SheetPage(
         }
         Surface(
             Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = colors.background, shadowElevation = 4.dp,
+            shape = SheetShape, color = colors.background, shadowElevation = 4.dp,
         ) {
             LazyColumn(
                 Modifier.fillMaxSize().onlyHeadWhenDown(sheet, headPx, colors.background), list,
@@ -143,12 +142,12 @@ fun SheetPage(
                     Column(Modifier.fillMaxWidth().onSizeChanged { headPx = it.height }) {
                         val pull = stringResource(if (sheet.rest == PullSheet.Stop.UP) R.string.sheet_less else more)
                         Box(
-                            Modifier.align(Alignment.CenterHorizontally).size(64.dp, 24.dp)
+                            Modifier.align(Alignment.CenterHorizontally).size(96.dp, 28.dp)
                                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {
                                     sheet.go(if (sheet.rest == PullSheet.Stop.MIDDLE) PullSheet.Stop.UP else PullSheet.Stop.MIDDLE)
                                 }.semantics { contentDescription = pull },
                             contentAlignment = Alignment.TopCenter,
-                        ) { Box(Modifier.padding(top = 8.dp).size(32.dp, 4.dp).clip(CircleShape).background(colors.outlineVariant)) }
+                        ) { Box(Modifier.padding(top = 12.dp).size(44.dp, 5.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = .55f))) }
                         head()
                     }
                 }

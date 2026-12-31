@@ -8,6 +8,8 @@
     <color name="widget_card">#FCFAF7</color>
     <color name="widget_card_edge">#14000000</color>
     <color name="widget_text">#1C1711</color>
+    <color name="widget_week">#FFDBCB</color>
+    <color name="widget_parked">#BFEBE6</color>
     <!-- While recording the widget is dark in both themes, like the app's drive card. -->
     <color name="widget_drive">#1D1915</color>
     <color name="widget_drive_edge">#14FFFFFF</color>

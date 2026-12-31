@@ -17,8 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,9 +53,11 @@ import com.canis.hejje.domain.Animal
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Gpx
 import com.canis.hejje.ui.components.AnimalIcons
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
@@ -173,11 +173,11 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
                     for (a in row) {
                         val on = a == animal
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton) { haptics.tick(); animal = a }.padding(vertical = 4.dp),
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).selectable(on, role = Role.RadioButton) { haptics.tick(); animal = a }.padding(vertical = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = if (on) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (on) colors.surface else colors.onSurface) {
-                                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(AnimalIcons.icon(a), null, Modifier.size(28.dp)) }
+                            Surface(shape = Blob.FLOWER.shape, color = if (on) colors.primary else colors.surfaceContainerHigh, contentColor = if (on) colors.onPrimary else colors.onSurface) {
+                                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { Icon(AnimalIcons.icon(a), null, Modifier.size(28.dp)) }
                             }
                             Text(
                                 stringResource(AnimalIcons.label(a)), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -188,7 +188,7 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
                     repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it.take(30) }, Modifier.weight(1f), label = { Text(stringResource(R.string.sighting_name)) }, singleLine = true, shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(name, { name = it.take(30) }, Modifier.weight(1f), label = { Text(stringResource(R.string.sighting_name)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
                     Spacer(Modifier.size(8.dp))
                     IconButton(onClick = { haptics.tick(); count-- }, enabled = count > 1) { Icon(HejjeIcons.Minus, stringResource(R.string.sighting_fewer), Modifier.size(20.dp)) }
                     val many = stringResource(R.string.sighting_count, count)
@@ -199,12 +199,12 @@ fun SightingScreen(tripId: Long, id: Long, onBack: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (old != null) TextButton(onClick = { haptics.confirm(); vm.remove(old) { back -> undo.offer(msgRemoved) { back() }; onBack() } }) { Text(stringResource(R.string.action_delete), color = colors.error) }
-                Button(
+                MainButton(
                     onClick = {
                         haptics.confirm()
                         vm.save(SightingEntity(old?.id ?: 0, animal.name, name.trim().ifEmpty { null }, count, lat, lon, time, old?.createdAt ?: System.currentTimeMillis())) { undo.show(msgSaved); onBack() }
                     },
-                    Modifier.weight(1f).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = colors.onSurface, contentColor = colors.surface),
+                    Modifier.weight(1f)
                 ) { Text(stringResource(R.string.action_save)) }
             }
         }

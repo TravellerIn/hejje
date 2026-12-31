@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -35,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDateRangePickerState
@@ -78,15 +77,20 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.TripNear
 import com.canis.hejje.domain.TripSearch
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalGarage
 import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RouteThumb
 import com.canis.hejje.ui.components.RowGroup
+import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.TripVehicleIcon
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rowTile
@@ -134,11 +138,11 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                 startItems(start, vm)
             } else {
                 if (map == null && text.trim().length >= 2) item(key = "ask-map") {
-                    Suggestion(HejjeIcons.Pin, stringResource(R.string.search_map_row, text.trim())) { search() }
+                    RowGroup(Modifier.padding(top = 8.dp)) { Suggestion(HejjeIcons.Pin, stringResource(R.string.search_map_row, text.trim())) { search() } }
                 }
                 map?.let { m -> item(key = "map") { MapFound(m, f, vm::allowLookup, vm::pickPlace, vm::pickRadius) } }
                 if (moments.isNotEmpty()) item(key = "moments") {
-                    Header(pluralStringResource(R.plurals.moment_count, moments.size, moments.size), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 8.dp))
+                    Header(pluralStringResource(R.plurals.moment_count, moments.size, moments.size), Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp))
                     var all by rememberSaveable(text) { mutableStateOf(false) }
                     RowGroup {
                         (if (all) moments else moments.take(MOST_MOMENTS)).forEach { MomentFound(it, f, today) { id -> vm.remember(); onTrip(id) } }
@@ -149,16 +153,16 @@ fun SearchScreen(onBack: () -> Unit, onTrip: (Long) -> Unit) {
                     Text(
                         if (rows.isEmpty()) stringResource(R.string.search_none) else pluralStringResource(R.plurals.trip_count, rows.size, rows.size),
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 4.dp)
+                        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)
                             .semantics { heading(); liveRegion = LiveRegionMode.Polite },
                     )
-                    if (rows.isEmpty() && filters.any) OutlinedButton(onClick = vm::clearFilters, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
+                    if (rows.isEmpty() && filters.any) TonalButton(onClick = vm::clearFilters, Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp)) {
                         Text(stringResource(R.string.search_clear_filters))
                     }
                 }
                 val words = TripSearch.parse(text, today, f.miles).words.filter { it.length >= 2 && it !in TripSearch.JOINERS }
-                items(rows, key = { it.trip.trip.id }) { row ->
-                    ResultRow(row, words, map?.hit?.name.orEmpty(), f, today) { vm.remember(); onTrip(row.trip.trip.id) }
+                itemsIndexed(rows, key = { _, it -> it.trip.trip.id }) { i, row ->
+                    RowOf(i, rows.size) { ResultRow(row, words, map?.hit?.name.orEmpty(), f, today) { vm.remember(); onTrip(row.trip.trip.id) } }
                 }
             }
         }
@@ -170,29 +174,21 @@ private const val MOST_MOMENTS = 5
 /** What was marked, when and what was written to it; it opens the trip it was on. */
 @Composable
 private fun MomentFound(m: FoundMoment, f: Formatter, today: LocalDate, onTrip: (Long) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val kind = MomentIcons.label(m.moment.kind)
-    Row(
-        Modifier.rowTile().then(if (m.trip != null) Modifier.clickable { onTrip(m.trip.id) } else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        MomentMark(m.moment.kind, 40.dp)
-        Column(Modifier.weight(1f)) {
-            Text(m.moment.name.ifEmpty { kind }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(kind.takeIf { m.moment.name.isNotEmpty() }, f.dayLabel(Insights.dayOf(m.moment.time, ZoneId.systemDefault()), today) + ", " + f.time(m.moment.time)).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium, color = muted,
-            )
-            if (m.moment.note.isNotEmpty()) Text(m.moment.note, style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (m.trip != null) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = muted)
-    }
+    ListRow(
+        m.moment.name.ifEmpty { kind },
+        listOfNotNull(
+            listOfNotNull(kind.takeIf { m.moment.name.isNotEmpty() }, f.dayLabel(Insights.dayOf(m.moment.time, ZoneId.systemDefault()), today) + ", " + f.time(m.moment.time)).joinToString(" · "),
+            m.moment.note.ifEmpty { null },
+        ).joinToString("\n"),
+        { MomentMark(m.moment.kind) }, end = if (m.trip != null) ({ Chevron() }) else null, onClick = if (m.trip != null) ({ onTrip(m.trip.id) }) else null,
+    )
 }
 
 @Composable
 private fun SearchField(text: String, onText: (String) -> Unit, onBack: () -> Unit, onSearch: () -> Unit, focus: FocusRequester) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).height(56.dp).clip(RoundedCornerShape(28.dp))
+        Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 8.dp).height(56.dp).clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -317,29 +313,22 @@ private fun LazyListScope.startItems(start: StartState, vm: SearchViewModel) {
                 TextButton(onClick = vm::forgetRecent) { Text(stringResource(R.string.action_clear)) }
             }
         }
-        items(start.recent, key = { "recent-$it" }) { Suggestion(HejjeIcons.History, it) { pick(it) } }
+        itemsIndexed(start.recent, key = { _, it -> "recent-$it" }) { i, it -> RowOf(i, start.recent.size) { Suggestion(HejjeIcons.History, it) { pick(it) } } }
     }
     if (start.places.isNotEmpty()) {
-        item(key = "places-head") { Header(stringResource(R.string.search_places), Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 4.dp)) }
-        items(start.places, key = { "place-$it" }) { Suggestion(HejjeIcons.Pin, it) { pick(it) } }
+        item(key = "places-head") { Header(stringResource(R.string.search_places), Modifier.padding(horizontal = ScreenPadding).padding(top = 28.dp, bottom = 8.dp)) }
+        itemsIndexed(start.places, key = { _, it -> "place-$it" }) { i, it -> RowOf(i, start.places.size) { Suggestion(HejjeIcons.Pin, it) { pick(it) } } }
     }
 }
 
 @Composable
 private fun Header(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.semantics { heading() })
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = modifier.semantics { heading() })
 }
 
 @Composable
 private fun Suggestion(icon: ImageVector, text: String, onClick: () -> Unit) {
-    Row(
-        Modifier.rowTile().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(16.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
+    ListRow(text, null, { ShapeMark(icon) }, lines = 1, onClick = onClick)
 }
 
 @Composable
@@ -425,7 +414,7 @@ private fun MapFound(m: MapSearch, f: Formatter, onAllow: () -> Unit, onPlace: (
                 val dLat = d / 111_320.0
                 val dLon = d / (111_320.0 * cos(Math.toRadians(hit.lat)).coerceAtLeast(0.2))
                 TripMap(
-                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(RoundedCornerShape(12.dp)),
+                    m.routes, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp).clip(RoundedCornerShape(14.dp)),
                     bySpeed = false, circles = listOf(MapCircle(hit.lat, hit.lon, m.radius)), interactive = false,
                     description = hit.name,
                     focus = listOf(hit.lat - dLat to hit.lon - dLon, hit.lat + dLat to hit.lon + dLon),

@@ -3,7 +3,6 @@ package com.canis.hejje.ui.detail
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,10 +11,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -31,19 +30,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.Moment
 import com.canis.hejje.domain.Moments
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.MomentIcons
-import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
 
 /**
  * What a moment was, or a parked stop ([moment] is null then): one of the kinds, one of the user's own words from
@@ -67,15 +73,25 @@ internal fun MomentSheet(
         Column(Modifier.imePadding().verticalScroll(rememberScrollState()).padding(horizontal = ScreenPadding).padding(bottom = 24.dp)) {
             Text(stringResource(R.string.moment_what), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             Text(whenWhere, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-            FlowRow(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (k in Moments.KINDS + words) Pick(
-                    selected = !other && kind == k, onClick = { other = false; kind = if (kind == k && !other) Moments.UNSAID else k },
-                    label = { Text(MomentIcons.label(k)) }, leadingIcon = { Icon(MomentIcons.of(k), null, Modifier.size(20.dp)) },
-                )
-                Pick(
-                    selected = other, onClick = { other = !other; kind = Moments.UNSAID }, label = { Text(stringResource(R.string.moment_other)) },
-                    leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(20.dp)) },
-                )
+            // Four beside each other, each kind in its own shape.
+            val all: List<String?> = Moments.KINDS + words + null
+            Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+                for (row in all.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (k in row) {
+                        val on = if (k == null) other else !other && kind == k
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).selectable(on, role = Role.Checkbox) {
+                                if (k == null) { other = !other; kind = Moments.UNSAID } else { val same = kind == k && !other; other = false; kind = if (same) Moments.UNSAID else k }
+                            }.padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (k != null) MomentMark(k, 60.dp, on)
+                            else ShapeMark(HejjeIcons.Plus, blob = Blob.COOKIE, size = 60.dp, back = if (on) colors.primary else colors.surfaceContainerHigh, ink = if (on) colors.onPrimary else colors.onSurface)
+                            Text(if (k != null) MomentIcons.label(k) else stringResource(R.string.moment_other), style = MaterialTheme.typography.labelMedium, color = colors.onSurface, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
             if (other) {
                 OutlinedTextField(
@@ -92,7 +108,7 @@ internal fun MomentSheet(
                 Spacer(Modifier.weight(1f))
                 TextButton(onDismiss) { Text(stringResource(R.string.action_cancel), color = colors.onSurfaceVariant) }
                 // A moment may stay unsaid; a stop is only worth keeping once something was said.
-                Button({ onSave(kind.trim(), name.trim(), note.trim()) }, Modifier.heightIn(min = 48.dp), enabled = if (other) kind.isNotBlank() else moment != null || kind.isNotBlank() || name.isNotBlank() || note.isNotBlank()) {
+                MainButton({ onSave(kind.trim(), name.trim(), note.trim()) }, Modifier.heightIn(min = 48.dp), enabled = if (other) kind.isNotBlank() else moment != null || kind.isNotBlank() || name.isNotBlank() || note.isNotBlank()) {
                     Text(stringResource(R.string.action_save))
                 }
             }

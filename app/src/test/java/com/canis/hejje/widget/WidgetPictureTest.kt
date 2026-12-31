@@ -13,6 +13,7 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,25 +22,24 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** The home screen widget, parked and recording, light and dark, at the sizes launchers give it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WidgetPictureTest {
-    private class Preview(val d: WidgetData) : GlanceAppWidget() {
+    private class Preview(val d: WidgetData, val look: @androidx.compose.runtime.Composable (WidgetData) -> Unit) : GlanceAppWidget() {
         override val sizeMode = SizeMode.Exact // draws each layout at a real size
-        override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { WidgetContent(d) }
+        override suspend fun provideGlance(context: Context, id: GlanceId) = provideContent { look(d) }
     }
 
-    private val parked = WidgetData("46.4", "km", "4 trips · 2 h 36 min on the road", "4 trips · 2 h 36 min", "Parked at Home HSR · 10 h ago", null)
+    private val parked = WidgetData("46.4", "km", "4 trips · 2 h 36 min on the road", "4 trips · 2 h 36 min", "Parked at Home HSR · 10 h ago", null, WidgetSpot("Home HSR", "Parked 10 h ago"))
     private val driving = parked.copy(live = WidgetLive("12.8", "km", "24 min · 07:42", "Recording", "GPS ●●●○  OBD ●●●●"))
 
-    private fun draw(name: String, d: WidgetData, w: Int, h: Int, night: Boolean) {
+    private fun draw(name: String, d: WidgetData, w: Int, h: Int, night: Boolean, look: @androidx.compose.runtime.Composable (WidgetData) -> Unit = { WidgetContent(it) }) {
         RuntimeEnvironment.setQualifiers(if (night) "+night" else "+notnight")
         val context: Context = ApplicationProvider.getApplicationContext()
-        val views = runBlocking { Preview(d).compose(context, size = DpSize(w.dp, h.dp)) }
+        val views = runBlocking { Preview(d, look).compose(context, size = DpSize(w.dp, h.dp)) }
         val density = context.resources.displayMetrics.density
         val pw = (w * density).toInt()
         val ph = (h * density).toInt()
@@ -66,6 +66,11 @@ class WidgetPictureTest {
             draw("drive-wide", driving, 340, 157, night)
             draw("drive-card", driving, 340, 230, night)
             draw("drive-small", driving, 170, 170, night)
+            draw("week-only", parked, 340, 80, night) { WeekContent(it) }
+            draw("start-only", parked, 160, 160, night) { DriveContent(it) }
+            draw("stop-only", driving, 160, 160, night) { DriveContent(it) }
+            draw("parked-only", parked, 160, 160, night) { ParkedContent(it) }
+            draw("parked-none", parked.copy(spot = null), 130, 150, night) { ParkedContent(it) }
         }
     }
 }

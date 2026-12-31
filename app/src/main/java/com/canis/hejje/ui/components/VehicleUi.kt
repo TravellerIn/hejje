@@ -2,15 +2,11 @@ package com.canis.hejje.ui.components
 
 import android.content.Context
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -90,10 +86,10 @@ fun VehicleIcon(kind: VehicleKind, modifier: Modifier = Modifier, passenger: Boo
     Icon(if (passenger) HejjeIcons.Passenger else kind.icon, null, modifier.size(size), tint = tint)
 }
 
-/** The icon on a soft orange disc, for lists. */
+/** The icon in its shape, for lists: orange for a car, teal for what has two wheels. */
 @Composable
 fun VehicleBadge(kind: VehicleKind, modifier: Modifier = Modifier, passenger: Boolean = false, size: Dp = 40.dp) {
-    Box(modifier.size(size).clip(CircleShape).background(LocalPalette.current.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        VehicleIcon(kind, passenger = passenger, size = size * 0.55f)
-    }
+    val colors = MaterialTheme.colorScheme
+    val car = kind == VehicleKind.CAR || passenger
+    ShapeMark(if (passenger) HejjeIcons.Passenger else kind.icon, modifier, if (car) Blob.GEM else Blob.CLOVER, size, if (car) colors.primaryContainer else colors.secondaryContainer, if (car) colors.onPrimaryContainer else colors.onSecondaryContainer)
 }

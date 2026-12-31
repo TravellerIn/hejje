@@ -823,7 +823,20 @@
     <string name="onboarding_skip">Skip for now</string>
 
     <!-- Widget -->
-    <string name="widget_label" tools:ignore="UnusedResources">Hejje: this week</string>
+    <string name="widget_label">Hejje: week and drive</string>
+    <string name="widget_week_label">Hejje: this week</string>
+    <string name="widget_week_description">This week’s distance, trips and time on the road</string>
+    <string name="widget_drive_label">Hejje: start or stop a drive</string>
+    <string name="widget_drive_description">Start a drive with one tap, and stop it</string>
+    <string name="widget_parked_label">Hejje: parked car</string>
+    <string name="widget_parked_description">Where you parked, and how long ago</string>
+    <string name="widget_parked_none">No parked place yet</string>
+    <string name="widget_parked_ago">Parked %1$s</string>
+    <string name="settings_home">Home screen</string>
+    <string name="widget_add">Add a widget</string>
+    <string name="widget_add_summary">This week, start a drive, parked car, or all of them in one</string>
+    <string name="tile_add">Add the Record drive tile</string>
+    <string name="tile_add_summary">Start and stop a drive from quick settings</string>
     <string name="widget_description">This week’s distance, where you parked, and Start or Stop drive</string>
 
     <string name="channel_backup">Backup problems</string>
@@ -1657,4 +1670,10 @@
     <string name="logbook_failed">The logbook could not be saved</string>
     <string name="logbook_reading">Reading trip %1$d of %2$d</string>
     <string name="logbook_below">%1$d of %2$d trips in this time</string>
+    <plurals name="health_checked">
+        <item quantity="one">%1$d of %2$d check is fine</item>
+        <item quantity="other">%1$d of %2$d checks are fine</item>
+    </plurals>
+    <string name="obd_adapters">Adapters</string>
+    <string name="obd_while_driving">While driving</string>
 </resources>

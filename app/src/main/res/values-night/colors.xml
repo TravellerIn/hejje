@@ -5,4 +5,6 @@
     <color name="widget_card">#1D1915</color>
     <color name="widget_card_edge">#10FFFFFF</color>
     <color name="widget_text">#EFEAE6</color>
+    <color name="widget_week">#6E2A06</color>
+    <color name="widget_parked">#10504B</color>
 </resources>

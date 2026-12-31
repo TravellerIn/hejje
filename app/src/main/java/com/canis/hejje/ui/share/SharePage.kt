@@ -24,9 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,12 +50,15 @@ import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import com.canis.hejje.R
 import com.canis.hejje.domain.Formatter
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.Segments
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.settings.SwitchRow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +117,7 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
                     }
                     Note(stringResource(if (cut) R.string.share_note_cut else R.string.share_note))
                     val ready = picture
-                    Button(onClick = { if (ready != null) scope.launch { runCatching { shareFile(context, "$file.png", "image/png", shareTitle) { ready.compress(Bitmap.CompressFormat.PNG, 100, it) } }.onFailure { undo.show(failed) } } }, Wide, enabled = ready != null && map != null) {
+                    MainButton(onClick = { if (ready != null) scope.launch { runCatching { shareFile(context, "$file.png", "image/png", shareTitle) { ready.compress(Bitmap.CompressFormat.PNG, 100, it) } }.onFailure { undo.show(failed) } } }, Wide, enabled = ready != null && map != null) {
                         Icon(HejjeIcons.Share, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_send_picture))
                     }
                 }
@@ -150,8 +151,8 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
                     Preview(page, TripReport.WIDTH.toFloat() / TripReport.HEIGHT, !asked, R.string.share_pdf_description)
                     if (asked && map == null) Note(stringResource(R.string.share_no_map))
                     Note(stringResource(if (cut) R.string.share_pdf_note_cut else R.string.share_pdf_note))
-                    Button(onClick = { save.launch("$file.pdf") }, Wide, enabled = asked) { Icon(HejjeIcons.Download, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_save_pdf)) }
-                    FilledTonalButton(onClick = {
+                    MainButton(onClick = { save.launch("$file.pdf") }, Wide, enabled = asked) { Icon(HejjeIcons.Download, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_save_pdf)) }
+                    TonalButton(onClick = {
                         val c = content
                         if (c != null) scope.launch { runCatching { shareFile(context, "$file.pdf", "application/pdf", shareTitle) { TripReport.write(context, c, f, it, map) } }.onFailure { undo.show(failed) } }
                     }, Wide, enabled = asked) { Icon(HejjeIcons.Share, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_send_pdf)) }
@@ -159,7 +160,7 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
                 else -> {
                     Text(stringResource(R.string.share_gpx_about), Modifier.padding(horizontal = ScreenPadding), style = MaterialTheme.typography.bodyLarge)
                     if (cut) Note(stringResource(R.string.share_gpx_cut))
-                    Button(onClick = onGpx, Wide) { Icon(HejjeIcons.Download, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_save_gpx)) }
+                    MainButton(onClick = onGpx, Wide) { Icon(HejjeIcons.Download, null, Modifier.padding(end = 8.dp)); Text(stringResource(R.string.share_save_gpx)) }
                 }
             }
         }
@@ -168,7 +169,7 @@ fun SharePage(card: ShareCard.Content?, report: suspend () -> TripReport.Content
 
 private const val PDF = 0
 private const val PICTURE = 1
-private val Wide = Modifier.padding(horizontal = ScreenPadding).fillMaxWidth().heightIn(min = 56.dp)
+private val Wide = Modifier.padding(horizontal = ScreenPadding).fillMaxWidth()
 
 @Composable
 private fun Note(text: String) = Text(text, Modifier.padding(horizontal = ScreenPadding), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -177,7 +178,7 @@ private fun Note(text: String) = Text(text, Modifier.padding(horizontal = Screen
 @Composable
 private fun Preview(picture: Bitmap?, ratio: Float, waiting: Boolean, description: Int) {
     val text = stringResource(description)
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CardShape
     Box(
         Modifier.padding(horizontal = ScreenPadding).fillMaxWidth().aspectRatio(ratio).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).semantics { contentDescription = text },

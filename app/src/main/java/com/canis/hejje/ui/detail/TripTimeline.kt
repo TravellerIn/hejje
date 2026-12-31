@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,20 +20,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
 import com.canis.hejje.domain.Formatter
@@ -43,11 +39,12 @@ import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.TimelineEntry
 import com.canis.hejje.domain.TimelineEntry.Kind
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.MomentMark
 import com.canis.hejje.ui.components.PulsingDot
-import com.canis.hejje.ui.map.Flags
-import com.canis.hejje.ui.map.rememberFlags
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -135,8 +132,9 @@ internal fun TripTimeline(
     }
 }
 
-private val TIME_WIDTH = 50.dp
-private val RAIL_WIDTH = 34.dp
+private val TIME_WIDTH = 48.dp
+private val RAIL_WIDTH = 40.dp
+private val MARK = 40.dp
 
 @Composable
 private fun PointRow(
@@ -158,15 +156,15 @@ private fun PointRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            f.time(p.time), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium),
+            f.time(p.time), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             modifier = Modifier.width(TIME_WIDTH),
         )
         Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
-            Rail(top = !first, bottom = !last)
+            Rail(top = !first, bottom = !last, dotted = p.kind == Kind.PARKED || p.kind == Kind.UNRECORDED)
             if (ongoing && p.kind == Kind.END) PulsingDot() else Marker(p.kind)
         }
-        Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2)
+        Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onName != null) {
@@ -180,14 +178,14 @@ private fun MomentRow(m: Moment, last: Boolean, f: Formatter, onClick: () -> Uni
     Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button },
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(f.time(m.time), style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium), modifier = Modifier.width(TIME_WIDTH))
+    Text(f.time(m.time), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.width(TIME_WIDTH))
     Box(Modifier.width(RAIL_WIDTH).fillMaxHeight(), contentAlignment = Alignment.Center) {
         Rail(top = true, bottom = !last)
-        MomentMark(m.kind, 34.dp)
+        MomentMark(m.kind, MARK)
     }
-    Column(Modifier.weight(1f).padding(start = 10.dp, top = 10.dp, bottom = 10.dp)) {
+    Column(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp, bottom = 10.dp)) {
         val kind = MomentIcons.label(m.kind)
-        Text(m.name.ifEmpty { kind }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), maxLines = 2)
+        Text(m.name.ifEmpty { kind }, style = MaterialTheme.typography.titleSmall, maxLines = 2)
         val under = listOfNotNull(kind.takeIf { m.name.isNotEmpty() && m.kind.isNotEmpty() }, m.note.ifEmpty { null }, if (m.kind.isEmpty() && m.name.isEmpty() && m.note.isEmpty()) stringResource(R.string.moment_what) else null)
         if (under.isNotEmpty()) Text(under.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
     }
@@ -201,8 +199,8 @@ private fun LegRow(leg: TimelineEntry.Leg, f: Formatter, onClick: () -> Unit) {
     ).joinToString(" · ")
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clickable(onClick = onClick).semantics(mergeDescendants = true) { role = Role.Button }) {
         Box(Modifier.width(TIME_WIDTH))
-        Box(Modifier.width(RAIL_WIDTH).fillMaxHeight()) { Rail(top = true, bottom = true, driving = true) }
-        Column(Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp)) {
+        Box(Modifier.width(RAIL_WIDTH).fillMaxHeight()) { Rail(top = true, bottom = true) }
+        Column(Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
             Text(main, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!leg.circuity.isNaN()) {
                 Text(
@@ -214,43 +212,28 @@ private fun LegRow(leg: TimelineEntry.Leg, f: Formatter, onClick: () -> Unit) {
     }
 }
 
-/** The vertical line; solid accent where the car was driving. */
+/** The line through the drive; dotted where the vehicle stood parked or nobody knows. */
 @Composable
-private fun Rail(top: Boolean, bottom: Boolean, driving: Boolean = false) {
-    val color = if (driving) LocalPalette.current.accent.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
+private fun Rail(top: Boolean, bottom: Boolean, dotted: Boolean = false) {
+    val color = if (dotted) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f) else MaterialTheme.colorScheme.surfaceContainerHighest
     Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
         val x = size.width / 2
-        val w = 3.dp.toPx()
-        if (top) drawLine(color, Offset(x, 0f), Offset(x, size.height / 2), w)
-        if (bottom) drawLine(color, Offset(x, size.height / 2), Offset(x, size.height), w)
+        val w = 4.dp.toPx()
+        val dots = if (dotted) PathEffect.dashPathEffect(floatArrayOf(.1f, 8.dp.toPx())) else null
+        val cap = if (dotted) StrokeCap.Round else StrokeCap.Butt
+        if (top) drawLine(color, Offset(x, 0f), Offset(x, size.height / 2), w, cap, dots)
+        if (bottom) drawLine(color, Offset(x, size.height), Offset(x, size.height / 2), w, cap, dots)
     }
 }
 
 @Composable
 private fun Marker(kind: Kind) {
-    val palette = LocalPalette.current
+    val colors = MaterialTheme.colorScheme
     when (kind) {
-        Kind.START, Kind.END -> {
-            val flags = rememberFlags(palette)
-            val image = remember(flags, kind) { (if (kind == Kind.START) flags.first else flags.second).asImageBitmap() }
-            Canvas(Modifier.size(24.dp, 28.dp)) {
-                // The flag's pole stands on the rail.
-                val scale = size.height / image.height
-                val w = image.width * scale
-                val base = Flags.BASE_DP * density * scale
-                drawImage(
-                    image, dstOffset = IntOffset((size.width / 2 - base).toInt(), 0),
-                    dstSize = IntSize(w.toInt(), size.height.toInt()),
-                )
-            }
+        Kind.START -> ShapeMark(HejjeIcons.Flag, blob = Blob.CIRCLE, size = MARK, back = colors.primary, ink = colors.onPrimary)
+        Kind.END -> ShapeMark(HejjeIcons.Flag, blob = Blob.CIRCLE, size = MARK, back = colors.inverseSurface, ink = colors.inverseOnSurface)
+        Kind.UNRECORDED, Kind.PARKED -> Box(Modifier.size(MARK).clip(Blob.SQUARE.shape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+            Text(if (kind == Kind.PARKED) "P" else "?", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         }
-        Kind.UNRECORDED -> Box(
-            Modifier.size(22.dp).background(MaterialTheme.colorScheme.onSurfaceVariant, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Text("?", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.surface) }
-        Kind.PARKED -> Box(
-            Modifier.size(22.dp).background(palette.accent, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center,
-        ) { Text("P", style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = Color.White) }
     }
 }

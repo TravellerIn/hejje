@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,11 +34,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
@@ -75,6 +75,8 @@ import com.canis.hejje.domain.TripSummary
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
+import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
 import com.canis.hejje.ui.components.HeatmapKey
@@ -90,6 +92,7 @@ import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
@@ -533,7 +536,7 @@ fun InsightsScreen(
                     if (segments.isEmpty() && found.isEmpty()) {
                         Text(stringResource(R.string.segments_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(s.name, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
+                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(HejjeIcons.Star, s.name, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
                     if (found.isNotEmpty()) {
                         Text(
                             stringResource(R.string.segments_found), style = MaterialTheme.typography.labelLarge,
@@ -542,11 +545,11 @@ fun InsightsScreen(
                         RowGroup(inset = 0.dp) {
                             found.forEach { s ->
                                 val title = s.title()
-                                SegmentRow(title, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
+                                SegmentRow(HejjeIcons.Map, title, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
                             }
                         }
                     }
-                    OutlinedButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.padding(top = 10.dp).heightIn(min = 48.dp)) {
+                    TonalButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.padding(top = 16.dp)) {
                         Icon(HejjeIcons.Plus, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.segments_new))
@@ -693,7 +696,7 @@ private fun PeriodBars(d: PeriodInsights, picked: Int?, f: Formatter, onPick: (I
 
 @Composable
 private fun Highlight(label: String, value: String?, tripId: Long?, onTrip: (Long) -> Unit, modifier: Modifier) {
-    val m = if (tripId != null) modifier.clickable(role = Role.Button) { onTrip(tripId) } else modifier
+    val m = if (tripId != null) modifier.clip(CardShape).clickable(role = Role.Button) { onTrip(tripId) } else modifier
     StatTile(label, value ?: "–", m)
 }
 
@@ -706,10 +709,10 @@ private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, on
 }
 
 @Composable
-private fun SegmentRow(name: String, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) = LinkRow(
+private fun SegmentRow(icon: ImageVector, name: String, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) = LinkRow(
     name,
     pluralStringResource(R.plurals.stretch_drives, drives, drives) + (typicalMs?.let { "  ·  " + stringResource(R.string.segment_usual, f.exact(it)) } ?: ""),
-    end = bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) }, onClick = onClick,
+    icon, inset = 0.dp, blob = Blob.OCTAGON, end = bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) }, onClick = onClick,
 )
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */

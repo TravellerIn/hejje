@@ -1,8 +1,7 @@
 package com.canis.hejje.ui.insights
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,10 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -40,7 +39,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +47,7 @@ import com.canis.hejje.AppContainer
 import com.canis.hejje.R
 import com.canis.hejje.data.db.TripWithTags
 import com.canis.hejje.domain.DrivenRoads
+import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.Period
@@ -56,10 +55,11 @@ import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.PrivacyZones
 import com.canis.hejje.domain.Simplifier
 import com.canis.hejje.domain.Zone
-import com.canis.hejje.domain.Formatter
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.PullSheet
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.rememberHaptics
@@ -77,6 +77,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharingStarted
@@ -259,10 +260,7 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
             item(key = "spot") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(stringResource(R.string.roads_here), Modifier.weight(1f))
-                    Text(
-                        stringResource(R.string.roads_clear), Modifier.padding(top = 18.dp).clickable { haptics.tick(); spot = null }.padding(vertical = 10.dp),
-                        style = MaterialTheme.typography.labelLarge, color = LocalPalette.current.accentText,
-                    )
+                    TextButton({ haptics.tick(); spot = null }, Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.roads_clear), color = LocalPalette.current.accentText) }
                 }
                 Text(pluralStringResource(R.plurals.stretch_drives, touched.drives.size, touched.drives.size), style = MaterialTheme.typography.titleLarge)
             }
@@ -275,31 +273,20 @@ fun RoadsScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBack:
             SectionTitle(stringResource(R.string.roads_often))
             if (d.roads.meters <= 0) Text(stringResource(R.string.roads_none), style = MaterialTheme.typography.bodyMedium, color = muted)
             else {
-                listOf(R.string.roads_often_many, R.string.roads_often_few, R.string.roads_often_once).forEachIndexed { i, label ->
+                RowGroup(inset = 0.dp) { listOf(R.string.roads_often_many, R.string.roads_often_few, R.string.roads_often_once).forEachIndexed { i, label ->
                     val m = d.roads.meters(2 - i)
-                    if (m > 0) OftenRow(stringResource(label), f.distance(m), (m / d.roads.meters).toFloat(), roadColor(LocalPalette.current, 2 - i))
-                }
+                    if (m > 0) OftenRow(stringResource(label), f.distance(m), (m / d.roads.meters).toFloat(), roadColor(LocalPalette.current, 2 - i), 8 - 2 * i)
+                } }
                 Text(stringResource(R.string.roads_hint), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
             }
         }
     }
 }
 
-/** How much road was driven that often; its bar is the key to the map's colours. */
+/** How much road was driven that often: its line as it is on the map, its share and its length. */
 @Composable
-private fun OftenRow(title: String, value: String, share: Float, color: Color) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHigh
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(
-            Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).drawBehind {
-                val r = CornerRadius(size.height / 2)
-                drawRoundRect(track, cornerRadius = r)
-                if (share > 0) drawRoundRect(color, size = Size(max(size.height, size.width * share), size.height), cornerRadius = r)
-            },
-        )
-    }
-}
+private fun OftenRow(title: String, value: String, share: Float, color: Color, thick: Int) = ListRow(
+    title, (share * 100).roundToInt().let { if (it == 0) stringResource(R.string.percent_under, 1) else stringResource(R.string.percent, it) },
+    { Spacer(Modifier.width(44.dp).height(thick.dp).background(color, CircleShape)) }, inset = 0.dp,
+    end = { Text(value, style = MaterialTheme.typography.titleSmall) },
+)

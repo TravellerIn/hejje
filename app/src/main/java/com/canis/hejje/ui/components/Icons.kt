@@ -54,6 +54,24 @@ object HejjeIcons {
         for ((x, y) in listOf(1f to 0f, .707f to .707f, 0f to 1f, -.707f to .707f, -1f to 0f, -.707f to -.707f, 0f to -1f, .707f to -.707f)) { moveTo(12 + x * 7f, 12 + y * 7f); lineTo(12 + x * 9f, 12 + y * 9f) }
     }
     val Moon = icon("Moon") { moveTo(19.5f, 14f); curveTo(13f, 17f, 7f, 11f, 10f, 4.5f); curveTo(1.5f, 7f, 3f, 20f, 12f, 20f); curveTo(15.5f, 20f, 18.5f, 17.5f, 19.5f, 14f); close() }
+    val Flag = icon("Flag") { moveTo(6f, 21f); verticalLineTo(4f); curveTo(10f, 2f, 13f, 6.5f, 18.5f, 4.5f); verticalLineTo(13f); curveTo(13f, 15f, 10f, 10.5f, 6f, 12.5f) }
+    val Lock = icon("Lock") {
+        moveTo(6f, 11f); horizontalLineTo(18f); verticalLineTo(20f); horizontalLineTo(6f); close()
+        moveTo(8.5f, 11f); verticalLineTo(8f); arcToRelative(3.5f, 3.5f, 0f, false, true, 7f, 0f); verticalLineTo(11f)
+    }
+    val Heart = icon("Heart") { moveTo(3f, 12f); horizontalLineTo(8f); lineTo(10f, 7f); lineTo(14f, 17f); lineTo(16f, 12f); horizontalLineTo(21f) }
+    val Cloud = icon("Cloud") {
+        moveTo(7f, 18.5f); curveTo(1.5f, 18.5f, 2f, 11f, 7f, 11f); curveTo(7.5f, 4.5f, 16.5f, 4.5f, 17f, 11f); curveTo(22f, 11f, 22f, 18.5f, 17f, 18.5f); close()
+    }
+    val Doc = icon("Doc") { moveTo(6f, 3.5f); horizontalLineTo(14f); lineTo(18.5f, 8f); verticalLineTo(20.5f); horizontalLineTo(6f); close(); moveTo(9f, 12f); horizontalLineTo(15.5f); moveTo(9f, 16f); horizontalLineTo(15.5f) }
+    val Upload = icon("Upload") { moveTo(12f, 19f); verticalLineTo(5f); moveTo(6.5f, 10.5f); lineTo(12f, 5f); lineTo(17.5f, 10.5f) }
+    val Chip = icon("Chip") {
+        moveTo(7f, 7f); horizontalLineTo(17f); verticalLineTo(17f); horizontalLineTo(7f); close()
+        for (x in listOf(10f, 14f)) { moveTo(x, 3.5f); verticalLineTo(7f); moveTo(x, 17f); verticalLineTo(20.5f); moveTo(3.5f, x); horizontalLineTo(7f); moveTo(17f, x); horizontalLineTo(20.5f) }
+    }
+    val Speaker = icon("Speaker") { moveTo(4f, 9.5f); horizontalLineTo(7.5f); lineTo(12f, 5.5f); verticalLineTo(18.5f); lineTo(7.5f, 14.5f); horizontalLineTo(4f); close(); moveTo(15.5f, 9f); curveTo(17f, 11f, 17f, 13f, 15.5f, 15f); moveTo(18f, 6.5f); curveTo(21f, 10f, 21f, 14f, 18f, 17.5f) }
+    val Pencil = icon("Pencil") { moveTo(5f, 19f); lineTo(6f, 15f); lineTo(16f, 5f); lineTo(19f, 8f); lineTo(9f, 18f); close() }
+    val Swap = icon("Swap") { moveTo(4f, 8.5f); horizontalLineTo(19f); moveTo(15f, 4.5f); lineTo(19f, 8.5f); lineTo(15f, 12.5f); moveTo(20f, 15.5f); horizontalLineTo(5f); moveTo(9f, 11.5f); lineTo(5f, 15.5f); lineTo(9f, 19.5f) }
     val Pause = icon("Pause") { moveTo(8.5f, 5.5f); verticalLineTo(18.5f); moveTo(15.5f, 5.5f); verticalLineTo(18.5f) }
     val Resume = icon("Resume") { moveTo(8f, 5.5f); lineTo(18f, 12f); lineTo(8f, 18.5f); close() }
     val Mark = icon("Mark") {

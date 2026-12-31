@@ -4,15 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -91,8 +85,14 @@ object MomentIcons {
     fun label(res: android.content.res.Resources, kind: String): String = word(kind)?.let(res::getString) ?: kind
 }
 
-/** The picture of a moment in a list, in its square. */
+/** The shape of each kind; words of the user's own share one. */
+private fun blob(kind: String) = when (kind) {
+    Moments.FOOD -> Blob.CLOVER; Moments.COFFEE -> Blob.SCALLOP; Moments.FUEL -> Blob.GEM; Moments.VIEW -> Blob.SUN
+    Moments.CAR -> Blob.TRIANGLE; Moments.BLOCKED -> Blob.OCTAGON; Moments.UNSAID -> Blob.DIAMOND; else -> Blob.FLOWER
+}
+
+/** The picture of a moment in its kind's shape: sand, or orange while nobody has said what it was. */
 @Composable
-fun MomentMark(kind: String, size: Dp = 40.dp) = Box(
-    androidx.compose.ui.Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(size * .3f)), contentAlignment = Alignment.Center,
-) { Icon(MomentIcons.of(kind), null, Modifier.size(size * .55f), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+fun MomentMark(kind: String, size: Dp = 44.dp, chosen: Boolean = kind.isEmpty()) = MaterialTheme.colorScheme.let { c ->
+    ShapeMark(MomentIcons.of(kind), blob = blob(kind), size = size, back = if (chosen) c.primary else c.tertiaryContainer, ink = if (chosen) c.onPrimary else c.onTertiaryContainer)
+}

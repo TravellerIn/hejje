@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -62,6 +60,7 @@ import com.canis.hejje.recording.HealthId
 import com.canis.hejje.recording.PhoneMaker
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.icon
 import com.canis.hejje.ui.components.labelRes
@@ -214,15 +213,14 @@ fun OnboardingScreen() {
             }
         }
         val proceed = phase.fix == null || stepDone || (isCarStep && hasBluetooth)
-        Button(
+        MainButton(
             onClick = {
                 when {
                     proceed -> next()
                     else -> phase.fix?.let(fix)
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Text(
                 stringResource(

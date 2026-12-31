@@ -1,20 +1,18 @@
 package com.canis.hejje.ui.stretch
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -63,16 +62,19 @@ import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.StretchPass
 import com.canis.hejje.domain.StretchSummary
 import com.canis.hejje.ui.LocalPlaces
-import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.RouteShapeTiles
@@ -178,7 +180,7 @@ fun StretchScreen(
         head = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-                if (state.saved != null) EdgeButton(R.string.segment_rename) { haptics.tick(); naming = true }
+                if (state.saved != null) IconButton({ haptics.tick(); naming = true }) { Icon(HejjeIcons.Pencil, stringResource(R.string.segment_rename), Modifier.size(20.dp)) }
             }
             Guide(state, partOfTrip, part?.trip, f, onSwap = { haptics.tick(); vm.swap() }, onClear = { haptics.tick(); vm.clear() })
         },
@@ -199,7 +201,8 @@ fun StretchScreen(
                 summary == null -> item(key = "none") {
                     Column(Modifier.padding(top = 16.dp)) {
                         Text(stringResource(R.string.stretch_none), style = MaterialTheme.typography.bodyLarge)
-                        TextButton(onClick = { haptics.tick(); vm.swap() }, contentPadding = PaddingValues(0.dp)) {
+                        TonalButton({ haptics.tick(); vm.swap() }, Modifier.padding(top = 16.dp)) {
+                            Icon(HejjeIcons.Swap, null, Modifier.padding(end = 8.dp).size(20.dp))
                             Text(stringResource(R.string.stretch_swap))
                         }
                     }
@@ -230,8 +233,8 @@ fun StretchScreen(
                                 }
                             }
                             item(key = "others-each") { SectionTitle(stringResource(R.string.stretch_each)) }
-                            items(others.passes, key = { "o-${it.tripId}-${it.start}" }) { p ->
-                                PassRow(p, f, thisTrip = p.tripId == state.fromTrip, others) { onSection(p.tripId, p.start, p.end) }
+                            itemsIndexed(others.passes, key = { _, it -> "o-${it.tripId}-${it.start}" }) { i, p ->
+                                RowOf(i, others.passes.size, 0.dp) { PassRow(p, f, thisTrip = p.tripId == state.fromTrip, others) { onSection(p.tripId, p.start, p.end) } }
                             }
                         }
                     }
@@ -294,8 +297,8 @@ fun StretchScreen(
                             modifier = Modifier.padding(top = 16.dp),
                         )
                     }
-                    items(summary.passes, key = { "${it.tripId}-${it.start}" }) { p ->
-                        PassRow(p, f, thisTrip = false, summary) { onSection(p.tripId, p.start, p.end) }
+                    itemsIndexed(summary.passes, key = { _, it -> "${it.tripId}-${it.start}" }) { i, p ->
+                        RowOf(i, summary.passes.size, 0.dp) { PassRow(p, f, thisTrip = false, summary) { onSection(p.tripId, p.start, p.end) } }
                     }
                 }
                 else -> {
@@ -307,8 +310,8 @@ fun StretchScreen(
                         }
                     }
                     item(key = "each") { SectionTitle(stringResource(R.string.stretch_each)) }
-                    items(summary.passes, key = { "${it.tripId}-${it.start}" }) { p ->
-                        PassRow(p, f, thisTrip = p.tripId == state.fromTrip, summary) { onSection(p.tripId, p.start, p.end) }
+                    itemsIndexed(summary.passes, key = { _, it -> "${it.tripId}-${it.start}" }) { i, p ->
+                        RowOf(i, summary.passes.size, 0.dp) { PassRow(p, f, thisTrip = p.tripId == state.fromTrip, summary) { onSection(p.tripId, p.start, p.end) } }
                     }
                 }
             }
@@ -337,11 +340,6 @@ fun StretchScreen(
 
 private const val NAME_MAX = 60
 
-/** A text button whose text ends on the page's edge. */
-@Composable
-private fun EdgeButton(text: Int, onClick: () -> Unit) =
-    TextButton(onClick, Modifier.offset(x = 12.dp)) { Text(stringResource(text)) }
-
 /** One line under the name: what to do next, or what was picked, and swap / start over once both ends are set. */
 @Composable
 private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f: Formatter, onSwap: () -> Unit, onClear: () -> Unit) {
@@ -354,35 +352,41 @@ private fun Guide(state: StretchState, partOfTrip: Boolean, trip: TripEntity?, f
         partOfTrip -> ""
         else -> stringResource(R.string.stretch_drag)
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            color = if (state.message != null) LocalPalette.current.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state.a != null && state.b != null && !partOfTrip) EdgeButton(R.string.stretch_swap_short, onClick = onSwap)
-        if (state.a != null) EdgeButton(R.string.stretch_clear, onClick = onClear)
+    if (text.isNotEmpty()) Text(
+        text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        color = if (state.message != null) LocalPalette.current.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (state.a != null) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.b != null && !partOfTrip) TonalButton(onSwap) {
+            Icon(HejjeIcons.Swap, null, Modifier.padding(end = 8.dp).size(20.dp))
+            Text(stringResource(R.string.stretch_swap_short))
+        }
+        TonalButton(onClear) { Text(stringResource(R.string.stretch_clear)) }
     }
 }
 
 @Composable
 private fun SummaryCard(s: StretchSummary, f: Formatter) {
-    HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Text(
-            pluralStringResource(R.plurals.stretch_drives, s.passes.size, s.passes.size) + " · " + f.distance(s.distanceM),
-            style = MaterialTheme.typography.titleMedium,
-        )
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.padding(top = 16.dp)) {
+        // The usual time first: it is what the page is opened for.
+        Column(Modifier.fillMaxWidth().clip(CardShape).background(colors.primaryContainer).padding(16.dp).semantics(mergeDescendants = true) {}) {
+            Text(stringResource(R.string.stretch_typical), style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+            Text(f.exact(s.typicalMs), style = MaterialTheme.typography.displaySmall, color = colors.onPrimaryContainer)
+            Text(
+                pluralStringResource(R.plurals.stretch_drives, s.passes.size, s.passes.size) + " · " + f.distance(s.distanceM),
+                style = MaterialTheme.typography.bodyMedium, color = colors.onPrimaryContainer,
+            )
+        }
         StatRow {
-            // Small enough for minutes and seconds side by side.
-            val small = MaterialTheme.typography.titleSmall
-            StatTile(stringResource(R.string.stretch_typical), f.exact(s.typicalMs), Modifier.weight(1f), small)
-            StatTile(stringResource(R.string.stretch_fastest), f.exact(s.fastest.durationMs), Modifier.weight(1f), small)
-            StatTile(stringResource(R.string.stretch_slowest), f.exact(s.slowest.durationMs), Modifier.weight(1f), small)
+            StatTile(stringResource(R.string.stretch_fastest), f.exact(s.fastest.durationMs), Modifier.weight(1f))
+            StatTile(stringResource(R.string.stretch_slowest), f.exact(s.slowest.durationMs), Modifier.weight(1f))
         }
         RouteShapeTiles(s.shape)
         if (s.bestHour != null && s.worstHour != null) {
             Text(
                 stringResource(R.string.stretch_hours, hour(s.bestHour.first), f.exact(s.bestHour.second), hour(s.worstHour.first), f.exact(s.worstHour.second)),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
             )
         }
     }
@@ -405,16 +409,12 @@ private fun PassRow(p: StretchPass, f: Formatter, thisTrip: Boolean, s: StretchS
         p === s.fastest -> stringResource(R.string.stretch_fastest)
         else -> null
     }
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("$day, ${f.time(p.start)}", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-            Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-        }
+    ListRow("$day, ${f.time(p.start)}", details, inset = 0.dp, onClick = onClick, end = {
         Column(horizontalAlignment = Alignment.End) {
             Text(f.exact(p.durationMs), style = MaterialTheme.typography.titleMedium)
             if (mark != null) Text(mark, style = MaterialTheme.typography.labelMedium, color = LocalPalette.current.accentText)
         }
-    }
+    })
 }
 
 /** Where drives of [times] ms sit between the quickest (0) and the slowest (1); close times are not blown up beyond a minute. */

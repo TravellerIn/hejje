@@ -3,25 +3,19 @@ package com.canis.hejje.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -46,21 +39,27 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.data.BackupFrequency
+import com.canis.hejje.data.GithubBackup
+import com.canis.hejje.data.GithubError
+import com.canis.hejje.data.Kept
 import com.canis.hejje.data.NotWhole
 import com.canis.hejje.data.PullFrequency
 import com.canis.hejje.data.UnsafeError
-import com.canis.hejje.data.GithubBackup
-import com.canis.hejje.data.Kept
 import com.canis.hejje.domain.TripJoin
-import com.canis.hejje.data.GithubError
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
+import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.rememberFormatter
-import kotlinx.coroutines.launch
 import java.io.IOException
+import kotlinx.coroutines.launch
 
 /**
  * The backup to a private GitHub repository, in git's words: push, pull, sync and the commits made.
@@ -132,11 +131,12 @@ fun GithubBackupScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        HejjeTopBar(stringResource(R.string.github_title), onBack = onBack)
+        HejjeTopBar("", onBack = onBack)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding()
                 .padding(horizontal = ScreenPadding).padding(bottom = 32.dp),
         ) {
+            PageHead(stringResource(R.string.github_title), HejjeIcons.Cloud, inset = 0.dp)
             if (open || !config.on) {
                 Text(stringResource(R.string.github_intro), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
                 HejjeCard(Modifier.fillMaxWidth().padding(top = 16.dp)) {
@@ -146,10 +146,10 @@ fun GithubBackupScreen(onBack: () -> Unit) {
             SectionTitle(stringResource(R.string.github_where))
             if (config.on && !open) {
                 val expired = !status.ok && status.message == GithubBackup.Reason.BAD_TOKEN.name
-                SettingRow(
+                RowGroup(inset = 0.dp) { SettingRow(
                     config.repo, stringResource(if (expired) R.string.github_row_token else if (config.wifiOnly) R.string.github_row_wifi else R.string.github_row),
-                    chevron = true, inset = 0.dp,
-                ) { open = true }
+                    chevron = true, inset = 0.dp, icon = HejjeIcons.Lock,
+                ) { open = true } }
             } else {
                 OutlinedTextField(
                     repo, { repo = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -163,20 +163,14 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 )
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp).toggleable(wifiOnly, role = Role.Switch) { wifiOnly = it },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.github_wifi_only), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(wifiOnly, onCheckedChange = null)
-                }
-                Button(
+                RowGroup(Modifier.padding(vertical = 16.dp), inset = 0.dp) { SwitchRow(stringResource(R.string.github_wifi_only), null, wifiOnly) { wifiOnly = it } }
+                MainButton(
                     enabled = !busy && repo.isNotBlank() && (token.isNotBlank() || config.hasToken),
                     onClick = {
                         val failed = github.save(repo, wifiOnly, token.ifBlank { null })
                         token = ""
                         repo = github.normalize(repo)
-                        if (failed != null) { result = reasons[failed]; return@Button }
+                        if (failed != null) { result = reasons[failed]; return@MainButton }
                         busy = true
                         scope.launch {
                             val check = github.test()
@@ -245,7 +239,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                         if (status.kept.isNotEmpty()) {
                             Text(merged, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = if (told.isEmpty()) 0.dp else 8.dp))
                             status.kept.take(5).forEach { Text(keptText(it), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
-                            OutlinedButton(onClick = { github.seenKept() }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.github_got_it)) }
+                            TonalButton(onClick = { github.seenKept() }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.github_got_it)) }
                         }
                     }
                 }
@@ -265,7 +259,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                         stringResource(R.string.github_out_back), { busy = true; scope.launch { github.bringBack(); busy = false } },
                     )
                 }
-                Button(enabled = !busy, onClick = { run(R.string.github_sync_failed) { github.syncBoth() } }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                MainButton(enabled = !busy, onClick = { run(R.string.github_sync_failed) { github.syncBoth() } }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     Text(stringResource(R.string.github_sync_now))
                 }
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -275,24 +269,22 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                 Small(stringResource(R.string.github_sync_what), Modifier.padding(top = 8.dp))
 
                 SectionTitle(stringResource(R.string.github_auto))
-                SettingRow(stringResource(R.string.github_push), stringResource(frequencyLabel(config.frequency)), inset = 0.dp) { pickFrequency = true }
-                SettingRow(stringResource(R.string.github_pull), stringResource(pullLabel(config.pull)), inset = 0.dp) { pickPull = true }
+                RowGroup(inset = 0.dp) {
+                    SettingRow(stringResource(R.string.github_push), stringResource(frequencyLabel(config.frequency)), inset = 0.dp, icon = HejjeIcons.Upload) { pickFrequency = true }
+                    SettingRow(stringResource(R.string.github_pull), stringResource(pullLabel(config.pull)), inset = 0.dp, icon = HejjeIcons.Download) { pickPull = true }
+                }
 
                 SectionTitle(stringResource(R.string.github_history))
-                for (c in status.history) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                        Text(c.message, style = MaterialTheme.typography.bodyLarge)
+                RowGroup(inset = 0.dp) {
+                    for (c in status.history) {
                         val time = f.relative(c.at, now)
-                        Text(
-                            if (c.here) stringResource(R.string.github_history_here, time) else if (c.device.isEmpty()) time else "$time · ${c.device}",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        ListRow(c.message, if (c.here) stringResource(R.string.github_history_here, time) else if (c.device.isEmpty()) time else "$time · ${c.device}", inset = 0.dp)
+                    }
+                    SettingRow(stringResource(R.string.github_history_all), chevron = true, inset = 0.dp) {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, "https://github.com/${config.repo}/commits".toUri())) }
                     }
                 }
-                SettingRow(stringResource(R.string.github_history_all), chevron = true, inset = 0.dp) {
-                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, "https://github.com/${config.repo}/commits".toUri())) }
-                }
-                OutlinedButton(enabled = !busy, modifier = Modifier.padding(top = 16.dp), onClick = {
+                TonalButton(enabled = !busy, modifier = Modifier.padding(top = 16.dp), onClick = {
                     busy = true
                     scope.launch {
                         result = try {
@@ -319,7 +311,7 @@ fun GithubBackupScreen(onBack: () -> Unit) {
                 }
                 if (ready > 0 || waits) {
                     Text(if (ready > 0) pluralStringResource(R.plurals.github_restore_ready, ready, ready) else stringResource(R.string.github_restore_ready_other), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
-                    Button({ com.canis.hejje.ui.restart(context) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.github_restore_open)) }
+                    MainButton({ com.canis.hejje.ui.restart(context) }, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.github_restore_open)) }
                 }
                 TextButton(
                     onClick = { github.turnOff(); repo = ""; result = null; open = true }, modifier = Modifier.padding(top = 8.dp),
@@ -380,7 +372,7 @@ private fun Small(text: String, modifier: Modifier = Modifier) =
 @Composable
 private fun androidx.compose.foundation.layout.RowScope.Action(title: String, what: String, enabled: Boolean, onClick: () -> Unit) {
     Column(Modifier.weight(1f)) {
-        OutlinedButton(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(title) }
+        TonalButton(onClick, Modifier.fillMaxWidth(), enabled = enabled) { Text(title) }
         Small(what, Modifier.padding(top = 4.dp))
     }
 }
@@ -393,8 +385,8 @@ private fun Question(title: String, text: String, names: String, enabled: Boolea
         Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
         if (names.isNotBlank()) Small(names, Modifier.padding(top = 4.dp))
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onYes, enabled = enabled) { Text(yes) }
-            OutlinedButton(onNo, enabled = enabled) { Text(no) }
+            MainButton(onYes, enabled = enabled) { Text(yes) }
+            TonalButton(onNo, enabled = enabled) { Text(no) }
         }
     }
 }

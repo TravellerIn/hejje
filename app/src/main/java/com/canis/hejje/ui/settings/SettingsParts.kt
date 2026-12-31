@@ -1,6 +1,7 @@
 package com.canis.hejje.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -25,13 +25,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
+import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.CardShape
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeIcons
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.rowTile
 import com.canis.hejje.ui.theme.LocalPalette
 
@@ -44,28 +51,16 @@ fun SettingRow(
     inset: androidx.compose.ui.unit.Dp = ScreenPadding,
     icon: ImageVector? = null,
     onClick: () -> Unit,
-) {
-    Row(
-        Modifier.rowTile(inset).clickable(enabled = enabled, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) Icon(icon, null, Modifier.padding(end = 16.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f))
-            if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (chevron) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+) = ListRow(title, summary, icon?.let { { ShapeMark(it) } }, inset, enabled, end = if (chevron) { { Chevron() } } else null, onClick = onClick)
 
 @Composable
 fun SwitchRow(title: String, summary: String? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.rowTile().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.rowTile().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             if (summary != null) Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
@@ -99,4 +94,30 @@ fun <T> ChoiceDialog(title: String, options: List<Pair<T, String>>, selected: T,
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
     )
+}
+
+/** Good, bad or only so ([ok] null), as a mark; only what is wrong stands out. */
+@Composable
+internal fun StateMark(ok: Boolean?, wrong: ImageVector = HejjeIcons.Warning) = MaterialTheme.colorScheme.let { c ->
+    when (ok) {
+        true -> ShapeMark(HejjeIcons.Check)
+        false -> ShapeMark(wrong, blob = Blob.TRIANGLE, back = c.tertiaryContainer, ink = c.onTertiaryContainer)
+        null -> ShapeMark(HejjeIcons.Minus)
+    }
+}
+
+/** How things stand, in one line at the top of a page. */
+@Composable
+internal fun StateCard(ok: Boolean, title: String, note: String, inset: androidx.compose.ui.unit.Dp = 0.dp) = MaterialTheme.colorScheme.let { c ->
+    Row(
+        Modifier.padding(horizontal = inset).fillMaxWidth().clip(CardShape).background(if (ok) c.primaryContainer else c.tertiaryContainer).padding(16.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (ok) ShapeMark(HejjeIcons.Check, blob = Blob.SUN, size = 56.dp, back = c.primary, ink = c.onPrimary)
+        else ShapeMark(HejjeIcons.Warning, blob = Blob.TRIANGLE, size = 56.dp, back = c.onTertiaryContainer, ink = c.tertiaryContainer)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = if (ok) c.onPrimaryContainer else c.onTertiaryContainer)
+            Text(note, style = MaterialTheme.typography.bodyMedium, color = if (ok) c.onPrimaryContainer else c.onTertiaryContainer)
+        }
+    }
 }

@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -30,18 +28,22 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SimilarDrives
 import com.canis.hejje.domain.Usual
 import com.canis.hejje.ui.LocalPlaces
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.RowOf
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.stretch.ChartDrive
 import com.canis.hejje.ui.stretch.TimeOfDayChart
 import com.canis.hejje.ui.trips.tripTitle
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 class SimilarViewModel(private val container: AppContainer, tripId: Long) : ViewModel() {
     data class State(val loading: Boolean = true, val found: SimilarDrives.Found? = null, /** What each other route goes through. */ val via: List<String?> = emptyList())
@@ -71,7 +73,7 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
     val haptics = rememberHaptics()
     val open: (Long) -> Unit = { haptics.tick(); onTrip(it) }
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.similar_title), onBack)
+        HejjeTopBar("", onBack)
         val found = state.found
         val usual = found?.usual
         if (usual == null) {
@@ -84,7 +86,7 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
             contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 32.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
         ) {
             item(key = "head") {
-                Headline(tripTitle(found.trip, f, LocalPlaces.current), pluralStringResource(R.plurals.usual_drives, drives.size, drives.size))
+                PageHead(stringResource(R.string.similar_title), HejjeIcons.History, tripTitle(found.trip, f, LocalPlaces.current) + "\n" + pluralStringResource(R.plurals.usual_drives, drives.size, drives.size), 0.dp)
             }
             if (drives.size >= Usual.USUAL_FROM) {
                 item(key = "best") {
@@ -110,21 +112,21 @@ fun SimilarScreen(tripId: Long, onBack: () -> Unit, onTrip: (Long) -> Unit) {
                 items(found.routes.size, key = { "r-$it" }) { i ->
                     val r = found.routes[i]
                     val time = f.duration(Usual.quartile(r.drives.map { it.totalMs }, 0.5))
-                    LinkRow(
+                    RowOf(i, found.routes.size, 0.dp) { LinkRow(
                         state.via.getOrNull(i)?.let { stringResource(R.string.similar_via, it) } ?: stringResource(R.string.similar_other),
                         stringResource(
                             R.string.usual_joined, pluralStringResource(R.plurals.stretch_drives, r.drives.size, r.drives.size),
                             stringResource(if (r.drives.size >= Usual.USUAL_FROM) R.string.similar_usually else R.string.similar_took, time),
-                        ),
-                    ) { open(r.drives.first().tripId) }
+                        ), icon = HejjeIcons.Map, inset = 0.dp,
+                    ) { open(r.drives.first().tripId) } }
                 }
             }
             item(key = "all") { SectionTitle(stringResource(R.string.usual_all)) }
-            items(drives, key = { it.tripId }) { d ->
-                LinkRow(
+            itemsIndexed(drives, key = { _, d -> d.tripId }) { i, d ->
+                RowOf(i, drives.size, 0.dp) { LinkRow(
                     f.dayOf(d.start) + ", " + f.time(d.start),
-                    stringResource(R.string.usual_joined, f.duration(d.totalMs), stringResource(R.string.similar_stood, f.duration(d.standingMs))),
-                ) { open(d.tripId) }
+                    stringResource(R.string.usual_joined, f.duration(d.totalMs), stringResource(R.string.similar_stood, f.duration(d.standingMs))), inset = 0.dp,
+                ) { open(d.tripId) } }
             }
         }
     }

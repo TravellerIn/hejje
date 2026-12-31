@@ -2,11 +2,12 @@ package com.canis.hejje.ui.detail
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -15,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
@@ -38,8 +40,12 @@ import com.canis.hejje.domain.DriveTime
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.domain.Usual
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.RowGroup
+import com.canis.hejje.ui.components.ShapeMark
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
@@ -67,11 +73,13 @@ internal fun UsualSection(state: UsualState, f: Formatter, onSimilar: () -> Unit
                 u.n == 2 -> Figures(u.me, u.others.map { f.dayOf(it.start) to it }, f)
                 else -> UsualFigures(u, f)
             }
-            LinkRow(stringResource(R.string.usual_all), stringResource(R.string.usual_all_note), Modifier.padding(top = 8.dp), onSimilar)
+            Spacer(Modifier.height(16.dp))
+            RowGroup(inset = 0.dp) { LinkRow(stringResource(R.string.usual_all), stringResource(R.string.usual_all_note), HejjeIcons.History, inset = 0.dp, onClick = onSimilar) }
         }
         if (state.segments.isNotEmpty()) {
             SmallTitle(stringResource(R.string.usual_segments), top = if (u != null) 16 else 0)
-            for (s in state.segments) LinkRow(s.segment.name, segmentText(s, f)) { onSaved(s.segment.id) }
+            Spacer(Modifier.height(4.dp))
+            RowGroup(inset = 0.dp) { for (s in state.segments) LinkRow(s.segment.name, segmentText(s, f), HejjeIcons.Star, inset = 0.dp, blob = Blob.OCTAGON) { onSaved(s.segment.id) } }
         }
     }
 }
@@ -160,11 +168,11 @@ private fun SmallTitle(text: String, top: Int = 24) =
 private fun Figures(me: DriveTime, others: List<Pair<String, DriveTime>>, f: Formatter) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     @Composable fun line(label: String, cells: List<String>, head: Boolean = false) =
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = muted)
+        Row(Modifier.fillMaxWidth().heightIn(min = if (head) 32.dp else 44.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1.1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             cells.forEachIndexed { i, c ->
                 Text(
-                    c, Modifier.weight(1f).padding(start = 8.dp), maxLines = 2,
+                    c, Modifier.weight(1f).padding(start = 8.dp), maxLines = 2, textAlign = TextAlign.End,
                     style = if (head) MaterialTheme.typography.labelMedium else if (i == 0) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
                     color = if (head) muted else MaterialTheme.colorScheme.onSurface,
                 )
@@ -173,42 +181,35 @@ private fun Figures(me: DriveTime, others: List<Pair<String, DriveTime>>, f: For
     Column(Modifier.padding(top = 16.dp)) {
         val all = listOf(me) + others.map { it.second }
         line("", listOf(stringResource(R.string.usual_this)) + others.map { it.first }, head = true)
-        line(stringResource(R.string.usual_total), all.map { f.duration(it.totalMs) })
-        line(stringResource(R.string.usual_standing), all.map { f.duration(it.standingMs) })
-        line(stringResource(R.string.usual_speed), all.map { f.speed(it.speed) })
+        for ((label, cells) in listOf(
+            R.string.usual_total to all.map { f.duration(it.totalMs) }, R.string.usual_standing to all.map { f.duration(it.standingMs) }, R.string.usual_speed to all.map { f.speed(it.speed) },
+        )) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            line(stringResource(label), cells)
+        }
     }
 }
 
-/** The normal range as a band, the usual as a line in it, and this drive as a dot. */
+/** The normal range as a band, the usual as a line in it, and this drive as the orange sun. */
 @Composable
 private fun RangeBar(u: Usual, normal: LongRange) {
     val scheme = MaterialTheme.colorScheme
-    Canvas(Modifier.fillMaxWidth().padding(top = 16.dp).height(20.dp).clearAndSetSemantics {}) {
-        val low = min(normal.first, u.me.totalMs)
-        val high = max(normal.last, u.me.totalMs)
-        val room = max((high - low) * 0.35f, 30_000f)
-        fun x(ms: Long) = size.width * ((ms - low) + room) / ((high - low) + 2 * room)
-        val y = size.height / 2
-        val h = 8.dp.toPx()
-        val round = CornerRadius(h / 2)
-        drawRoundRect(scheme.outlineVariant, Offset(0f, y - h / 2), Size(size.width, h), round)
-        drawRoundRect(scheme.onSurfaceVariant.copy(alpha = 0.55f), Offset(x(normal.first), y - h / 2), Size(max(x(normal.last) - x(normal.first), h), h), round)
-        drawLine(scheme.onSurface, Offset(x(u.usualMs), y - 8.dp.toPx()), Offset(x(u.usualMs), y + 8.dp.toPx()), 2.dp.toPx())
-        drawCircle(scheme.background, 9.dp.toPx(), Offset(x(u.me.totalMs), y))
-        drawCircle(scheme.onSurface, 7.dp.toPx(), Offset(x(u.me.totalMs), y))
-    }
-}
-
-/** A line that opens another page; its arrow ends on the page's edge. */
-@Composable
-internal fun LinkRow(title: String, note: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(note, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val low = min(normal.first, u.me.totalMs)
+    val high = max(normal.last, u.me.totalMs)
+    val room = max((high - low) * 0.2f, 30_000f)
+    fun part(ms: Long) = ((ms - low) + room) / ((high - low) + 2 * room)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp).clearAndSetSemantics {}) {
+        val wide = maxWidth
+        Canvas(Modifier.fillMaxSize()) {
+            val h = 16.dp.toPx()
+            val y = size.height / 2
+            val round = CornerRadius(h / 2)
+            fun x(ms: Long) = size.width * part(ms)
+            drawRoundRect(scheme.surfaceContainerHigh, Offset(0f, y - h / 2), Size(size.width, h), round)
+            drawRoundRect(scheme.secondaryContainer, Offset(x(normal.first), y - h / 2), Size(max(x(normal.last) - x(normal.first), h), h), round)
+            drawLine(scheme.onSecondaryContainer, Offset(x(u.usualMs), y - h / 2), Offset(x(u.usualMs), y + h / 2), 2.dp.toPx())
         }
-        Spacer(Modifier.width(12.dp))
-        Icon(HejjeIcons.ChevronRight, null, Modifier.offset(x = 7.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        ShapeMark(null, Modifier.align(Alignment.CenterStart).offset(x = wide * part(u.me.totalMs) - 18.dp), Blob.SUN, 36.dp, scheme.primary)
     }
 }
 

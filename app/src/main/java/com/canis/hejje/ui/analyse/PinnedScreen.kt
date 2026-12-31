@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,14 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.domain.SqlText
-import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.rowTile
 
 /** Queries to start from. Every one of them runs in the tests. */
 internal val EXAMPLES = listOf(
@@ -68,8 +68,9 @@ fun PinnedScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
     val newer = stringResource(R.string.analyse_newer)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.ask_pinned), onBack)
+        HejjeTopBar("", onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, bottom = 48.dp)) {
+            item(key = "head") { PageHead(stringResource(R.string.ask_pinned), HejjeIcons.Pushpin, inset = 0.dp) }
             item(key = "pinned") {
                 if (pins.isEmpty()) Text(stringResource(R.string.ask_pinned_none), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyLarge, color = muted)
                 else Column {
@@ -97,25 +98,20 @@ fun PinnedScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun <T> Entries(list: List<T>, entry: @Composable (T) -> Unit) = HejjeCard(Modifier.fillMaxWidth(), padding = PaddingValues(0.dp)) {
-    list.forEachIndexed { i, x ->
-        if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-        entry(x)
-    }
-}
+private fun <T> Entries(list: List<T>, entry: @Composable (T) -> Unit) = RowGroup(inset = 0.dp) { for (x in list) entry(x) }
 
 @Composable
 private fun Entry(name: String?, sql: String, onClick: () -> Unit, onRename: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     val colours = sqlColours()
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(start = 16.dp, end = if (onDelete == null) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.rowTile(0.dp).clickable(role = Role.Button, onClick = onClick).heightIn(min = 72.dp).padding(start = 16.dp, end = if (onDelete == null) 16.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 12.dp).padding(end = 8.dp)) {
-            if (name != null) Text(name, Modifier.padding(bottom = 2.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (name != null) Text(name, Modifier.padding(bottom = 2.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             // On one line, without its comments, which would swallow the rest.
             val line = remember(sql) { SqlText.parts(sql).let { p -> sql.filterIndexed { i, c -> p[i] != SqlText.Part.COMMENT || c == '\n' } }.replace(Regex("\\s+"), " ").trim() }
             Text(remember(line, colours) { colours.of(line) }, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (onDelete == null) Icon(HejjeIcons.ChevronRight, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onDelete == null) Chevron()
         else Box {
             IconButton(onClick = { menu = true }) { Icon(HejjeIcons.More, stringResource(R.string.analyse_more_of, name.orEmpty())) }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {

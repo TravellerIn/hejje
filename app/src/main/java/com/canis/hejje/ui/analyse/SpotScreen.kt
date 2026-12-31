@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +37,7 @@ import com.canis.hejje.domain.SavedView
 import com.canis.hejje.domain.Spot
 import com.canis.hejje.ui.LocalPlaces
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.SectionTitle
@@ -142,7 +142,7 @@ fun SpotScreen(vm: AnalyseViewModel, onBack: () -> Unit) {
                 }
                 OutlinedTextField(name, { name = it.take(SavedView.NAME_MAX); own = name.isNotBlank() }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, label = { Text(stringResource(R.string.analyse_spot_name)) })
                 FlowRow(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
+                    MainButton(onClick = { haptics.confirm(); vm.askSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_here)) }
                     if (takes) TextButton(onClick = { haptics.confirm(); vm.addSpot(spot); onBack() }) { Text(stringResource(R.string.query_spot_add), color = LocalPalette.current.accentText) }
                 }
             }

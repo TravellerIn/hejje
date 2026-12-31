@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -103,6 +102,7 @@ import com.canis.hejje.ui.components.MomentIcons
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.PullSheet
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SheetShape
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
 import com.canis.hejje.ui.components.Tone
@@ -444,7 +444,7 @@ fun TripDetailScreen(
             Surface(
                 Modifier.fillMaxWidth().height(with(density) { (height - up).toDp() }).offset { IntOffset(0, sheet.top.roundToInt()) }.nestedScroll(sheet.scroll)
                     .pointerInput(Unit) { awaitEachGesture { touched = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.y } },
-                shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), color = colors.background, shadowElevation = 4.dp,
+                shape = SheetShape, color = colors.background, shadowElevation = 4.dp,
             ) {
             LazyColumn(
                 Modifier.fillMaxSize().imePadding().onlyHeadWhenDown(sheet, headPx, colors.background), list,
@@ -458,16 +458,16 @@ fun TripDetailScreen(
                         val raised = sheet.rest == PullSheet.Stop.UP
                         val pull = stringResource(if (raised) R.string.sheet_less else R.string.sheet_more)
                         Box(
-                            Modifier.align(Alignment.CenterHorizontally).size(64.dp, 24.dp)
+                            Modifier.align(Alignment.CenterHorizontally).size(96.dp, 28.dp)
                                 .clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClickLabel = pull) {
                                     sheet.step()
                                 }.semantics { contentDescription = pull },
                             contentAlignment = Alignment.TopCenter,
-                        ) { Box(Modifier.padding(top = 8.dp).size(32.dp, 4.dp).clip(CircleShape).background(colors.outlineVariant)) }
+                        ) { Box(Modifier.padding(top = 12.dp).size(44.dp, 5.dp).clip(CircleShape).background(colors.onSurfaceVariant.copy(alpha = .55f))) }
                         // Its place is kept while the light is worked out, so that the name does not jump.
                         if (!sky.ready) Spacer(Modifier.height(62.dp))
                         sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> haptics.tick(); part = p } }
-                        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+                        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                         val zone = ZoneId.systemDefault()
                         // The row is as tall as its touch target, so the gaps around the text come with it.
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {

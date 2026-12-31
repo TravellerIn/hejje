@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,14 +44,17 @@ import com.canis.hejje.domain.Period
 import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Places
 import com.canis.hejje.domain.PrivacyZones
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.LinkRow
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.tripLabel
@@ -163,7 +163,7 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
         HejjeTopBar(stringResource(R.string.logbook), onBack)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
             item(key = "choose") {
-                RowGroup { LinkRow(title, stringResource(R.string.logbook_dates)) { haptics.tick(); picking = true } }
+                RowGroup { LinkRow(title, stringResource(R.string.logbook_dates), HejjeIcons.Bookmark) { haptics.tick(); picking = true } }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = ScreenPadding, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val month = today.withDayOfMonth(1)
                     val last = month.minusMonths(1)
@@ -189,8 +189,8 @@ fun LogbookScreen(startKind: PeriodKind, startBack: Int, startWho: String, onBac
                             StatTile(stringResource(R.string.stat_time), f.duration(trips.sumOf { it.trip.driveMs }), Modifier.weight(1f))
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button({ haptics.tick(); pdf.launch("$file.pdf") }, Modifier.weight(1f).heightIn(min = 56.dp), enabled = reading == null) { Text(stringResource(R.string.logbook_save_pdf)) }
-                            FilledTonalButton({ haptics.tick(); csv.launch("$file.csv") }, Modifier.weight(1f).heightIn(min = 56.dp), enabled = reading == null) { Text(stringResource(R.string.logbook_save_csv)) }
+                            MainButton({ haptics.tick(); pdf.launch("$file.pdf") }, Modifier.weight(1f), enabled = reading == null) { Text(stringResource(R.string.logbook_save_pdf)) }
+                            TonalButton({ haptics.tick(); csv.launch("$file.csv") }, Modifier.weight(1f), enabled = reading == null) { Text(stringResource(R.string.logbook_save_csv)) }
                         }
                         Text(
                             reading?.let { (i, n) -> stringResource(R.string.logbook_reading, i, n) } ?: stringResource(R.string.logbook_about),

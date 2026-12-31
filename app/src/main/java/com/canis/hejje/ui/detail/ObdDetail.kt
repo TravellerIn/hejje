@@ -1,7 +1,6 @@
 package com.canis.hejje.ui.detail
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -9,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.domain.FaultCodes
@@ -17,12 +15,17 @@ import com.canis.hejje.domain.Formatter
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.GraphTime
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.PartTitle
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.SeriesChart
+import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.StatGrid
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
@@ -91,7 +94,7 @@ internal fun ObdSections(s: ObdStats, f: Formatter, codes: FaultCodes? = null, h
                 Modifier.weight(1f),
             )
         }
-        s.codes.forEach { CodeRow(it, codes) }
+        if (s.codes.isNotEmpty()) RowGroup(Modifier.padding(top = 8.dp), inset = 0.dp) { s.codes.forEach { CodeRow(it, codes) } }
         if (pct >= ALL_READ) Text(
             stringResource(R.string.obd_source_share, pct),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -110,17 +113,13 @@ internal fun faultCodes(s: ObdStats): FaultCodes? {
 /** A fault code, its name and what it means in plain words. */
 @Composable
 private fun CodeRow(code: String, codes: FaultCodes?) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
-        Text(code, style = MaterialTheme.typography.titleSmall)
-        if (codes == null) return@Column
-        val known = codes.of(code)
-        if (known == null) Text(stringResource(if (FaultCodes.ofMaker(code)) R.string.obd_code_maker else R.string.obd_code_unknown), style = MaterialTheme.typography.bodyMedium, color = muted)
-        else {
-            Text(known.title, style = MaterialTheme.typography.bodyMedium)
-            known.plain?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
-        }
+    val known = codes?.of(code)
+    val text = when {
+        codes == null -> null
+        known != null -> listOfNotNull(known.title, known.plain).joinToString("\n")
+        else -> stringResource(if (FaultCodes.ofMaker(code)) R.string.obd_code_maker else R.string.obd_code_unknown)
     }
+    ListRow(code, text, { ShapeMark(HejjeIcons.Warning, blob = Blob.TRIANGLE, back = MaterialTheme.colorScheme.tertiaryContainer, ink = MaterialTheme.colorScheme.onTertiaryContainer) }, inset = 0.dp)
 }
 
 /** The air going into the engine over the drive ([values], see [com.canis.hejje.obd.IntakeTrend]), in line with the other charts. */

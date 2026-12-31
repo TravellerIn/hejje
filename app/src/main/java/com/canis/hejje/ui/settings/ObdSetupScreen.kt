@@ -4,10 +4,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,15 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
@@ -66,9 +59,16 @@ import com.canis.hejje.obd.ObdScanner
 import com.canis.hejje.obd.ObdTransport
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeCard
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
+import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
@@ -126,7 +126,8 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
     }
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(if (checkAddress != null) R.string.obd_check_title else R.string.obd_add_title), onBack)
+        HejjeTopBar("", onBack)
+        PageHead(stringResource(if (checkAddress != null) R.string.obd_check_title else R.string.obd_add_title), HejjeIcons.Chip)
         if (!granted) {
             EmptyState(stringResource(R.string.obd_need_permission)) {
                 TextButton(onClick = { ask.launch(ObdScanner.permissions()) }) { Text(stringResource(R.string.action_allow), color = LocalPalette.current.accentText) }
@@ -143,28 +144,20 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
                     )
                 }
                 item {
-                    HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                pluralStringResource(if (scanning) R.plurals.obd_scanning else R.plurals.obd_found, devices.size, devices.size),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
-                            )
-                            if (scanning) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = LocalPalette.current.accent)
-                            else TextButton(onClick = { scanRound++ }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                Text(stringResource(R.string.obd_scan_again), color = LocalPalette.current.accentText)
-                            }
-                        }
-                        if (devices.isEmpty() && !scanning) {
-                            Text(stringResource(R.string.obd_none_found), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
-                        }
-                        devices.forEachIndexed { i, d ->
-                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            DeviceRow(d) {
-                                haptics.confirm()
-                                target = d.address to d.name
-                            }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            pluralStringResource(if (scanning) R.plurals.obd_scanning else R.plurals.obd_found, devices.size, devices.size),
+                            style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                        )
+                        if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = LocalPalette.current.accent)
+                        else TextButton(onClick = { scanRound++ }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                            Text(stringResource(R.string.obd_scan_again), color = LocalPalette.current.accentText)
                         }
                     }
+                    if (devices.isEmpty() && !scanning) {
+                        Text(stringResource(R.string.obd_none_found), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp))
+                    }
+                    RowGroup { for (d in devices) DeviceRow(d) { haptics.confirm(); target = d.address to d.name } }
                 }
             } else {
                 item {
@@ -181,22 +174,21 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
                 }
                 item {
                     val failed = steps.values.any { it is StepState.Failed }
-                    Row(Modifier.padding(horizontal = ScreenPadding).padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val ok = profile
-                        Button(
+                        MainButton(
                             onClick = {
-                                val p = ok ?: return@Button
-                                val t = transport ?: return@Button
+                                val p = ok ?: return@MainButton
+                                val t = transport ?: return@MainButton
                                 scope.launch {
                                     container.obd.use(current.first, current.second, t, p, forVehicle)
                                     onBack()
                                 }
                             },
                             enabled = ok != null,
-                            colors = ButtonDefaults.buttonColors(containerColor = LocalPalette.current.accent, contentColor = LocalPalette.current.onAccent),
                         ) { Text(stringResource(R.string.obd_use_this)) }
-                        if (failed) OutlinedButton(onClick = { checkRound++ }) { Text(stringResource(R.string.action_retry)) }
-                        OutlinedButton(onClick = { if (checkAddress != null) onBack() else target = null }) {
+                        if (failed) TonalButton(onClick = { checkRound++ }) { Text(stringResource(R.string.action_retry)) }
+                        TonalButton(onClick = { if (checkAddress != null) onBack() else target = null }) {
                             Text(stringResource(if (checkAddress != null) R.string.action_cancel else R.string.obd_other_device))
                         }
                     }
@@ -214,25 +206,22 @@ fun ObdSetupScreen(checkAddress: String?, forVehicle: Long? = null, onBack: () -
 
 @Composable
 private fun DeviceRow(d: FoundDevice, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(d.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                when {
-                    d.audio -> stringResource(R.string.obd_audio_device)
-                    d.ble && !d.classic -> stringResource(R.string.obd_ble_device)
-                    else -> d.address
-                },
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
+    ListRow(
+        d.name,
         when {
-            d.audio -> Chip(stringResource(R.string.obd_chip_audio), neutral = true)
-            d.bonded -> Chip(stringResource(R.string.obd_chip_paired))
-            d.ble -> Chip(stringResource(R.string.obd_ble), neutral = true)
-        }
-    }
+            d.audio -> stringResource(R.string.obd_audio_device)
+            d.ble && !d.classic -> stringResource(R.string.obd_ble_device)
+            else -> d.address
+        },
+        { ShapeMark(if (d.audio) HejjeIcons.Speaker else HejjeIcons.Bluetooth) }, lines = 1, onClick = onClick,
+        end = {
+            when {
+                d.audio -> Chip(stringResource(R.string.obd_chip_audio), neutral = true)
+                d.bonded -> Chip(stringResource(R.string.obd_chip_paired))
+                d.ble -> Chip(stringResource(R.string.obd_ble), neutral = true)
+            }
+        },
+    )
 }
 
 /** The check's steps as a vertical stepper: a marker per step joined by a rail that fills as steps pass. */

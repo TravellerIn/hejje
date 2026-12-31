@@ -1,33 +1,23 @@
 package com.canis.hejje.ui.detail
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.AppContainer
 import com.canis.hejje.R
@@ -44,9 +34,14 @@ import com.canis.hejje.domain.Segment
 import com.canis.hejje.domain.Wildlife
 import com.canis.hejje.domain.Zone
 import com.canis.hejje.ui.components.AnimalIcons
+import com.canis.hejje.ui.components.Blob
+import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.InfoTitle
+import com.canis.hejje.ui.components.ListRow
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.TonalButton
 import java.io.IOException
 import java.time.Month
 import java.time.format.TextStyle
@@ -209,27 +204,27 @@ internal fun WildlifeSection(state: WildState, mine: List<MySighting>, f: Format
         val recorded = state.places.withIndex().filter { it.value.found.mark != null }
         if (recorded.isNotEmpty()) {
             Text(stringResource(R.string.wild_recorded, monthsText(state.month)), Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
-            for ((i, p) in recorded) {
+            RowGroup(Modifier.padding(top = 4.dp), inset = 0.dp) { for ((i, p) in recorded) {
                 val all = p.found.all
                 val rest = all.size - 2
                 val first = all.take(2).joinToString(", ") { it.name }
                 AnimalRow(p.found.mark!!, false, p.title(), if (rest > 0) pluralStringResource(R.plurals.wild_more, rest, first, rest) else first) { onPlace(i) }
-            }
+            } }
         }
         if (mine.isNotEmpty()) {
             Text(stringResource(R.string.wild_mine), Modifier.padding(top = if (state.places.isNotEmpty()) 16.dp else 0.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
-            for (s in mine) {
+            RowGroup(Modifier.padding(top = 4.dp), inset = 0.dp) { for (s in mine) {
                 val name = s.entity.name ?: stringResource(AnimalIcons.label(s.animal))
                 AnimalRow(
                     s.animal, true, if (s.entity.count > 1) stringResource(R.string.usual_joined, name, s.entity.count.toString()) else name,
                     if (s.here) f.time(s.entity.time) else stringResource(R.string.wild_seen_before, f.dayOf(s.entity.time)),
                 ) { onSighting(s.entity.id) }
-            }
+            } }
         }
-        AssistChip(
-            onClick = onAdd, label = { Text(stringResource(R.string.sighting_add)) }, modifier = Modifier.padding(top = 8.dp),
-            leadingIcon = { Icon(HejjeIcons.Plus, null, Modifier.size(18.dp)) }, shape = CircleShape,
-        )
+        TonalButton(onAdd, Modifier.padding(top = 16.dp)) {
+            Icon(HejjeIcons.Plus, null, Modifier.padding(end = 8.dp).size(20.dp))
+            Text(stringResource(R.string.sighting_add))
+        }
     }
 }
 
@@ -237,21 +232,16 @@ internal fun WildlifeSection(state: WildState, mine: List<MySighting>, f: Format
 @Composable
 private fun AnimalRow(animal: Animal, mine: Boolean, title: String, note: String, end: String? = null, onClick: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Surface(shape = CircleShape, color = if (mine) colors.onSurface else colors.surfaceContainerHigh, contentColor = if (mine) colors.surface else colors.onSurface) {
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { Icon(AnimalIcons.icon(animal), null, Modifier.size(24.dp)) }
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (end != null) Text(end, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        if (onClick != null) Icon(HejjeIcons.ChevronRight, null, Modifier.padding(start = 12.dp).offset(x = 7.dp).size(20.dp), tint = colors.onSurfaceVariant)
-    }
+    ListRow(
+        title, note, {
+            Box(Modifier.size(48.dp).clip(Blob.FLOWER.shape).background(if (mine) colors.inverseSurface else colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                Icon(AnimalIcons.icon(animal), null, Modifier.size(28.dp), tint = if (mine) colors.inverseOnSurface else colors.onSecondaryContainer)
+            }
+        }, inset = 0.dp, onClick = onClick, end = {
+            if (end != null) Text(end, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (onClick != null) Chevron()
+        },
+    )
 }
 
 /** Everything recorded in one wild part of the drive. */
@@ -274,7 +264,7 @@ internal fun WildPlaceSheet(place: WildPlace, month: Int, f: Formatter, onDismis
                     Text(stringResource(title), Modifier.padding(top = 24.dp), style = MaterialTheme.typography.titleSmall)
                     Text(if (note == R.string.wild_by_road_note) stringResource(note, f.distance(Wildlife.NEAR_KM * 1000).replace(Regex("[.,]0(?= )"), "")) else stringResource(note), Modifier.padding(top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.bodyMedium, color = muted)
                 }
-                items(list.take(SHOWN)) { AnimalRow(it.animal, false, it.name, it.sci, pluralStringResource(R.plurals.wild_records, it.count, it.count)) }
+                item { RowGroup(Modifier.padding(top = 8.dp), inset = 0.dp) { for (it in list.take(SHOWN)) AnimalRow(it.animal, false, it.name, it.sci, pluralStringResource(R.plurals.wild_records, it.count, it.count)) } }
                 if (list.size > SHOWN) item { Text(stringResource(R.string.wild_and_more, list.size - SHOWN), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = muted) }
             }
             item { Text(stringResource(R.string.wild_credit), Modifier.padding(top = 24.dp, bottom = 32.dp), style = MaterialTheme.typography.bodySmall, color = muted) }

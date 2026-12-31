@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +49,7 @@ import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.SpeedChart
 import com.canis.hejje.ui.components.StatRow
 import com.canis.hejje.ui.components.StatTile
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
 import com.canis.hejje.ui.detail.ChartSeries
@@ -215,7 +215,7 @@ fun SectionScreen(tripId: Long, from: Long, to: Long, onBack: () -> Unit, onTrip
                     StatTile(stringResource(R.string.stat_avg_speed), f.speed(stats.avgMovingSpeed), Modifier.weight(1f))
                     StatTile(stringResource(R.string.stat_max_speed), f.speed(stats.maxSpeed), Modifier.weight(1f))
                 }
-                OutlinedButton(onClick = { haptics.tick(); onTrip(trip.id) }, modifier = Modifier.padding(top = 4.dp)) {
+                TonalButton(onClick = { haptics.tick(); onTrip(trip.id) }, modifier = Modifier.padding(top = 4.dp)) {
                     Text(stringResource(R.string.section_open_trip))
                 }
             }

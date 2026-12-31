@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.data.db.SafeDb
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.theme.HejjeTheme
 
 /** Instead of everything else when the trips could not be made ready for this version. They are as they were. */
@@ -31,7 +31,7 @@ fun UpgradeStopped(why: SafeDb.Problem) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
                 Text(stringResource(if (why == SafeDb.Problem.DAMAGED) R.string.upgrade_damaged_title else R.string.upgrade_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(when (why) { SafeDb.Problem.NO_SPACE -> R.string.upgrade_no_space; SafeDb.Problem.NO_COPY -> R.string.upgrade_no_copy; SafeDb.Problem.DIFFERENT -> R.string.upgrade_different; SafeDb.Problem.DAMAGED -> R.string.upgrade_damaged; SafeDb.Problem.NEWER -> R.string.upgrade_newer }), style = MaterialTheme.typography.bodyLarge)
-                Button({ SafeDb.again(context); restart(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.upgrade_again)) }
+                MainButton({ SafeDb.again(context); restart(context) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.upgrade_again)) }
             }
         }
     }

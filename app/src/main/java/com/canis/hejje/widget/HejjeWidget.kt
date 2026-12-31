@@ -1,11 +1,10 @@
 package com.canis.hejje.widget
 
 import android.appwidget.AppWidgetManager
-import com.canis.hejje.data.toPlace
-import androidx.compose.runtime.getValue
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -19,19 +18,23 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.R
+import com.canis.hejje.data.toPlace
 import com.canis.hejje.domain.Insights
 import com.canis.hejje.ui.formatter
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /**
  * Home-screen widget: the Trips tab's week card with Start drive, and the dark drive card with
  * Stop drive while recording. Follows light/dark mode.
  */
-class HejjeWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Responsive(WidgetSizes.all)
+open class HejjeWidget : GlanceAppWidget() {
+    override val sizeMode: SizeMode = SizeMode.Responsive(WidgetSizes.all)
+
+    @androidx.compose.runtime.Composable
+    protected open fun Look(d: WidgetData) = WidgetContent(d)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = (context.applicationContext as HejjeApp).container
@@ -40,14 +43,19 @@ class HejjeWidget : GlanceAppWidget() {
             val settings by container.settings.data.collectAsState()
             val zones by container.db.zones().observe().collectAsState(initial = emptyList())
             // The drive is read, not followed: the widget is redrawn about every 30 s while recording.
-            WidgetContent(data(context, container, trips, settings, zones.map { it.toPlace() }))
+            Look(data(context, container, trips, settings, zones.map { it.toPlace() }))
         }
     }
 
     companion object {
+        /** Draws every one of Hejje's widgets anew, also when one of them cannot be. */
+        suspend fun updateAll(context: Context) {
+            for (w in Widgets.ALL) runCatching { w.look().updateAll(context) }
+        }
+
         fun refresh(context: Context) {
             val container = (context.applicationContext as HejjeApp).container
-            container.scope.launch { runCatching { HejjeWidget().updateAll(context) } }
+            container.scope.launch { updateAll(context) }
         }
 
         /** Redraws the widget when a drive starts or stops, and about every 30 s during one. */
@@ -59,7 +67,7 @@ class HejjeWidget : GlanceAppWidget() {
                 if ((l != null) != was || (l != null && now - last >= 30_000)) {
                     was = l != null
                     last = now
-                    runCatching { HejjeWidget().updateAll(context) }
+                    updateAll(context)
                 }
             }
         }
@@ -93,6 +101,12 @@ class HejjeWidget : GlanceAppWidget() {
                     else -> context.getString(R.string.parked_only, ago)
                 }
             } else null
+            val spot = if (lat != null && lon != null) WidgetSpot(
+                com.canis.hejje.domain.Places.placeAt(lat, lon, places)?.name ?: com.canis.hejje.ui.trips.parkedPlace(trips.maxByOrNull { it.trip.endTime }?.trip, settings),
+                // Where the last position is not where it was parked, that is said.
+                com.canis.hejje.recording.ParkedFix.of(context, settings.parkedAt)?.let { context.getString(R.string.parked_last_fix, f.time(it, zone)) }
+                    ?: context.getString(R.string.widget_parked_ago, f.relative(settings.parkedAt, now, zone)),
+            ) else null
             val live = container.controller.live.value?.let { l ->
                 val obd = container.obd.live.value
                 val at = container.controller.time()
@@ -106,7 +120,7 @@ class HejjeWidget : GlanceAppWidget() {
             val short = if (week.isEmpty()) "" else context.getString(
                 R.string.week_short, context.resources.getQuantityString(R.plurals.trip_count, week.size, week.size), f.duration(week.sumOf { it.trip.movingMs }),
             )
-            return WidgetData(f.distanceValue(week.sumOf { it.trip.distanceM }), f.distanceUnit, line, short, parked, live)
+            return WidgetData(f.distanceValue(week.sumOf { it.trip.distanceM }), f.distanceUnit, line, short, parked, live, spot)
         }
     }
 }
@@ -116,12 +130,30 @@ class StopDriveAction : androidx.glance.appwidget.action.ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: androidx.glance.action.ActionParameters) {
         val container = (context.applicationContext as HejjeApp).container
         container.controller.manualStop()
-        runCatching { HejjeWidget().updateAll(context) }
+        HejjeWidget.updateAll(context)
     }
 }
 
-class HejjeWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = HejjeWidget()
+/** This week alone. */
+class WeekWidget : HejjeWidget() {
+    override val sizeMode = SizeMode.Single
+    @androidx.compose.runtime.Composable override fun Look(d: WidgetData) = WeekContent(d)
+}
+
+/** One button: start a drive, or stop it. */
+class DriveWidget : HejjeWidget() {
+    override val sizeMode = SizeMode.Single
+    @androidx.compose.runtime.Composable override fun Look(d: WidgetData) = DriveContent(d)
+}
+
+/** Where the car is. */
+class ParkedWidget : HejjeWidget() {
+    override val sizeMode = SizeMode.Single
+    @androidx.compose.runtime.Composable override fun Look(d: WidgetData) = ParkedContent(d)
+}
+
+abstract class WidgetReceiver(private val kind: Widgets) : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget get() = kind.look()
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
@@ -134,6 +166,44 @@ class HejjeWidgetReceiver : GlanceAppWidgetReceiver() {
     }
 }
 
+class HejjeWidgetReceiver : WidgetReceiver(Widgets.EVERYTHING)
+class WeekWidgetReceiver : WidgetReceiver(Widgets.WEEK)
+class DriveWidgetReceiver : WidgetReceiver(Widgets.DRIVE)
+class ParkedWidgetReceiver : WidgetReceiver(Widgets.PARKED)
+
+/** Every widget Hejje has, and how one gets onto the home screen from within the app. */
+enum class Widgets(val label: Int, val receiver: Class<out WidgetReceiver>, val look: () -> HejjeWidget) {
+    WEEK(R.string.widget_week_label, WeekWidgetReceiver::class.java, ::WeekWidget),
+    DRIVE(R.string.widget_drive_label, DriveWidgetReceiver::class.java, ::DriveWidget),
+    PARKED(R.string.widget_parked_label, ParkedWidgetReceiver::class.java, ::ParkedWidget),
+    EVERYTHING(R.string.widget_label, HejjeWidgetReceiver::class.java, ::HejjeWidget);
+
+    companion object {
+        val ALL = entries
+
+        /** Whether the home screen in use takes a widget from an app. */
+        fun canAdd(context: Context) = runCatching { AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported }.getOrDefault(false)
+
+        /** The home screen asks the person where it goes. */
+        fun add(context: Context, widget: Widgets) {
+            runCatching { AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, widget.receiver), null, null) }
+        }
+
+        fun placed(context: Context): Boolean = AppWidgetManager.getInstance(context).let { m -> entries.any { m.getAppWidgetIds(ComponentName(context, it.receiver)).isNotEmpty() } }
+
+        /** Android asks the person whether the tile is wanted. */
+        @androidx.annotation.RequiresApi(33)
+        fun addTile(context: Context) {
+            runCatching {
+                context.getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                    ComponentName(context, com.canis.hejje.recording.RecordTileService::class.java), context.getString(R.string.tile_label),
+                    android.graphics.drawable.Icon.createWithResource(context, R.drawable.ic_widget_record), context.mainExecutor,
+                ) { }
+            }
+        }
+    }
+}
+
 /**
  * Redraws the widget every 15 minutes while one is on the home screen, so the parked time keeps
  * counting and the week starts again on Monday even without a new trip.
@@ -143,8 +213,7 @@ object WidgetRefresh {
 
     fun schedule(context: Context) {
         val wm = WorkManager.getInstance(context)
-        val placed = AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, HejjeWidgetReceiver::class.java)).isNotEmpty()
+        val placed = Widgets.placed(context)
         if (placed) {
             wm.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<WidgetWorker>(15, TimeUnit.MINUTES).build())
         } else {
@@ -155,7 +224,7 @@ object WidgetRefresh {
 
 class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        runCatching { HejjeWidget().updateAll(applicationContext) }
+        HejjeWidget.updateAll(applicationContext)
         return Result.success()
     }
 }

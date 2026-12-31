@@ -1,15 +1,11 @@
 package com.canis.hejje.ui.detail
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.canis.hejje.R
 import com.canis.hejje.data.ExtraForm
@@ -70,10 +66,12 @@ internal fun roadName(kind: String): Int = when (kind) {
 @Composable
 internal fun LandSection(lands: List<Extras.Crossed>, f: Formatter) {
     InfoTitle(stringResource(R.string.land_title), stringResource(R.string.land_note))
-    lands.forEach { l ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(l.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Text(stringResource(R.string.land_range, f.whole(l.fromM), f.whole(l.toM), f.distanceUnit), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    val total = lands.sumOf { it.toM - it.fromM }.coerceAtLeast(1.0)
+    // The same landscape crossed twice keeps its colour.
+    val names = lands.map { it.name }.distinct()
+    val colours = LocalPalette.current.let { listOf(it.steps[3], it.kinds[2], it.steps[1], it.night, it.kinds[3]) }
+    ShareBars(
+        lands.map { ((it.toM - it.fromM) / total).toFloat() }, label = { lands[it].name }, colours = lands.map { colours[names.indexOf(it.name) % colours.size] },
+        value = { stringResource(R.string.land_range, f.whole(lands[it].fromM), f.whole(lands[it].toM), f.distanceUnit) },
+    )
 }

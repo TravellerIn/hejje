@@ -1,7 +1,6 @@
 package com.canis.hejje.ui.settings
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,16 +13,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,8 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,8 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
@@ -61,11 +53,18 @@ import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.LinkRow
+import com.canis.hejje.ui.components.ListRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
+import com.canis.hejje.ui.components.PageHead
 import com.canis.hejje.ui.components.Pick
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapCircle
 import com.canis.hejje.ui.map.TripMap
@@ -137,68 +136,52 @@ fun ZonesScreen(onBack: (() -> Unit)?) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        HejjeTopBar(stringResource(R.string.settings_zones), onBack) {
-            IconButton(onClick = {
-                scope.launch {
-                    // Start where it is most likely wanted: the parked car or the last trip's end.
-                    val last = container.trips.latest()
-                    editing = newPlace(s.parkedLat ?: last?.endLat ?: 20.0, s.parkedLon ?: last?.endLon ?: 78.0)
-                }
-            }) { Icon(HejjeIcons.Plus, stringResource(R.string.zones_add)) }
+        HejjeTopBar("", onBack)
+        fun add() {
+            haptics.tick()
+            scope.launch {
+                // Start where it is most likely wanted: the parked car or the last trip's end.
+                val last = container.trips.latest()
+                editing = newPlace(s.parkedLat ?: last?.endLat ?: 20.0, s.parkedLon ?: last?.endLon ?: 78.0)
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-            item {
-                Text(
-                    stringResource(R.string.zones_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = ScreenPadding).padding(bottom = 8.dp),
-                )
-            }
+            item { PageHead(stringResource(R.string.settings_zones), HejjeIcons.Pin, stringResource(R.string.zones_intro)) }
+            if (zones.isEmpty()) item { EmptyState(stringResource(R.string.zones_empty)) }
+            item { RowGroup {
+                for (zone in zones) {
+                    val details = listOfNotNull(
+                        stringResource(R.string.zones_radius_value, f.distance(zone.radiusM)),
+                        if (zone.hide) stringResource(R.string.place_private) else null,
+                        zone.tag,
+                    ).joinToString(" · ")
+                    ListRow(zone.name, details, { ShapeMark(HejjeIcons.place(zone.icon)) }, onClick = { editing = zone }, end = {
+                        IconButton(onClick = {
+                            haptics.confirm()
+                            scope.launch {
+                                dao.delete(zone.id)
+                                val result = undo.snackbar.showSnackbar(removed, undoLabel)
+                                if (result == SnackbarResult.ActionPerformed) dao.upsert(zone)
+                            }
+                        }) { Icon(HejjeIcons.Trash, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    })
+                }
+                LinkRow(stringResource(R.string.zones_add), icon = HejjeIcons.Plus) { add() }
+            } }
             if (suggestions.isNotEmpty()) {
                 item { SectionTitle(stringResource(R.string.places_suggested), Modifier.padding(horizontal = ScreenPadding)) }
-                items(suggestions, key = { "s-${it.lat}-${it.lon}" }) { sug ->
-                    Row(Modifier.fillMaxWidth().padding(start = ScreenPadding, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(HejjeIcons.Pin, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(sug.name ?: f.coordinates(sug.lat, sug.lon), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                pluralStringResource(R.plurals.visit_count, sug.visits, sug.visits) + " · " + stringResource(R.string.places_suggested_hint),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = { editing = newPlace(sug.lat, sug.lon, sug.name?.substringBefore(", ")) }) {
-                            Text(stringResource(R.string.action_add), color = LocalPalette.current.accentText)
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(8.dp)) }
-            }
-            if (zones.isEmpty()) item { EmptyState(stringResource(R.string.zones_empty)) }
-            items(zones, key = { it.id }) { zone ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { editing = zone }.padding(start = ScreenPadding, end = 8.dp).heightIn(min = 64.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(HejjeIcons.place(zone.icon), null, Modifier.size(22.dp), tint = LocalPalette.current.accent)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                        Text(zone.name, style = MaterialTheme.typography.bodyLarge)
-                        val details = listOfNotNull(
-                            stringResource(R.string.zones_radius_value, f.distance(zone.radiusM)),
-                            if (zone.hide) stringResource(R.string.place_private) else null,
-                            zone.tag,
-                        ).joinToString(" · ")
-                        Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = {
-                        haptics.confirm()
-                        scope.launch {
-                            dao.delete(zone.id)
-                            val result = undo.snackbar.showSnackbar(removed, undoLabel)
-                            if (result == SnackbarResult.ActionPerformed) dao.upsert(zone)
-                        }
-                    }) { Icon(HejjeIcons.Trash, stringResource(R.string.action_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
+                item { RowGroup {
+                    for (sug in suggestions) ListRow(
+                        sug.name ?: f.coordinates(sug.lat, sug.lon),
+                        pluralStringResource(R.plurals.visit_count, sug.visits, sug.visits) + " · " + stringResource(R.string.places_suggested_hint),
+                        { ShapeMark(HejjeIcons.Pin) },
+                        end = {
+                            TextButton(onClick = { editing = newPlace(sug.lat, sug.lon, sug.name?.substringBefore(", ")) }) {
+                                Text(stringResource(R.string.action_add), color = LocalPalette.current.accentText)
+                            }
+                        },
+                    )
+                } }
             }
         }
     }
@@ -242,7 +225,7 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
                 name, { name = it.take(30) }, singleLine = true, label = { Text(stringResource(R.string.zones_name)) },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             )
-            Text(stringResource(R.string.place_icon), style = MaterialTheme.typography.labelMedium, color = palette.accentText, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
+            Text(stringResource(R.string.place_icon), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Places.ICONS.forEach { key ->
                     Pick(
@@ -266,31 +249,20 @@ private fun PlaceEditor(zone: ZoneEntity, tags: List<String>, onCancel: () -> Un
                 value = radius, onValueChange = { radius = (it / 50).roundToInt() * 50f }, valueRange = 50f..2000f,
                 colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent),
             )
-            Row(
-                Modifier.fillMaxWidth().toggleable(hide, role = Role.Switch) { hide = it }.padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.place_private), style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.place_private_summary), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(hide, null, colors = SwitchDefaults.colors(checkedTrackColor = palette.accent, checkedThumbColor = palette.onAccent))
-            }
-            Text(stringResource(R.string.place_tag), style = MaterialTheme.typography.labelMedium, color = palette.accentText, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+            RowGroup(Modifier.padding(top = 8.dp), inset = 0.dp) { SwitchRow(stringResource(R.string.place_private), stringResource(R.string.place_private_summary), hide) { hide = it } }
+            Text(stringResource(R.string.place_tag), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 20.dp, bottom = 10.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Pick(selected = tag == null, onClick = { tag = null }, label = { Text(stringResource(R.string.place_tag_none)) })
                 tags.forEach { t -> Pick(selected = tag == t, onClick = { tag = t }, label = { Text(t) }) }
             }
             Spacer(Modifier.height(8.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = {
-                    onSave(zone.copy(name = name.trim(), lat = centre.first, lon = centre.second, radiusM = radius.toDouble(), icon = icon, hide = hide, tag = tag))
-                },
-            ) { Text(stringResource(R.string.action_save), color = palette.accentText) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TonalButton(onCancel) { Text(stringResource(R.string.action_cancel)) }
+            MainButton(
+                { onSave(zone.copy(name = name.trim(), lat = centre.first, lon = centre.second, radiusM = radius.toDouble(), icon = icon, hide = hide, tag = tag)) },
+                Modifier.weight(1f), enabled = name.isNotBlank(),
+            ) { Text(stringResource(R.string.action_save)) }
         }
     }
 }

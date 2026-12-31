@@ -2,8 +2,7 @@ package com.canis.hejje.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,21 +34,21 @@ import com.canis.hejje.R
 import com.canis.hejje.data.SettingsData
 import com.canis.hejje.obd.FuelType
 import com.canis.hejje.obd.ObdAdapter
-import com.canis.hejje.obd.ObdProfile
 import com.canis.hejje.obd.ObdTransport
-import com.canis.hejje.obd.Pid
-import com.canis.hejje.obd.RpmLimit
 import com.canis.hejje.ui.Routes
 import com.canis.hejje.ui.components.HejjeCard
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
+import com.canis.hejje.ui.components.SectionTitle
+import com.canis.hejje.ui.components.ShapeMark
+import com.canis.hejje.ui.components.TonalButton
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.theme.LocalPalette
-import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
-import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The "Car data (OBD)" part of Settings: one switch while off; the adapters, connecting and the
@@ -67,12 +65,13 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
         scope.launch { container.settings.update(change) }
     }
 
-    SwitchRow(stringResource(R.string.obd_use), stringResource(R.string.obd_use_summary), s.obdEnabled) { v ->
+    RowGroup { SwitchRow(stringResource(R.string.obd_use), stringResource(R.string.obd_use_summary), s.obdEnabled) { v ->
         set { it.copy(obdEnabled = v) }
         // Turning it on for the first time: go straight to finding an adapter.
         if (v && s.adapters.isEmpty()) onOpen(Routes.OBD)
-    }
+    } }
     if (!s.obdEnabled) return
+    if (s.adapters.isNotEmpty()) SectionTitle(stringResource(R.string.obd_adapters), Modifier.padding(horizontal = ScreenPadding))
 
     for (a in s.adapters) {
         val users = s.vehicles.filter { !it.archived && s.adapterFor(it.id)?.id == a.id }.map { it.label(context) }
@@ -83,26 +82,29 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
             onRemove = { removing = a },
         )
     }
-    SettingRow(
+    RowGroup(Modifier.padding(top = 16.dp)) { SettingRow(
         stringResource(if (s.adapters.isEmpty()) R.string.obd_add else R.string.obd_add_another),
-        stringResource(R.string.obd_add_summary), chevron = true,
-    ) { onOpen(Routes.OBD) }
+        stringResource(R.string.obd_add_summary), chevron = true, icon = HejjeIcons.Plus,
+    ) { onOpen(Routes.OBD) } }
     if (s.adapters.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.obd_while_driving), Modifier.padding(horizontal = ScreenPadding))
+        RowGroup {
         SwitchRow(stringResource(R.string.obd_auto), stringResource(R.string.obd_auto_summary), s.obdAuto) { v -> set { it.copy(obdAuto = v) } }
         SwitchRow(stringResource(R.string.engine_voice), stringResource(R.string.engine_voice_summary), s.engineVoice) { v -> set { it.copy(engineVoice = v) } }
         if (s.engineVoice) {
             val none = stringResource(R.string.engine_voice_none)
             DisposableEffect(Unit) { onDispose { container.engineVoice.rest() } }
-            SettingRow(stringResource(R.string.engine_voice_test), stringResource(R.string.engine_voice_test_summary)) {
+            SettingRow(stringResource(R.string.engine_voice_test), stringResource(R.string.engine_voice_test_summary), icon = HejjeIcons.Speaker) {
                 container.engineVoice.test { android.widget.Toast.makeText(context.applicationContext, none, android.widget.Toast.LENGTH_LONG).show() }
             }
         }
+        }
     }
-    SettingRow(stringResource(R.string.garage), stringResource(R.string.obd_cars_note), chevron = true) { onOpen(Routes.GARAGE) }
+    RowGroup(Modifier.padding(top = 28.dp)) { SettingRow(stringResource(R.string.garage), stringResource(R.string.obd_cars_note), chevron = true, icon = HejjeIcons.Car) { onOpen(Routes.GARAGE) } }
     Text(
         stringResource(R.string.obd_read_only),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp),
     )
 
     renaming?.let { a ->
@@ -138,8 +140,9 @@ fun ObdSettings(s: SettingsData, onOpen: (String) -> Unit) {
 private fun AdapterCard(a: ObdAdapter, users: List<String>, onCheck: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
     val palette = LocalPalette.current
     val profile = remember(a.profile) { a.profile() }
-    HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 6.dp)) {
+    HejjeCard(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding).padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            ShapeMark(HejjeIcons.Chip, Modifier.padding(end = 12.dp))
             Text(
                 a.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -169,9 +172,9 @@ private fun AdapterCard(a: ObdAdapter, users: List<String>, onCheck: () -> Unit,
             if (users.isEmpty()) stringResource(R.string.obd_used_by_none) else stringResource(R.string.obd_used_by, users.joinToString(", ")),
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp),
         )
-        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCheck, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(stringResource(R.string.obd_check_again)) }
-            OutlinedButton(onClick = onRename, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(stringResource(R.string.obd_rename)) }
+        FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TonalButton(onClick = onCheck) { Text(stringResource(R.string.obd_check_again)) }
+            TonalButton(onClick = onRename) { Text(stringResource(R.string.obd_rename)) }
             TextButton(onClick = onRemove) { Text(stringResource(R.string.obd_remove)) }
         }
     }

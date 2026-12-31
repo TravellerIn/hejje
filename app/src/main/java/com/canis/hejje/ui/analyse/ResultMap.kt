@@ -2,7 +2,6 @@ package com.canis.hejje.ui.analyse
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,8 +32,8 @@ import com.canis.hejje.domain.Geo
 import com.canis.hejje.domain.QueryText
 import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.LocalContainer
+import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PullSheet
-import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SheetPage
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.components.rememberPullSheet
@@ -133,7 +131,7 @@ fun ResultMapScreen(vm: AnalyseViewModel, onBack: () -> Unit, onTrip: (Long) -> 
                     }
                 }
                 val trip = text.id?.let { rows[pick][it.index] as? Long }?.takeIf { it in all.trips }
-                if (trip != null) Button(onClick = { haptics.tick(); onTrip(trip) }, Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.query_open)) }
+                if (trip != null) MainButton(onClick = { haptics.tick(); onTrip(trip) }, Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.query_open)) }
             }
         }
     }

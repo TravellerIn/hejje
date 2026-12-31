@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,21 +36,27 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.BuildConfig
 import com.canis.hejje.R
+import com.canis.hejje.ui.components.Blob
 import com.canis.hejje.ui.components.CardShape
 import com.canis.hejje.ui.components.EmptyState
+import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
+import com.canis.hejje.ui.components.LinkRow
 import com.canis.hejje.ui.components.LocalContainer
 import com.canis.hejje.ui.components.LocalUndo
+import com.canis.hejje.ui.components.MainButton
+import com.canis.hejje.ui.components.PageHead
+import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.rememberHaptics
 import com.canis.hejje.ui.map.MapMarker
 import com.canis.hejje.ui.map.TripMap
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.theme.Wordmark
 import com.canis.hejje.ui.theme.LocalPalette
-import kotlinx.coroutines.launch
+import com.canis.hejje.ui.theme.Wordmark
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** Where the car was when its Bluetooth last disconnected, with a way back to it. */
 @Composable
@@ -72,8 +76,9 @@ fun ParkedScreen(onBack: () -> Unit) {
     val near = stringResource(R.string.parked_near_place)
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        HejjeTopBar(label, onBack)
+        HejjeTopBar("", onBack)
         if (lat == null || lon == null) {
+            PageHead(label, HejjeIcons.Car)
             EmptyState(stringResource(R.string.parked_empty))
             return@Column
         }
@@ -83,31 +88,29 @@ fun ParkedScreen(onBack: () -> Unit) {
             place = runCatching { container.places.name(lat, lon) }.getOrNull()
                 ?: runCatching { com.canis.hejje.ui.trips.parkedPlace(container.db.trips().latest(), s)?.let { near.format(it) } }.getOrNull()
         }
+        val fixAt = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, s.parkedAt) }
+        PageHead(
+            place ?: label, HejjeIcons.Car,
+            if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, f.relative(s.parkedAt, System.currentTimeMillis())), blob = Blob.SQUARE,
+        )
         Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = ScreenPadding).clip(CardShape)) {
             TripMap(
                 routes = emptyList(), modifier = Modifier.fillMaxSize(), markers = listOf(MapMarker(lat, lon, 3)), center = lat to lon,
                 description = stringResource(R.string.parked_map_description),
             )
         }
-        Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 18.dp, bottom = 16.dp)) {
-            Text(place ?: label, style = MaterialTheme.typography.titleMedium)
-            val fixAt = remember(s.parkedAt) { com.canis.hejje.recording.ParkedFix.of(context, s.parkedAt) }
-            Text(
-                if (fixAt != null) stringResource(R.string.parked_unknown, f.time(fixAt)) else stringResource(R.string.parked_since, f.relative(s.parkedAt, System.currentTimeMillis())),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Column(Modifier.padding(horizontal = ScreenPadding).padding(top = 16.dp, bottom = 16.dp)) {
             Text(f.coordinates(lat, lon), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(16.dp))
-            Button(
+            MainButton(
                 onClick = {
                     haptics.confirm()
                     // A geo: link opens whichever maps app is the phone's default.
                     val uri = String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", lat, lon, lat, lon, Uri.encode(label)).toUri()
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { undo.show(noMaps) }
                 },
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LocalPalette.current.accent, contentColor = LocalPalette.current.onAccent),
-            ) { Text(stringResource(R.string.parked_navigate), style = MaterialTheme.typography.labelLarge) }
+                modifier = Modifier.fillMaxWidth()
+            ) { Icon(HejjeIcons.Navigate, null, Modifier.padding(end = 8.dp).size(20.dp)); Text(stringResource(R.string.parked_navigate)) }
             TextButton(
                 onClick = {
                     val at = s.parkedAt
@@ -145,17 +148,16 @@ fun AboutScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.about_credits), style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_licence), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
             Text(stringResource(R.string.about_font_credit), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 12.dp))
-            listOf(
-                R.string.about_link_osm to "https://www.openstreetmap.org/copyright",
-                R.string.about_link_ofm to "https://openfreemap.org",
-                R.string.about_link_font to "https://brahmi.sourceforge.net",
-                R.string.about_link_source to "https://github.com/${BuildConfig.SOURCE_REPO}",
-                R.string.about_link_privacy to "https://github.com/${BuildConfig.SOURCE_REPO}/blob/HEAD/PRIVACY.md",
-            ).forEach { (text, url) ->
-                TextButton(
-                    onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } },
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text(stringResource(text), color = LocalPalette.current.accentText) }
+            RowGroup(Modifier.padding(top = 16.dp), inset = 0.dp) {
+                listOf(
+                    R.string.about_link_osm to "https://www.openstreetmap.org/copyright",
+                    R.string.about_link_ofm to "https://openfreemap.org",
+                    R.string.about_link_font to "https://brahmi.sourceforge.net",
+                    R.string.about_link_source to "https://github.com/${BuildConfig.SOURCE_REPO}",
+                    R.string.about_link_privacy to "https://github.com/${BuildConfig.SOURCE_REPO}/blob/HEAD/PRIVACY.md",
+                ).forEach { (text, url) ->
+                    LinkRow(stringResource(text), inset = 0.dp) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) } }
+                }
             }
             Graveyard()
         }
