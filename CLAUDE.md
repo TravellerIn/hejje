@@ -15,15 +15,21 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Hejje logs and shows. It never predicts, never advises and never invents: no best hour, no "leave by", no guess at what happens next. What was driven is told as it was, with how many drives it rests on.
 
 ## What was not measured
-- `Coverage` says what a trip does not know: time without GPS, a stretch nobody recorded, hard braking that could not be seen, a fault lamp that was not read. It is told apart from standing still, from none and from "Off".
+- `Coverage` says what a trip does not know: time without GPS, a stretch nobody recorded, hard braking that could not be seen, a check engine light that was not read. It is told apart from standing still, from none and from "Off".
 - An average says over what time it was made ("Avg moving").
+- What is worked out is marked ≈, never "est.".
+- Cruising is a speed held for at least 40% of the driving; otherwise "No steady speed".
+- Hard events count only on drives, and over the distance, where they could be seen (`TripEntity.hardSeen`): null is not known, 0 is none.
 - A trip's time (`driveMs`) is moving and standing still. Parked between two parts of a trip, such as a night, is never added to it: "Time / parked", beside each other in one tile. The word "rest" is not used for it.
 
 ## Look
 - One spacing scale: 8, 16, 24 dp inside a card; 28 dp above every section and card on a page. No one-off gaps.
 - Every left and right edge on a page sits on `ScreenPadding`: text, chips, icons (the icon, not its touch area), the map credit.
+- Places the person hides are called "hidden places", never "private place".
 - Reuse the shared pieces (`SectionTitle`, `InfoTitle`, `StatTile`, `Pick`, and in `Shaped`: `PageHead`, `RowOf`, `ListRow`, `ShapeMark`, `MainButton`, `TonalButton`) before making new ones. Every page is made of them.
-- One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
+- One look (1.53): warm orange, Inter, light and dark, no colours from the wallpaper. The bar at the bottom is Trips, My routes, Insights, Ask, and Start beside it; only the chosen one shows its name. Settings and Search are at the top of Trips.
+- Several trips are picked in the list with a long press and joined in one step, with one Undo (`Joining`).
+- Said once and quietly: trips that have no second copy (after 10 trips or two weeks), and under a trip's figures a check engine light or fault code the drive before did not have (`NewFaults`).
 - The top card on Trips keeps its map. Nothing weekly on it: the week is on its widget. Parked, it says where and since when, and one button takes you back there.
 - Three widgets, each with one job: This week, Drive, Parked. The Drive widget follows the recording (`HejjeWidget.shown`): it is never left saying Start during a drive.
 - The timeline begins with the drive as one line (`DriveWave`, `WaveLine`): waves where it moved, straight where it stood, dots parked, and what was not recorded shown as such.
@@ -41,7 +47,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The land is colour only, blended softly: no drawn shapes of woods, farms or towns on it, and no treetops.
 - Hills and the satellite's land come in last, after the drive is drawn.
 - The map of a part is lit all over, at every zoom, by the sun's true height at each place at the moment the drive was nearest. No fade to a plain map, no edges.
-- The day and night picker (`PartPicker`) sits above the trip's name: Whole trip, then each day and night. A drive all by day or all by night has that one part. The chosen part stays bright on the map, which takes its light. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
+- The day and night picker (`PartPicker`) sits above the trip's name: Whole trip, then each day and night. A drive all by day or all by night has that one part. The chosen part stays bright on the map: the map first goes there, then the light it had comes up slowly over what was there (`Veil` in `TripMap`). With animations turned off both are at once. Parts under 30 minutes join their neighbour. The figures below stay for the whole trip.
 - Street lights are soft: about half as bright as they could be, small streets only when zoomed in.
 - Full screen is one button, bottom right, that also shrinks it. The map credit stays just left of it.
 - One recentre button on every map that can be moved, just above the full screen button; it shows only once the map was moved.
@@ -54,6 +60,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Every corner of a trip can be dragged to the middle; the map stops one trip's width beyond.
 
 ## Compared to usual
+- From 5 drives of the same kind of day on, a drive is compared with weekdays or with weekends (`Usual.sameDays`).
 - All similar drives shows every one of them, also those after the trip it was opened from, and what they took by the hour they set off. No best time to leave: that would be advice.
 - Similar: both ends within 300 m, same direction, 80% of the same roads, same kind of vehicle; never as a passenger. The rules are in `Usual`.
 - The fewer drives, the less it says. Neutral colours, no records, no badges.
@@ -64,7 +71,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - No tiger stripes on trip maps, not on the land and not on the road: the stripes are the live map's Tiger skin only.
 - The tiger first, then mammals before birds. Line drawings only (`AnimalIcons`): outlined for what others recorded, filled for the user's own.
 - Own sightings are private: in backups, never in anything shared. No alerts about animals nearby, no lists to collect.
-- Only whole squares (`Wildlife.CELL`) are asked for, private places left out, records without a licence dropped.
+- Only whole squares (`Wildlife.CELL`) are asked for, hidden places left out, records without a licence dropped.
 
 ## What is looked up about a trip
 - Five kinds (`Extras.KINDS`): roads, landscapes, wildlife, weather, land colours. One row each in `trip_extras`, apart from the recording, with source and date. Pages read only from there.
@@ -79,7 +86,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - One tap keeps the place and time (`MomentStore`): in the notification and on the live map. What it was can be said later.
 - Kinds: Food, Tea or coffee, Fuel, View, Car trouble, Road blocked, Other. A word of the person's own is a kind of its own from then on. Never the word "Noise".
 - They are on the trip, on its map and in Search; no page of their own, no reminders near a place.
-- Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in private places left out.
+- Private like sightings: in backups, and in nothing shared but the person's own trip PDF, those in hidden places left out.
 
 ## Sharing
 - The share page (`SharePage`) shows what goes out before it does: picture, PDF, GPX. Maps on paper and pictures are always light, town names only (`PaperMap`). Without tiles the plain route stands there, and the PDF says so.
@@ -93,9 +100,22 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Another drive counts when it passes near enough to both ends: 5% of the segment's length, at least 40 m and at most 120 m (`Stretches.reach`). A stop with the engine off is left out of its time and shown as parked; a way driven unrecorded ends it (`Stretches.runs`).
 - Times being compared show seconds under an hour (`Formatter.exact`). Removing one can be undone.
 
+## My routes
+- The tab after Trips: the roads driven again and again, and below them the segments. Segments are nowhere in Insights.
+- A route: both ends within 300 m, same direction, same kind of vehicle, never as a passenger. It is listed by itself after 5 different days within 2 months, or marked by hand from one drive on. It can be named and hidden.
+- 80% of the same roads is the same road. Below that it is another road of the same route, with its own distance, time and figures: never averaged together.
+- "Usually" is the middle drive, from 3 drives on. No best time, no records, no badges, no advice. A drive with a good part missing is left out of the times, and the page says how many.
+- What it is and how it is worked out: `MyRoutes`, `RouteBook`. Only what a person did to a route (marked, named, hidden) is stored, backed up and synced.
+
+## Trips over several days
+- Both dates on the card and the page, a heading for each day in the timeline, and km and hours for each (`TripDays`).
+- Totals in Insights count a trip whole, in the period it began in; the calendar, the bars and "Days driven" go by the day it was driven.
+
 ## Insights
 - The time is chosen first, the vehicle below it. Everything on the page follows both.
 - All roads driven (`RoadsScreen`): each road is drawn once (`DrivenRoads`), in three strengths: once, 2 to 4 drives, 5 or more. It takes over the time and vehicle chosen in Insights. Zoomed out it ends at the roads driven.
+- Shares of tags are of the whole: a trip with two tags is a part of its own ("Commute + Work"), one without is "No tag"; places without a name are "Not named".
+- Fuel (used, economy, standing still) says over how much of the distance it is known.
 - The card in Insights is drawn without a map under it: no map engine inside a page that scrolls.
 
 ## Ask Engine (Analyse in the code)
@@ -124,7 +144,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - The recording card on Trips has a map of the whole drive so far (`LivePreview`); a tap on the card opens the page. No recording line, bar or dot anywhere else.
 - While recording, only: speed, distance, time, the road and the place. Never the engine's readings; they are recorded and shown on the trip's page. A warning (`WarningLine`: hot, check engine, battery, adapter lost, in that order, each on its own line) always shows, on the card and on the page also with the sheet down, and only while something is wrong. The timeline, speed and elevation stay in the sheet, pulled up.
 - Said aloud are only three things (`EngineVoice`): check engine light, hot engine, battery not charging. Calm words, three times at most in a drive, never during a call, nothing else ever.
-- How well it records is four circles for GPS and four for OBD (`Signals`), wherever a recording shows: page, card, notification. OBD only with an adapter.
+- How well it records is a dot beside GPS and one beside OBD (`Signals`), on the page and the card: full is good, a ring is weak, coloured is none. OBD only with an adapter. Not in the notification: that says the distance, the time and the road (`Notifier.drive`, `RoadNow`, only while the screen is on), or since when there is no GPS. Its buttons stay.
 - The page is the trip page's sheet over the map (`LiveScreen`). Down: speed, road and area. Middle: distance, time, Stop. Up: the drive so far.
 - No navigation, and no Android Auto: both are gone for good.
 - The vehicle is an arrow (`PuckView`), or the tiger if chosen in Settings › Maps › Live map (`liveTiger`, off at first). The map's look and the striped route are the same for both.
@@ -132,7 +152,7 @@ Hejje will always be free and open source: no ads, no paid features. Data that i
 - Movement is continuous: the vehicle, the camera and the end of the drive line move together, never in jumps.
 - It works only while looked at, and only there the screen stays on. It uses the recording's own positions.
 - No road name lies on the drive's line: not the road driven, nor one that runs with it. The recording card's map has none.
-- Inside a tiger reserve the area line says so, quietly: no sound, no pop-up.
+- Inside a tiger reserve the area line says its name, quietly: no advice, no sound, no pop-up.
 - The usual view is zoom 17.5, tilted 50°; the tilt belongs to the zoom. The recentre button brings all of it back.
 
 ## The tiger

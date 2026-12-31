@@ -59,6 +59,8 @@ data class TripEntity(
     @ColumnInfo(defaultValue = "0") val passenger: Boolean = false,
     /** When you last edited it (0: not since 1.45.0). Road matching and place names are no edits. */
     @ColumnInfo(defaultValue = "0") val editedAt: Long = 0,
+    /** Whether hard braking could have been seen ([com.canis.hejje.domain.Coverage.tellsHard]); null: nobody knows. Without it, none counted is not none. */
+    val hardSeen: Boolean? = null,
 ) {
     /** Moving and standing still. Parked between two parts of the trip ([stoppedMs], such as a night) is never part of it. */
     val driveMs: Long get() = movingMs + idleMs
@@ -270,6 +272,26 @@ data class MomentEntity(
     val time: Long,
     val speed: Float?,
     val rpm: Float?,
+    val createdAt: Long,
+    val editedAt: Long,
+)
+
+/** What the person said about a route of theirs, see [com.canis.hejje.domain.RouteMark]. Never deleted: one no longer wanted only says so. */
+@Entity(tableName = "routes", indices = [Index(value = ["uuid"], unique = true)])
+data class RouteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uuid: String,
+    val name: String,
+    /** A [com.canis.hejje.domain.VehicleKind] by name. */
+    val kind: String,
+    val aLat: Double,
+    val aLon: Double,
+    val bLat: Double,
+    val bLon: Double,
+    val viaLat: Double?,
+    val viaLon: Double?,
+    val marked: Boolean,
+    val hidden: Boolean,
     val createdAt: Long,
     val editedAt: Long,
 )

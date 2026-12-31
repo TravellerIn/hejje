@@ -68,13 +68,12 @@ import com.canis.hejje.domain.PeriodInsights
 import com.canis.hejje.domain.PeriodKind
 import com.canis.hejje.domain.Periods
 import com.canis.hejje.domain.Places
-import com.canis.hejje.domain.SegmentFinder
-import com.canis.hejje.domain.Stretches
+import com.canis.hejje.domain.TripDay
+import com.canis.hejje.domain.TripDays
 import com.canis.hejje.domain.TripSummary
 import com.canis.hejje.obd.ObdStats
 import com.canis.hejje.ui.ObdFormat
 import com.canis.hejje.ui.components.BandBars
-import com.canis.hejje.ui.components.Chevron
 import com.canis.hejje.ui.components.EmptyState
 import com.canis.hejje.ui.components.Heatmap
 import com.canis.hejje.ui.components.HeatmapKey
@@ -82,15 +81,12 @@ import com.canis.hejje.ui.components.HejjeIcons
 import com.canis.hejje.ui.components.HejjeTopBar
 import com.canis.hejje.ui.components.InfoTitle
 import com.canis.hejje.ui.components.LinkRow
-import com.canis.hejje.ui.components.ListRow
-import com.canis.hejje.ui.components.MainButton
 import com.canis.hejje.ui.components.PartTitle
 import com.canis.hejje.ui.components.Pick
 import com.canis.hejje.ui.components.RowGroup
 import com.canis.hejje.ui.components.ScreenPadding
 import com.canis.hejje.ui.components.SectionTitle
 import com.canis.hejje.ui.components.Segments
-import com.canis.hejje.ui.components.ShapeMark
 import com.canis.hejje.ui.components.ShareList
 import com.canis.hejje.ui.components.SharePart
 import com.canis.hejje.ui.components.StatRow
@@ -101,14 +97,13 @@ import com.canis.hejje.ui.components.VehicleIcon
 import com.canis.hejje.ui.components.countUp
 import com.canis.hejje.ui.components.label
 import com.canis.hejje.ui.components.rememberHaptics
+import com.canis.hejje.ui.components.together
 import com.canis.hejje.ui.detail.RoadBars
 import com.canis.hejje.ui.detail.cruisingText
 import com.canis.hejje.ui.detail.landName
 import com.canis.hejje.ui.detail.twistLabel
 import com.canis.hejje.ui.hejjeViewModel
 import com.canis.hejje.ui.rememberFormatter
-import com.canis.hejje.ui.stretch.SegmentNames
-import com.canis.hejje.ui.stretch.segmentTitle
 import com.canis.hejje.ui.theme.LocalPalette
 import com.canis.hejje.ui.trips.TripCard
 import java.time.LocalDate
@@ -118,18 +113,14 @@ import java.time.format.TextStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 data class InsightsState(
@@ -141,9 +132,26 @@ data class InsightsState(
     val daily: Map<LocalDate, Double> = emptyMap(),
     /** RPM bands of each trip the OBD adapter saw. */
     val rpm: Map<Long, TripRpm> = emptyMap(),
+    /** Fuel of each trip the adapter could tell it for. */
+    val fuel: Map<Long, TripFuel> = emptyMap(),
     /** What the engine remembers of each drive the OBD adapter saw. */
     val engine: Map<Long, com.canis.hejje.engine.EngineTrip> = emptyMap(),
 )
+
+/** What is known of the fuel of a trip, or of several: how much, how much of it standing still, and the way it is known for with the fuel in that. */
+class TripFuel(val unit: String, val fuel: Double, val idle: Double?, val economyM: Double, val economyFuel: Double) {
+    /** Distance by fuel, all by all. */
+    val economy: Double? get() = if (economyFuel > .01) economyM / 1000 / economyFuel else null
+
+    companion object {
+        fun of(s: ObdStats): TripFuel? = if (s.fuel == null) null else TripFuel(s.fuelUnit, s.sums.fuel, s.sums.idleFuel.takeIf { s.idleFuel != null && s.idleMs != null }, s.sums.economyM, s.sums.economyFuel)
+
+        /** Added up for each unit: litres and kilograms are never one figure. */
+        fun sum(all: List<TripFuel>): List<TripFuel> = all.groupBy { it.unit }.map { (unit, l) ->
+            TripFuel(unit, l.sumOf { it.fuel }, l.mapNotNull { it.idle }.takeIf { it.isNotEmpty() }?.sum(), l.sumOf { it.economyM }, l.sumOf { it.economyFuel })
+        }.sortedByDescending { it.fuel }
+    }
+}
 
 /** A trip's time in each RPM band, and the band edges (from its vehicle's highest RPM). */
 class TripRpm(val edges: IntArray, val ms: LongArray)
@@ -164,16 +172,18 @@ internal fun InsightsState.only(who: String): InsightsState {
     val zone = ZoneId.systemDefault()
     return copy(
         summaries = kept, trips = trips.filter { it.trip.id in ids },
-        daily = kept.groupBy { Insights.dayOf(it.start, zone) }.mapValues { (_, l) -> l.sumOf { it.distanceM } },
+        daily = Insights.daily(kept, zone),
     )
 }
 
 /** My vehicles · each vehicle · Passenger. Hidden while there is only one vehicle and no passenger trips. */
 @Composable
-internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) {
-    val used = all.summaries.filter { !it.passenger }.map { it.vehicleId }.toSet()
-    val vehicles = all.settings.vehicles.filter { it.id in used || (!it.archived && all.settings.vehicles.count { v -> !v.archived } > 1) }
-    val anyPassenger = all.summaries.any { it.passenger }
+internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) =
+    WhoChips(all.summaries.filter { !it.passenger }.map { it.vehicleId }.toSet(), all.summaries.any { it.passenger }, all.settings, who, edge, onPick)
+
+@Composable
+internal fun WhoChips(used: Set<Long>, anyPassenger: Boolean, settings: SettingsData, who: String, edge: androidx.compose.ui.unit.Dp = ScreenPadding, onPick: (String) -> Unit) {
+    val vehicles = settings.vehicles.filter { it.id in used || (!it.archived && settings.vehicles.count { v -> !v.archived } > 1) }
     val anyUnset = com.canis.hejje.domain.Vehicle.UNSET_ID in used
     if (vehicles.size <= 1 && !anyPassenger && !anyUnset) return
     val palette = LocalPalette.current
@@ -194,18 +204,19 @@ internal fun WhoChips(all: InsightsState, who: String, edge: androidx.compose.ui
     }
 }
 
-/** A saved segment and how long it usually takes. */
-data class SavedSegment(val id: Long, val name: String, val drives: Int, val typicalMs: Long?, val bestMs: Long?, val distanceM: Double? = null)
+/** The same recording: neither cut, joined nor moved in time. */
+private fun com.canis.hejje.data.db.TripEntity.sameDrive(o: com.canis.hejje.data.db.TripEntity) = startTime == o.startTime && endTime == o.endTime && distanceM == o.distanceM
 
-/** A segment found in the drives, not saved yet: its two points, the places at its ends (if known) and its number. */
-class FoundRow(val points: DoubleArray, val from: String?, val to: String?, val number: Int, val drives: Int, val typicalMs: Long, val bestMs: Long, val distanceM: Double)
-
-/** "Koramangala → Electronic City", "From Home", "To Office", "Around Koramangala" or "Segment 2". */
-@Composable
-fun FoundRow.title(): String = segmentTitle(from, to) ?: stringResource(R.string.segment_untitled, number)
+/** The trips that drove on one of [days]. */
+private fun List<TripWithTags>.on(summaries: List<TripSummary>, days: ClosedRange<LocalDate>, zone: ZoneId): List<TripWithTags> {
+    val ids = summaries.filter { t -> t.byDay(zone).any { it.first in days } }.mapTo(HashSet()) { it.id }
+    return filter { it.trip.id in ids }
+}
 
 /** What Insights needs to know of each trip. */
-internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>, times: List<SegmentTime> = emptyList()): List<TripSummary> {
+internal fun tripSummaries(
+    trips: List<TripWithTags>, settings: SettingsData, zones: List<com.canis.hejje.data.db.ZoneEntity>, times: List<SegmentTime> = emptyList(), days: Map<Long, List<TripDay>> = emptyMap(),
+): List<TripSummary> {
     val places = zones.map { it.toPlace() }
     val parts = times.groupBy({ it.tripId }, { it.startTime..it.endTime })
     return trips.map { t ->
@@ -214,12 +225,15 @@ internal fun tripSummaries(trips: List<TripWithTags>, settings: SettingsData, zo
             e.id, e.startTime, e.endTime, e.distanceM, e.movingMs, e.maxSpeed,
             Places.placeAt(e.endLat, e.endLon, places)?.name ?: e.endPlace, t.tags.map { it.name }, e.circuity, e.twistiness,
             altMax = e.altMax, nightShare = e.nightShare, idleMs = e.idleMs,
-            bandsMs = e.bands.split(',').map { it.trim().toLongOrNull() ?: 0L }, cruising = e.cruising, hardEvents = e.hardBrakes + e.hardAccels,
+            bandsMs = e.bands.split(',').map { it.trim().toLongOrNull() ?: 0L }, cruising = e.cruising, hardEvents = if (e.hardSeen == true) e.hardBrakes + e.hardAccels else null,
             vehicleId = Garage.of(settings.vehicles, e.vehicleId).id, kind = settings.vehicle(e.vehicleId).kind, passenger = e.passenger,
-            parts = parts[e.id] ?: listOf(e.startTime..e.endTime),
+            parts = parts[e.id] ?: listOf(e.startTime..e.endTime), days = days[e.id].orEmpty(),
         )
     }
 }
+
+/** What was read from the recordings themselves. */
+private class Read(val rpm: Map<Long, TripRpm>, val engine: Map<Long, com.canis.hejje.engine.EngineTrip>, val days: Map<Long, List<TripDay>>, val fuel: Map<Long, TripFuel>)
 
 class InsightsViewModel(private val container: AppContainer) : ViewModel() {
     /** The one-time note that distances now follow the roads has been read. */
@@ -234,8 +248,22 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
     /** RPM bands of each trip that has OBD data, worked out from its stored segments once. */
     private val rpm = MutableStateFlow<Map<Long, TripRpm>>(emptyMap())
     private val engine = MutableStateFlow<Map<Long, com.canis.hejje.engine.EngineTrip>>(emptyMap())
+    private val fuel = MutableStateFlow<Map<Long, TripFuel>>(emptyMap())
+
+    /** What each day had of the trips that went over midnight, from what they recorded; each is read once. */
+    private val days = MutableStateFlow<Map<Long, List<TripDay>>>(emptyMap())
 
     init {
+        viewModelScope.launch(Dispatchers.Default) {
+            val read = HashMap<Long, com.canis.hejje.data.db.TripEntity>()
+            container.trips.trips.collect { trips ->
+                val zone = ZoneId.systemDefault()
+                val over = trips.map { it.trip }.filter { TripDays.several(it.startTime, it.endTime, zone) }
+                val now = days.value.filterKeys { id -> over.any { it.id == id && read[id]?.sameDrive(it) == true } }.toMutableMap()
+                for (t in over) if (t.id !in now) { now[t.id] = TripDays.of(container.trips.segments(t.id), zone); read[t.id] = t }
+                days.value = now
+            }
+        }
         viewModelScope.launch(Dispatchers.Default) {
             // Each trip's RPM readings are checked against its own car's highest RPM; when one changes, all are worked out again.
             var limits: Map<Long, Pair<Float, Float>>? = null
@@ -247,11 +275,13 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
                     limits = now
                     rpm.value = emptyMap()
                     engine.value = emptyMap()
+                    fuel.value = emptyMap()
                     read.clear()
                 }
                 val done = rpm.value
                 val doneEngine = engine.value
                 val add = HashMap<Long, TripRpm>()
+                val addFuel = HashMap<Long, TripFuel>()
                 val addEngine = HashMap<Long, com.canis.hejje.engine.EngineTrip>()
                 for (t in trips) {
                     if ((t.trip.obdShare ?: 0.0) <= 0.0 || !read.add(t.trip.id to t.trip.endTime)) continue
@@ -259,57 +289,25 @@ class InsightsViewModel(private val container: AppContainer) : ViewModel() {
                     val edges = ObdStats.rpmEdges(car.rpmTop)
                     val segs = container.trips.segments(t.trip.id)
                     ObdStats.rpmBands(segs, car.rpmLimit, edges)?.let { add[t.trip.id] = TripRpm(edges, it) }
-                    com.canis.hejje.engine.EngineTrip.of(segs, ObdStats.compute(segs, car.rpmLimit, car.rpmTop), car.maxRpm)?.let { addEngine[t.trip.id] = it }
+                    val stats = ObdStats.compute(segs, car.rpmLimit, car.rpmTop)
+                    stats?.let(TripFuel::of)?.let { addFuel[t.trip.id] = it }
+                    com.canis.hejje.engine.EngineTrip.of(segs, stats, car.maxRpm)?.let { addEngine[t.trip.id] = it }
                 }
                 if (add.isNotEmpty()) rpm.value = done + add
+                if (addFuel.isNotEmpty()) fuel.value += addFuel
                 if (addEngine.isNotEmpty()) engine.value = doneEngine + addEngine
             }
         }
     }
 
-    val state: StateFlow<InsightsState> = combine(container.trips.trips.map { it to container.db.trips().segmentTimes() }, container.settings.data, container.db.zones().observe(), rpm, engine) { (trips, times), settings, zones, rpmBands, engines ->
+    val state: StateFlow<InsightsState> = combine(container.trips.trips.map { it to container.db.trips().segmentTimes() }, container.settings.data, container.db.zones().observe(), combine(rpm, engine, days, fuel) { a, b, c, d -> Read(a, b, c, d) }) { (trips, times), settings, zones, read ->
         val zone = ZoneId.systemDefault()
-        val summaries = tripSummaries(trips, settings, zones, times)
+        val summaries = tripSummaries(trips, settings, zones, times, read.days)
         InsightsState(
             false, summaries, trips, settings, LocalDate.now(zone),
-            summaries.groupBy { Insights.dayOf(it.start, zone) }.mapValues { (_, l) -> l.sumOf { it.distanceM } }, rpmBands, engines,
+            Insights.daily(summaries, zone), read.rpm, read.fuel, read.engine,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
-
-    /** Whose drives the segments are worked out from: the ones chosen on the page. */
-    val who = MutableStateFlow(WHO_MINE)
-    private val chosen = combine(state, who) { s, w -> s.only(w).trips.mapTo(HashSet()) { it.trip.id } }.distinctUntilChanged()
-
-    /** Saved segments, each with its usual and best time over every drive of [who] that went through it. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val segments: StateFlow<List<SavedSegment>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
-        .mapLatest { (saved, ids) ->
-            if (saved.isEmpty()) return@mapLatest emptyList()
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            saved.map { s ->
-                val summary = Stretches.summarize(Stretches.find(s.aLat, s.aLon, s.bLat, s.bLon, tracks))
-                SavedSegment(s.id, s.name, summary?.passes?.size ?: 0, summary?.typicalMs, summary?.fastest?.durationMs, summary?.distanceM)
-            }
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** The stretches driven most, found on the phone: first named from saved places and names already known, then looked up. */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val found: StateFlow<List<FoundRow>> = combine(container.db.roadSegments().observe(), chosen) { saved, ids -> saved to ids }
-        .transformLatest { (saved, ids) ->
-            val tracks = container.trips.tracks().filter { it.tripId in ids }
-            val segments = SegmentFinder.find(tracks, saved.map { doubleArrayOf(it.aLat, it.aLon, it.bLat, it.bLon) })
-            if (segments.isEmpty()) { emit(emptyList()); return@transformLatest }
-            val places = container.db.zones().all().map { it.toPlace() }
-            suspend fun rows(lookUp: Boolean) = segments.mapIndexed { i, s ->
-                suspend fun name(lat: Double, lon: Double) = SegmentNames.end(lat, lon, places, container.places, lookUp)
-                FoundRow(
-                    doubleArrayOf(s.aLat, s.aLon, s.bLat, s.bLon), name(s.aLat, s.aLon), name(s.bLat, s.bLon), i + 1,
-                    s.summary.passes.size, s.summary.typicalMs, s.summary.fastest.durationMs, s.summary.distanceM,
-                )
-            }
-            emit(rows(lookUp = false))
-            emit(rows(lookUp = true))
-        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
 /** The sections of Insights, in their order. */
@@ -321,7 +319,7 @@ class Sections {
 /** [beside] sets the sections beside each other, in a desktop window with room for it; without it they are one below the other. */
 @Composable
 fun InsightsScreen(
-    onTrip: (Long) -> Unit, onNewSegment: (() -> Unit)? = null, onSegment: (Long) -> Unit = {}, onFound: (points: DoubleArray, name: String) -> Unit = { _, _ -> },
+    onTrip: (Long) -> Unit,
     onRoads: (kind: PeriodKind, back: Int, who: String) -> Unit = { _, _, _ -> }, onAnalyse: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     onLogbook: ((kind: PeriodKind, back: Int, who: String) -> Unit)? = null,
     beside: (@Composable (Sections) -> Unit)? = null,
@@ -333,13 +331,11 @@ fun InsightsScreen(
     // Whose drives: yours in every vehicle (the default), one vehicle, or the ones you were a passenger on.
     var who by rememberSaveable { mutableStateOf(WHO_MINE) }
     val state = remember(all, who) { all.only(who) }
-    val segments by remember(vm) { if (onNewSegment != null) vm.segments else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
-    val found by remember(vm) { if (onNewSegment != null) vm.found else MutableStateFlow(emptyList()) }.collectAsStateWithLifecycle()
     val f = rememberFormatter(state.settings.miles)
     val haptics = rememberHaptics()
     var kind by rememberSaveable { mutableStateOf(PeriodKind.WEEK) }
     var back by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(kind, back, who) { vm.who.value = who; onChoice(kind, back, who) }
+    LaunchedEffect(kind, back, who) { onChoice(kind, back, who) }
     // One list of trips open at a time: a bar, a calendar day, a place or a tag.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -420,7 +416,7 @@ fun InsightsScreen(
                     data.buckets.getOrNull(picked ?: -1)?.let { b ->
                         TripList(
                             bucketLabel(b.from, b.to, data, state.today, f) + "  ·  " + f.distance(b.distanceM),
-                            state.trips.filter { Insights.dayOf(it.trip.startTime, zone).let { d -> d >= b.from && d <= b.to } }, f, onTrip,
+                            state.trips.on(state.summaries, b.from..b.to, zone), f, onTrip,
                         )
                     }
                 }
@@ -435,9 +431,7 @@ fun InsightsScreen(
                         }
                         StatRow(first = false) {
                             Highlight(stringResource(R.string.stat_alt_max), data.highest?.altMax?.let { f.height(it) }, data.highest?.id, onTrip, Modifier.weight(1f))
-                            val streak = pluralStringResource(R.plurals.day_count, data.longestStreak, data.longestStreak) +
-                                if (data.currentStreak > 0) "  ·  " + stringResource(R.string.streak_now, data.currentStreak) else ""
-                            StatTile(stringResource(R.string.insights_longest_streak), streak, Modifier.weight(1f))
+                            StatTile(stringResource(R.string.insights_days_driven), stringResource(R.string.days_of, data.daysDriven, data.days), Modifier.weight(1f))
                         }
                     }
                 }
@@ -455,9 +449,9 @@ fun InsightsScreen(
                     )
                     HeatmapKey(Modifier.padding(horizontal = ScreenPadding).padding(top = 8.dp))
                     if (pickedDay != null) {
-                        val dayTrips = state.trips.filter { Insights.dayOf(it.trip.startTime, zone) == pickedDay }
+                        val dayTrips = state.trips.on(state.summaries, pickedDay..pickedDay, zone)
                         Box(Modifier.padding(horizontal = ScreenPadding)) {
-                            TripList(f.dayLabel(pickedDay, state.today) + "  ·  " + if (dayTrips.isEmpty()) none else f.distance(dayTrips.sumOf { it.trip.distanceM }), dayTrips, f, onTrip)
+                            TripList(f.dayLabel(pickedDay, state.today) + "  ·  " + if (dayTrips.isEmpty()) none else f.distance(state.daily[pickedDay] ?: 0.0), dayTrips, f, onTrip)
                         }
                     }
                     if (data.totals.trips > 0) {
@@ -474,13 +468,19 @@ fun InsightsScreen(
                         InfoTitle(stringResource(R.string.insights_how), stringResource(R.string.cruising_note))
                         StatRow(last = false) {
                             StatTile(stringResource(R.string.stat_idle), f.duration(data.idleMs), Modifier.weight(1f))
-                            StatTile(stringResource(R.string.stat_cruising), cruisingText(data.cruising, f), Modifier.weight(1f))
+                            StatTile(stringResource(R.string.stat_cruising), cruisingText(data.cruising, data.totals.movingMs, f), Modifier.weight(1f))
                         }
                         StatRow(first = false) {
-                            val per = if (f.miles) data.hardPer100Km * 1.609344f else data.hardPer100Km
+                            // A rate is told from 100 km on; before that, how many there were.
+                            val per = 100 * if (f.miles) 1609.344 else 1000.0
+                            val rate = data.hardM >= per
                             StatTile(
-                                stringResource(R.string.stat_hard_per_100, f.distanceUnit),
-                                if (per.isNaN()) "–" else String.format(LocalConfiguration.current.locales[0], "%.1f", per), Modifier.weight(1f),
+                                if (rate) stringResource(R.string.stat_hard_per_100, f.distanceUnit) else stringResource(R.string.stat_hard),
+                                when {
+                                    data.hardM < 1000 -> "–"
+                                    rate -> String.format(LocalConfiguration.current.locales[0], "%.1f", data.hard * per / data.hardM)
+                                    else -> stringResource(R.string.hard_in, data.hard, f.distance(data.hardM))
+                                }, Modifier.weight(1f),
                             )
                         }
                         PartTitle(stringResource(R.string.detail_speed_bands))
@@ -497,6 +497,25 @@ fun InsightsScreen(
                         }
                     }
                 }
+                val fuels = TripFuel.sum(ids.mapNotNull { state.fuel[it] })
+                if (fuels.isNotEmpty()) item(key = "fuel") {
+                    Column(Modifier.padding(horizontal = ScreenPadding)) {
+                        InfoTitle(stringResource(R.string.insights_fuel), stringResource(R.string.obd_fuel_note), reading = stringResource(R.string.obd_from))
+                        // Litres and kilograms stand apart.
+                        fuels.forEach { x ->
+                            StatRow(last = false) {
+                                StatTile(stringResource(R.string.obd_fuel_used), ObdFormat.fuel(x.fuel.toFloat(), x.unit), Modifier.weight(1f))
+                                StatTile(stringResource(R.string.obd_economy), x.economy?.let { ObdFormat.economy(it.toFloat(), x.unit, f.miles) } ?: "–", Modifier.weight(1f))
+                            }
+                            StatRow(first = false) { StatTile(stringResource(R.string.insights_fuel_standing), x.idle?.let { ObdFormat.fuel(it.toFloat(), x.unit) } ?: "–", Modifier.weight(1f)) }
+                        }
+                        // What it rests on: not every trip had the adapter, nor all of its way.
+                        Text(
+                            stringResource(R.string.insights_fuel_of, f.distance(fuels.sumOf { it.economyM }).together(), f.distance(data.totals.distanceM).together()), Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 item(key = "where") {
                     Column(Modifier.padding(horizontal = ScreenPadding)) {
                         SectionTitle(stringResource(R.string.insights_where))
@@ -507,20 +526,18 @@ fun InsightsScreen(
                             @Composable
                             fun trips(n: Int) = pluralStringResource(R.plurals.trip_count, n, n)
                             ShareList(
-                                "place", data.places.map { SharePart(it.name, it.name, it.ids.size.toDouble(), trips(it.ids.size)) },
+                                "place", (data.places + listOfNotNull(data.noPlace)).map { SharePart(it.name, it.name.ifEmpty { stringResource(R.string.land_unnamed) }, it.ids.size.toDouble(), trips(it.ids.size), blank = it.name.isEmpty()) },
                                 others = { l -> trips(l.sumOf { it.size }.toInt()) }, open, ::toggle,
-                            ) { p -> data.places.firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
+                            ) { p -> (data.places + listOfNotNull(data.noPlace)).firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
                         }
                         if (data.tags.isNotEmpty()) {
                             SectionTitle(stringResource(R.string.insights_tags))
                             ShareList(
-                                "tag", data.tags.map { SharePart(it.name, it.name, it.distanceM, f.distance(it.distanceM), pluralStringResource(R.plurals.trip_count, it.ids.size, it.ids.size)) },
+                                "tag", (data.tags + listOfNotNull(data.noTag)).map {
+                                    SharePart(it.name, it.name.ifEmpty { stringResource(R.string.insights_no_tag) }, it.distanceM, f.distance(it.distanceM), pluralStringResource(R.plurals.trip_count, it.ids.size, it.ids.size), blank = it.name.isEmpty())
+                                },
                                 others = { l -> f.distance(l.sumOf { it.size }) }, open, ::toggle,
-                            ) { p -> data.tags.firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
-                            if (data.tags.sumOf { it.ids.size } > data.tags.flatMap { it.ids }.distinct().size) Text(
-                                stringResource(R.string.insights_tags_both), Modifier.padding(top = 8.dp),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            ) { p -> (data.tags + listOfNotNull(data.noTag)).firstOrNull { it.name == p.key }?.let { TripList(null, tripsOf(it.ids), f, onTrip) } }
                         }
                         if (data.circuity != null || data.mostWinding != null) {
                             SectionTitle(stringResource(R.string.insights_shape))
@@ -541,30 +558,6 @@ fun InsightsScreen(
             }
             if (onLogbook != null) item(key = "logbook") {
                 Column(Modifier.padding(top = 28.dp)) { RowGroup { LinkRow(stringResource(R.string.logbook), stringResource(R.string.logbook_summary), HejjeIcons.Bookmark) { haptics.tick(); onLogbook(kind, back, who) } } }
-            }
-            if (onNewSegment != null) item(key = "segments") {
-                Column(Modifier.padding(horizontal = ScreenPadding)) {
-                    SectionTitle(stringResource(R.string.segments_title))
-                    Text(
-                        stringResource(if (segments.isEmpty() && found.isEmpty()) R.string.segments_empty else R.string.segments_about), Modifier.padding(bottom = 16.dp),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (segments.isNotEmpty()) RowGroup(inset = 0.dp) { segments.forEach { s -> SegmentRow(true, s.name, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onSegment(s.id) } } }
-                    if (found.isNotEmpty()) {
-                        InfoTitle(stringResource(R.string.segments_found), null, reading = stringResource(R.string.segments_found_when))
-                        RowGroup(inset = 0.dp) {
-                            found.forEach { s ->
-                                val title = s.title()
-                                SegmentRow(false, title, s.distanceM, s.drives, s.typicalMs, s.bestMs, f) { haptics.tick(); onFound(s.points, title) }
-                            }
-                        }
-                    }
-                    MainButton(onClick = { haptics.tick(); onNewSegment() }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                        Icon(HejjeIcons.Plus, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.segments_new))
-                    }
-                }
             }
             // The engine rests at the very end, only for periods it rode along in (OBD drives, not as a passenger).
             if (state.settings.showEngine && state.settings.obdEnabled && kind != PeriodKind.ALL) {
@@ -716,21 +709,6 @@ private fun TripList(title: String?, trips: List<TripWithTags>, f: Formatter, on
         if (title != null) PartTitle(title)
         trips.forEachIndexed { i, t -> TripCard(t, f, Modifier.padding(top = if (i == 0) 0.dp else 3.dp), first = i == 0, last = i == trips.lastIndex) { onTrip(t.trip.id) } }
     }
-}
-
-/** A segment that was kept, with the star, or one that was found; how long it is, how often it was driven and the usual time. */
-@Composable
-private fun SegmentRow(kept: Boolean, name: String, distanceM: Double?, drives: Int, typicalMs: Long?, bestMs: Long?, f: Formatter, onClick: () -> Unit) {
-    val c = MaterialTheme.colorScheme
-    ListRow(
-        name,
-        listOfNotNull(
-            distanceM?.let { f.distance(it) }, pluralStringResource(R.plurals.stretch_drives, drives, drives),
-            typicalMs?.let { stringResource(R.string.segment_usual, f.exact(it)) }, bestMs?.let { stringResource(R.string.segment_best, f.exact(it)) },
-        ).joinToString(", "),
-        { if (kept) ShapeMark(HejjeIcons.Star, back = c.secondaryContainer, ink = c.onSecondaryContainer) else ShapeMark(HejjeIcons.Path) },
-        inset = 0.dp, end = { Chevron() }, onClick = onClick,
-    )
 }
 
 /** The kinds of road, the wild land and the landscapes of the chosen trips, and how many of them it is known for. */

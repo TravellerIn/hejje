@@ -137,7 +137,6 @@ import com.canis.hejje.ui.trips.tripTitle
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
@@ -163,7 +162,7 @@ private class Opened(
             val stats = StatsCalculator.compute(p.segments, p.vehicle)
             val chart = ChartSeries.of(p.segments)
             val obd = ObdStats.compute(p.segments, car.rpmLimit, car.rpmTop)
-            // As on the phone: private places are cut out when Settings says so, and the car's own fuel scale is learned from its drives.
+            // As on the phone: hidden places are cut out when Settings says so, and the car's own fuel scale is learned from its drives.
             val unit = p.segments.firstNotNullOfOrNull { seg -> seg.data.obd?.takeIf { it.hasFuel }?.fuelUnit }
             val scale = (if (car.fuelLearned && unit != null) container.trips.learnedFuelScale(unit, settings.vehicle(p.row.vehicle).id) else null) ?: car.fuelScale
             val routes = p.segments.flatMap { s ->
@@ -232,6 +231,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
     var focus by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
     var choosing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
+    var marking by remember { mutableStateOf(false) }
     var newTag by remember { mutableStateOf(false) }
     val hasFuel = o.obd?.fuel != null && o.routes.any { it.fuel != null }
     val byFuel = hasFuel && settings.routeByFuel
@@ -304,6 +304,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 DropdownMenu(menu, { menu = false }) {
                     @Composable fun entry(text: String, action: () -> Unit) = DropdownMenuItem({ Text(text) }, { menu = false; action() })
                     entry(stringResource(R.string.segment_select)) { to(Over.Stretch(trip = number, part = true)) }
+                    if (!trip.passenger) entry(stringResource(R.string.route_mark)) { marking = true }
                     entry(stringResource(R.string.sighting_add)) { to(Over.Sighting(number, 0)) }
                     entry("Change the names of start and end") { naming = true }
                     entry("Save the end as a place") {
@@ -316,7 +317,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                         val d = FileDialog(null as Frame?, "Save GPX", FileDialog.SAVE).apply { file = "hejje-$day-${f.time(trip.startTime).replace(":", "")}.gpx"; isVisible = true }
                         d.file?.let { name ->
                             work.launch(Dispatchers.IO) {
-                                // As on the phone: private places are cut out.
+                                // As on the phone: hidden places are cut out.
                                 val ok = runCatching { File(d.directory, name).writeText(Gpx.write(title, "Hejje", Gpx.pointsOf(o.page.segments, Places.zones(places)), about)) }.isSuccess
                                 undo.show(if (ok) "Saved to $name" else "Could not write $name")
                             }
@@ -327,11 +328,11 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
         },
         more = R.string.sheet_more, backLeaves = true,
         head = {
-            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p } }
+            sky.scene?.let { PartPicker(it, part, Modifier.padding(top = 4.dp, bottom = 12.dp)) { p -> part = p; centre.recentre() } }
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    f.dayLabel(dayOf(trip.startTime), LocalDate.now()) + "  ·  " + f.time(trip.startTime) + " – " + f.time(trip.endTime) + "  ·  " + o.source,
+                    f.daySpan(trip.startTime, trip.endTime) + "  ·  " + o.source,
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                 )
                 VehicleLabel(vehicle, trip.passenger) { choosing = true }
@@ -347,11 +348,11 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             }
             StatRow(first = false) {
                 StatTile(stringResource(R.string.stat_avg_speed), f.speed(trip.avgMovingSpeed), Modifier.weight(1f))
-                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, f), Modifier.weight(1f))
+                StatTile(stringResource(R.string.stat_cruising), cruisingText(trip.cruising, trip.movingMs, f), Modifier.weight(1f))
                 StatTile(stringResource(R.string.stat_max_speed), f.speed(trip.maxSpeed), Modifier.weight(1f))
             }
         }
-        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f)?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
+        sky.scene?.let { scene -> if (part != 0) item(key = "part") { partText(scene, part, f, o.page.segments)?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } } }
         o.gap?.let { gap -> item(key = "gap") { Text(startGapText(gap, o.gapM, f), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) } }
         o.page.twin?.let { other ->
             item(key = "twin") {
@@ -389,7 +390,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                 }
             }
         }
-        if (usual.drive != null || usual.segments.isNotEmpty()) item(key = "usual") { UsualSection(usual, f, onSimilar = { to(Over.Similar(number)) }, onSaved = { to(Over.Stretch(saved = it)) }) }
+        if (usual.drive != null || usual.segments.isNotEmpty()) item(key = "usual") { UsualSection(usual, f, onSimilar = { to(Over.Route(number, true)) }, onSaved = { to(Over.Stretch(saved = it)) }) }
         if (wild.places.isNotEmpty() || mine.isNotEmpty()) item(key = "wild") {
             WildlifeSection(wild, mine, f, onPlace = { wildPlace = it }, onSighting = { to(Over.Sighting(number, it)) }, onAdd = { to(Over.Sighting(number, 0)) })
         }
@@ -431,6 +432,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
             Field(name, { name = it.take(24) }, singleLine = true, placeholder = { Text(stringResource(R.string.detail_tag_name)) })
         }
     }
+    if (marking) com.canis.hejje.ui.routes.MarkRoute(number, f) { marking = false }
     if (naming) {
         var from by remember { mutableStateOf(trip.startPlace.orEmpty()) }
         var to by remember { mutableStateOf(trip.endPlace.orEmpty()) }

@@ -5,6 +5,79 @@
     <!-- Tabs -->
     <string name="tab_trips">Trips</string>
     <string name="tab_insights">Insights</string>
+    <string name="routes_title">My routes</string>
+    <string name="routes_section">Routes</string>
+    <string name="routes_note">A route is here once you drove it on 5 different days within 2 months, or when you mark one of its trips. Two drives are the same route when both ends are within 300 m of each other, in the same direction and the same kind of vehicle. A different road between the same ends has figures of its own.</string>
+    <string name="routes_empty">None yet. A route comes by itself once you drove it on 5 different days within 2 months, or mark any trip.</string>
+    <string name="routes_none_yet">Your routes and segments come here once you have driven.</string>
+    <string name="routes_hidden">Hidden</string>
+    <plurals name="route_count">
+        <item quantity="one">%d route</item>
+        <item quantity="other">%d routes</item>
+    </plurals>
+    <plurals name="segment_count">
+        <item quantity="one">%d segment</item>
+        <item quantity="other">%d segments</item>
+    </plurals>
+    <plurals name="route_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="route_roads_more">
+        <item quantity="one">%d more road</item>
+        <item quantity="other">%d more roads</item>
+    </plurals>
+    <plurals name="route_left_out">
+        <item quantity="one">%d drive with much of its GPS missing is in the list, but not in these figures.</item>
+        <item quantity="other">%d drives with much of their GPS missing are in the list, but not in these figures.</item>
+    </plurals>
+    <plurals name="route_mark_drives">
+        <item quantity="one">%d drive went between these two places so far. It is counted, and new ones are added by themselves.</item>
+        <item quantity="other">%d drives went between these two places so far. All are counted, and new ones are added by themselves.</item>
+    </plurals>
+    <plurals name="times_months_more">
+        <item quantity="one">Show %d earlier month</item>
+        <item quantity="other">Show %d earlier months</item>
+    </plurals>
+    <string name="times_by_month">By month</string>
+    <string name="route_mark_first">This is the first drive between these two places. New ones are added by themselves.</string>
+    <string name="route_unnamed">Route</string>
+    <string name="route_round">%1$s and back</string>
+    <string name="route_round_via">%1$s and back, via %2$s</string>
+    <string name="route_road">Road %1$d</string>
+    <string name="route_road_drives">%1$s: %2$s</string>
+    <string name="route_latest_took">latest %1$s</string>
+    <string name="route_latest">Latest</string>
+    <string name="route_no_drives">No drives any more</string>
+    <string name="route_no_figures">GPS missing on every drive</string>
+    <string name="route_no_figures_long">Too much of the GPS is missing on every drive to say how long this road takes.</string>
+    <string name="route_gps_missing">GPS missing</string>
+    <string name="route_marked">Marked by you</string>
+    <string name="route_mark_trip">Mark a trip as my route</string>
+    <string name="route_mark">Mark as my route</string>
+    <string name="route_unmark">No longer my route</string>
+    <string name="route_marked_done">Marked as your route</string>
+    <string name="route_unmarked">No longer marked</string>
+    <string name="route_hide">Hide this route</string>
+    <string name="route_show">Show this route again</string>
+    <string name="route_hidden_done">Route hidden</string>
+    <string name="route_shown_done">Route shown again</string>
+    <string name="route_name">Name</string>
+    <string name="route_rename_note">Left empty, it is called by the places at its ends.</string>
+    <string name="route_back_too">The way back too</string>
+    <string name="route_back_none">Not driven yet</string>
+    <string name="route_choose">Choose a trip</string>
+    <string name="route_choose_hint">Search a place or a note</string>
+    <string name="route_since">%1$s on %2$s, since %3$s</string>
+    <string name="route_half">half took %1$s to %2$s</string>
+    <string name="route_beside">Your roads, side by side</string>
+    <string name="route_beside_note">Each figure is the middle one of the drives on that road: half had less, half had more. Fuel is an estimate (≈), from drives the OBD adapter saw whole.</string>
+    <string name="route_usual_time">Usual time</string>
+    <string name="route_fuel">Fuel</string>
+    <string name="route_last">Last driven</string>
+    <string name="route_drives">Drives</string>
+    <string name="route_more">More about this route</string>
+    <string name="route_map">Map of %1$s</string>
     <string name="tab_settings">Settings</string>
 
     <!-- Common actions -->
@@ -122,6 +195,10 @@
     <string name="notif_location_off_action">Location settings</string>
     <string name="notif_recording">Recording drive</string>
     <string name="notif_paused">Paused</string>
+    <!-- "Recording · 12.4 km" -->
+    <string name="notif_drive_title">%1$s · %2$s</string>
+    <string name="notif_since">Since %1$s</string>
+    <string name="notif_no_gps">No GPS since %1$s</string>
     <string name="tab_ask">Ask</string>
     <string name="start_short">Start</string>
     <string name="stop_short">Stop</string>
@@ -172,6 +249,12 @@
     <string name="drive_stopped">Drive stopped</string>
     <string name="drive_continue">Continue</string>
     <string name="trips_months">Go to a month</string>
+    <string name="trips_bring">Coming from another phone?\nBring your trips back</string>
+    <plurals name="trips_alone">
+        <item quantity="one">Your %1$d trip is only on this phone</item>
+        <item quantity="other">Your %1$d trips are only on this phone</item>
+    </plurals>
+    <string name="trips_alone_note">Choose where to copy them</string>
     <string name="trips_no_match">No trips match this filter.</string>
     <string name="trips_search_hint">Places, notes, tags, dates</string>
     <string name="search_map_row">Find “%1$s” on the map</string>
@@ -224,7 +307,9 @@
     <string name="drive_alert_lost">OBD adapter lost, reconnecting</string>
     <string name="drive_alert_missing">OBD adapter not found. Is it switched on?</string>
     <string name="drive_alert_unwritten">This drive can’t be saved: is the storage full?</string>
-    <string name="drive_signal_said">%1$s signal %2$d of 4</string>
+    <string name="drive_signal_good">%1$s signal good</string>
+    <string name="drive_signal_weak">%1$s signal weak</string>
+    <string name="drive_signal_none">No %1$s signal</string>
     <string name="live_map_row_summary">3D buildings, tiger and places</string>
     <string name="live_map_title">Live map</string>
     <string name="live_map_view">Map</string>
@@ -239,7 +324,7 @@
     <string name="live_map_description">Live map of the drive</string>
     <string name="live_more">Show more of the drive</string>
     <string name="live_recording">Recording</string>
-    <string name="live_reserve">%1$s Tiger Reserve · drive gently</string>
+    <string name="live_reserve">%1$s Tiger Reserve</string>
     <string name="live_time">Time</string>
     <string name="live_chart_hint">Tap or drag a chart to see that moment.</string>
     <string name="live_now">Now</string>
@@ -302,7 +387,6 @@
     <string name="place_icon_coffee">Coffee</string>
     <string name="tl_name">Name</string>
     <string name="share_avg_speed">Avg moving</string>
-    <string name="insights_tags_both">A trip with two tags counts in both.</string>
     <plurals name="share_others">
         <item quantity="one">%d other</item>
         <item quantity="other">%d others</item>
@@ -580,14 +664,21 @@
     <string name="detail_gpx_saved">GPX file saved</string>
 
     <!-- Insights -->
-    <string name="insights_empty">Your totals, streaks and driving calendar appear here after your first trip.</string>
+    <string name="insights_empty">Your totals, days driven and driving calendar appear here after your first trip.</string>
     <string name="insights_trips">Trips</string>
     <string name="insights_per_trip">Per trip</string>
     <string name="insights_day_none">no driving</string>
     <string name="insights_records">Highlights</string>
     <string name="insights_longest_trip">Longest trip</string>
     <string name="insights_top_speed">Top speed</string>
-    <string name="insights_longest_streak">Longest streak</string>
+    <string name="insights_days_driven">Days driven</string>
+    <!-- "19 of 30" -->
+    <string name="days_of">%1$d of %2$d</string>
+    <string name="insights_no_tag">No tag</string>
+    <string name="insights_fuel">Fuel</string>
+    <string name="insights_fuel_standing">Fuel standing still</string>
+    <!-- "Known for 1,204 km of 1,350 km." -->
+    <string name="insights_fuel_of">Known for %1$s of %2$s.</string>
     <string name="insights_places">Most frequent places</string>
     <string name="insights_tags">By tag</string>
 
@@ -645,7 +736,10 @@
     <string name="part_night">Night %1$d</string>
     <string name="part_by_day">By day</string>
     <string name="part_by_night">At night</string>
-    <string name="part_shown">The map shows %1$s, %2$s to %3$s, in the light it had. The figures stay for the whole trip.</string>
+    <!-- "Day 2, Sat 06:10 to Sat 18:20: 412 km in 7 h 40 min." -->
+    <string name="part_shown">%1$s, %2$s to %3$s: %4$s in %5$s.</string>
+    <string name="part_shown_plain">%1$s, %2$s to %3$s.</string>
+    <string name="part_light">The map shows it in the light it had. The figures stay for the whole trip.</string>
     <string name="part_shown_light">The map shows the drive in the light it had.</string>
     <string name="sky_sunrise">Sunrise %1$s</string>
     <string name="sky_sunset">Sunset %1$s</string>
@@ -667,10 +761,10 @@
     <string name="settings_privacy">Places and privacy</string>
     <string name="settings_zones">Places</string>
     <string name="settings_zones_none">None yet. Add Home, Work and more</string>
-    <string name="settings_zones_in_app">Hide private places on the in-app map too</string>
+    <string name="settings_zones_in_app">Leave hidden places out of the maps in the app too</string>
     <string name="settings_zones_in_app_summary">Shared pictures, PDFs and GPX files always hide them</string>
     <string name="settings_place_lookup">Look up place names</string>
-    <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a private place</string>
+    <string name="settings_place_lookup_summary">Sends where trips start, end and pass every few km to OpenStreetMap, never from inside a hidden place</string>
     <string name="settings_maps_summary">Trip maps, live map, storage</string>
     <string name="settings_drives">Your drives</string>
     <string name="settings_phone">On your phone</string>
@@ -742,7 +836,7 @@
     <string name="settings_data">Data</string>
     <string name="settings_delete_all">Delete all data</string>
     <string name="settings_delete_all_summary">Trips, tags, places, saved segments, saved queries, sightings and what was downloaded for them</string>
-    <string name="settings_delete_all_confirm">This removes every trip, place, saved segment, saved query and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
+    <string name="settings_delete_all_confirm">This removes every trip, place, route, saved segment, saved query, moment and sighting from this phone and cannot be undone. Your vehicles and settings stay. Export a backup first if you might want them again.</string>
     <string name="settings_delete_all_github">GitHub backup is on: your trips stay in your repository until you say there, on the GitHub backup page, that they should go too. Its history on GitHub always keeps them.</string>
     <string name="settings_delete_busy">A drive is being recorded or saved. Nothing was deleted.</string>
     <string name="settings_all_deleted">All data deleted</string>
@@ -820,7 +914,7 @@
     <string name="health_open_settings">Open Android settings for this app</string>
 
     <!-- Privacy zones -->
-    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and private places are cut out of shared pictures, PDFs and GPX files.</string>
+    <string name="zones_intro">Name the places you drive to. Trips show these names, Home \u2194 Work trips are tagged Commute, and hidden places are cut out of shared pictures, PDFs and GPX files.</string>
     <string name="zones_empty">Add places like Home and Work.</string>
     <string name="zones_add">Add place</string>
     <string name="zones_edit">Edit place</string>
@@ -831,7 +925,7 @@
     <string name="zones_map_description">Map for choosing the centre of the zone</string>
     <string name="zones_default_work">Work</string>
     <string name="place_icon">Icon</string>
-    <string name="place_private">Private</string>
+    <string name="place_private">Hidden place</string>
     <string name="place_private_summary">Cut out of shared pictures, PDFs and GPX files</string>
     <string name="place_tag">Tag trips that end here</string>
     <string name="place_tag_none">No tag</string>
@@ -850,7 +944,7 @@
     <!-- About -->
     <string name="about_meaning">“Hejje” is Kannada for footprint.</string>
     <string name="about_privacy_title">Your data</string>
-    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your private places. A backup goes only where you send it.</string>
+    <string name="about_privacy">Trips are stored only on this phone. There are no accounts, no cloud, no analytics and no ads. The app uses the internet for map tiles, and for place names, weather, land and wildlife, each with its own switch in Settings. Weather, land and wildlife get only a rough area. Place names need exact points: where a trip starts, ends and passes every few km, never inside your hidden places. A backup goes only where you send it.</string>
     <string name="about_credits_title">Maps and place names</string>
     <string name="about_credits">Map tiles by OpenFreeMap, using the OpenMapTiles schema. Map data and place names © OpenStreetMap contributors, available under the Open Database License. Place names come from the Nominatim service. Maps show land cover and greenness from NASA’s Global Imagery Browse Services (GIBS), part of NASA’s Earth Science Data and Information System. Landscapes from Natural Earth (public domain). Names of fault codes from OBDex (CC0). Wildlife records by iNaturalist contributors and the publishers in GBIF.org, under CC0, CC BY and CC BY-NC. Maps use terrain heights from the Mapzen terrain tiles on AWS Open Data (SRTM and other public sources), weather data by Open-Meteo.com (CC BY 4.0) and MapLibre Native.</string>
     <string name="about_link_osm">OpenStreetMap copyright</string>
@@ -862,6 +956,7 @@
     <string name="about_link_privacy">Privacy policy</string>
 
     <!-- Onboarding -->
+    <string name="onboarding_bring">Coming from another phone? After this, Settings › Backup brings your trips back.</string>
     <string name="onboarding_welcome_title">Every drive, recorded for you</string>
     <string name="onboarding_welcome_body">Recording starts when your phone connects to your vehicle’s Bluetooth, and ends when it disconnects or after 15 minutes standing still. You can also start by hand. Your trips are kept on this phone. To draw maps and name places, Hejje asks map, weather and nature services on the internet; most of it can be turned off in Settings.</string>
     <string name="onboarding_start">Get started</string>
@@ -999,7 +1094,6 @@
     <string name="vehicle_engine_note">These apply to this vehicle’s drives only. Two vehicles can share one adapter and still keep their own settings.</string>
     <string name="obd_other_device">Other device</string>
     <string name="obd_check_note">If a step fails, Hejje says which one and what to try. Only reading commands are ever sent to the vehicle.</string>
-    <string name="obd_est">est.</string>
     <string name="obd_engine_section">Engine</string>
     <string name="obd_fuel_used">Fuel used</string>
     <string name="obd_economy">Economy</string>
@@ -1015,10 +1109,14 @@
     <string name="obd_intake_high">Highest</string>
     <string name="obd_battery">Battery</string>
     <string name="obd_health_section">Car health</string>
-    <string name="obd_fault_lamp">Fault lamp</string>
+    <string name="obd_fault_lamp">Check engine light</string>
+    <string name="fault_lamp">Check engine light on</string>
+    <string name="fault_lamp_code">Check engine light on: %1$s</string>
+    <string name="fault_misfire">misfire in cylinder %1$d</string>
+    <string name="fault_code">New fault code: %1$s</string>
     <string name="obd_lamp_on">On</string>
     <string name="obd_lamp_off">Off</string>
-    <string name="obd_codes">Stored codes</string>
+    <string name="obd_codes">Fault codes</string>
     <string name="obd_codes_none">None</string>
     <string name="obd_source_share">The adapter was read for %1$d%% of this drive.</string>
     <string name="obd_part_read">The adapter was read for %1$d%% of this drive. The figures above, fuel and idling too, are for that part only.</string>
@@ -1045,7 +1143,8 @@
     <string name="info_about">About %1$s</string>
     <string name="stat_cruising">Cruising</string>
     <string name="approx_value">≈ %1$s</string>
-    <string name="cruising_note">Cruising is the speed you held for the most time while moving, in steps of 5 km/h. Crawling traffic under 10 km/h is left out. Over several trips, each trip counts whole for its own cruising speed.</string>
+    <string name="cruising_none">No steady speed</string>
+    <string name="cruising_note">Cruising is the speed you really held: within 15 km/h, for at least 2 of every 5 minutes you moved faster than 10 km/h. In changing traffic there is none, and that is said. Over several trips, each trip counts whole for its own cruising speed.</string>
     <string name="timeline_note">Only stops of 15 minutes or more count as stops. Shorter waits are part of standing-still or parked time.\n\nThe line follows the drive in order: waves where it moved, flat where it stood still for half a minute or more (the longest of those), dots where it was parked. Parked time is always drawn equally wide, however long it was.</string>
     <string name="stops_none">None</string>
     <string name="stops_value">%1$d · %2$s</string>
@@ -1073,19 +1172,21 @@
     <string name="cmp_more">%1$d%% more than %2$s</string>
     <string name="cmp_less">%1$d%% less than %2$s</string>
     <string name="cmp_same">About the same as %1$s</string>
-    <string name="streak_now">now %1$d</string>
     <string name="insights_when">When you drive</string>
-    <string name="when_note">Night is when the sun is down. Rush hours are 8–11 and 17–21 on weekdays.</string>
+    <string name="when_note">Each day shows what was driven on it, also on a trip over several days. The totals count a trip whole, on the day it began. Night is when the sun is down. Rush hours are 8–11 and 17–21 on weekdays.</string>
     <string name="stat_rush">Rush hours</string>
     <string name="insights_how">How you drive</string>
+    <string name="stat_hard">Hard events</string>
+    <!-- "3 in 41 km" -->
+    <string name="hard_in">%1$d in %2$s</string>
     <string name="stat_hard_per_100">Hard events per 100 %1$s</string>
     <string name="insights_where">Where you drive</string>
     <string name="insights_bars_description">Distance driven in each part of the period; the longest bar is %1$s.</string>
     <string name="heat_less">Less</string>
     <string name="heat_more">More</string>
     <string name="segments_title">Segments</string>
-    <string name="segments_empty">Save a segment from any trip to see how long it usually takes.</string>
-    <string name="segments_about">One stretch of road, over every drive through it, whatever time is chosen above.</string>
+    <string name="segments_empty">Parts of a road. Save one from any trip to see how long it usually takes.</string>
+    <string name="segments_about">Parts of a road, over every drive through them.</string>
     <string name="segments_found_when">Driven three times or more</string>
     <string name="segments_new">Pick two points on a road</string>
     <string name="segments_found">Suggested</string>
@@ -1095,7 +1196,7 @@
     <string name="segment_to">To %1$s</string>
     <string name="segment_untitled">Segment %1$d</string>
     <string name="segment_usual">usually %1$s</string>
-    <string name="segment_best">best %1$s</string>
+    <string name="segment_best">fastest %1$s</string>
     <string name="segment_title">Segment</string>
     <string name="segment_select">Select a segment</string>
     <string name="segment_save">Save segment</string>
@@ -1109,6 +1210,22 @@
     <string name="segment_usual_time">About your usual time here</string>
     <string name="segment_faster">%1$s faster than usual</string>
     <string name="segment_slower">%1$s slower than usual</string>
+    <string name="trips_select">Select</string>
+    <string name="trips_picked">%1$d selected</string>
+    <string name="join_action">Join</string>
+    <string name="join_action_n">Join %1$d trips</string>
+    <string name="join_ready">They become one trip. The time between them is shown as parked. Notes, tags and moments stay.</string>
+    <string name="join_one">Tap the other trips to join with this one.</string>
+    <string name="join_vehicle">Only trips of the same vehicle can be joined.</string>
+    <string name="join_overlap">Two of these trips were recorded at the same time, so they cannot be joined.</string>
+    <plurals name="join_between">
+        <item quantity="one">%1$d drive in between is not selected. It has to be part of the trip.</item>
+        <item quantity="other">%1$d drives in between are not selected. They have to be part of the trip.</item>
+    </plurals>
+    <plurals name="join_add">
+        <item quantity="one">Select it too</item>
+        <item quantity="other">Select them too</item>
+    </plurals>
     <string name="detail_merge">Merge with another trip</string>
     <string name="detail_merge_previous_at">Trip before, %1$s</string>
     <string name="detail_merge_next_at">Trip after, %1$s</string>
@@ -1116,7 +1233,7 @@
     <string name="pdf_report">Trip report</string>
     <string name="pdf_page">Page %1$d of %2$d</string>
     <string name="pdf_made">Recorded with Hejje Guruthu %1$s</string>
-    <string name="pdf_private">Private place</string>
+    <string name="pdf_private">Hidden place</string>
     <string name="pdf_tags">Tags: %1$s</string>
     <string name="pdf_note">Note: %1$s</string>
     <string name="pdf_col_time">Time</string>
@@ -1229,29 +1346,29 @@
     <!-- The engine, at rest: calm observations, only from what the adapter read. No pronouns at all: no I, you, he or she. -->
     <string name="engine_title">The engine</string>
     <string name="engine_mostly">Mostly %1$s</string>
-    <string name="engine_main_cruising">Cruised %1$s of this drive. Steady is where the least is wasted.</string>
-    <string name="engine_main_calm">Calm for %1$s, steady and light. Rest, even while working.</string>
-    <string name="engine_main_idling">Mostly waiting: %1$s idling with the engine on, standing still.</string>
+    <string name="engine_main_cruising">Cruised %1$s of this drive.</string>
+    <string name="engine_main_calm">Calm for %1$s: steady, under a light load.</string>
+    <string name="engine_main_idling">Mostly standing still: %1$s idling with the engine on.</string>
     <string name="engine_main_pushing">Worked hard for %1$s of this drive.</string>
-    <string name="engine_main_cold">Never warmed up on this drive. Short drives are hard on a cold engine.</string>
-    <string name="engine_main_labouring">Laboured for %1$s, most of this drive. A lower gear asks less.</string>
-    <string name="engine_main_other">Not an easy drive. The lines below say why.</string>
-    <string name="engine_main_short">A short drive. Barely woke.</string>
+    <string name="engine_main_cold">Never warmed up on this drive.</string>
+    <string name="engine_main_labouring">Laboured for %1$s, most of this drive.</string>
+    <string name="engine_main_other">What was read is in the lines below.</string>
+    <string name="engine_main_short">A short drive.</string>
     <plurals name="engine_lugged">
-        <item quantity="one">Laboured once, %2$s, below 1,400 rpm under a heavy load. A lower gear there asks less.</item>
-        <item quantity="other">Laboured %1$d times, %2$s in all, below 1,400 rpm under a heavy load. A lower gear there asks less.</item>
+        <item quantity="one">Laboured once, %2$s, below 1,400 rpm under a heavy load.</item>
+        <item quantity="other">Laboured %1$d times, %2$s in all, below 1,400 rpm under a heavy load.</item>
     </plurals>
-    <string name="engine_never_lugged">Never laboured. The right gears, all the way.</string>
+    <string name="engine_never_lugged">Never laboured on this drive.</string>
     <string name="engine_cold_start">A cold start at %1$s. Warm in %2$s.</string>
-    <string name="engine_cold_gentle">A cold start at %1$s. Warm in %2$s, kept under %3$s until then. That matters most.</string>
-    <string name="engine_cold_hard">A cold start at %1$s. Reached %3$s before warm, in %2$s. Cold oil is slow; the first minutes wear an engine most.</string>
+    <string name="engine_cold_gentle">A cold start at %1$s. Warm in %2$s, kept under %3$s until then.</string>
+    <string name="engine_cold_hard">A cold start at %1$s. Warm in %2$s, and reached %3$s before that.</string>
     <string name="engine_not_lugged_seen">Did not labour while the adapter was read.</string>
     <string name="engine_cold_not_warm_seen">A cold start at %1$s. Had not reached 70 °C when the readings ended.</string>
     <string name="engine_cold_never_warm">A cold start at %1$s, and never reached 70 °C.</string>
-    <string name="engine_hot">Ran hot: %1$s at most. The cooling is worth a look.</string>
+    <string name="engine_hot">Ran hot: %1$s at most.</string>
     <string name="engine_warning_codes">The warning light was on (%1$s). Car health on this page says what is known of it.</string>
     <string name="engine_warning">The warning light was on. No fault code was read.</string>
-    <string name="engine_idled">Idled %1$s with the engine on. Standing still burns fuel too.</string>
+    <string name="engine_idled">Idled %1$s with the engine on.</string>
     <string name="engine_rough_diary">Only a rough diary was kept of this drive, so calm and labouring can’t be told.</string>
     <string name="engine_no_load">The adapter doesn’t report load, so labouring can’t be told.</string>
     <string name="engine_rough_diary_period">Some of these drives have only a rough diary, so labouring isn’t counted.</string>
@@ -1260,7 +1377,7 @@
         <item quantity="other">Rode along on %1$d drives.</item>
     </plurals>
     <string name="engine_period_cruise">Cruising %1$d%% of the time.</string>
-    <string name="engine_period_cruise_up">Cruising %1$d%% of the time, up from %2$d%%. Patience is becoming a habit.</string>
+    <string name="engine_period_cruise_up">Cruising %1$d%% of the time, up from %2$d%%.</string>
     <string name="engine_period_cruise_down">Cruising %1$d%% of the time, down from %2$d%%.</string>
     <string name="engine_period_cruise_same">Cruising %1$d%% of the time, as before.</string>
     <string name="engine_period_never_lugged">Never laboured.</string>
@@ -1269,20 +1386,20 @@
         <item quantity="other">Laboured %1$d times.</item>
     </plurals>
     <plurals name="engine_period_lugged_down">
-        <item quantity="one">Laboured once, down from %2$d. Listening better now.</item>
-        <item quantity="other">Laboured %1$d times, down from %2$d. Listening better now.</item>
+        <item quantity="one">Laboured once, down from %2$d.</item>
+        <item quantity="other">Laboured %1$d times, down from %2$d.</item>
     </plurals>
     <plurals name="engine_period_lugged_up">
         <item quantity="one">Laboured once, up from %2$d.</item>
-        <item quantity="other">Laboured %1$d times, up from %2$d. A lower gear on climbs helps.</item>
+        <item quantity="other">Laboured %1$d times, up from %2$d.</item>
     </plurals>
     <plurals name="engine_period_lugged_same">
         <item quantity="one">Laboured once, as before.</item>
         <item quantity="other">Laboured %1$d times, as before.</item>
     </plurals>
     <plurals name="engine_period_cold">
-        <item quantity="one">One cold start. The first minutes wear an engine most.</item>
-        <item quantity="other">%1$d cold starts. The first minutes wear an engine most.</item>
+        <item quantity="one">One cold start.</item>
+        <item quantity="other">%1$d cold starts.</item>
     </plurals>
     <plurals name="engine_period_warning">
         <item quantity="one">The warning light was on during one drive.</item>
@@ -1325,6 +1442,14 @@
         <item quantity="one">%1$d similar drive</item>
         <item quantity="other">%1$d similar drives</item>
     </plurals>
+    <plurals name="usual_weekdays_around">
+        <item quantity="one">%1$d similar weekday drive around %2$s</item>
+        <item quantity="other">%1$d similar weekday drives around %2$s</item>
+    </plurals>
+    <plurals name="usual_weekend_around">
+        <item quantity="one">%1$d similar weekend drive around %2$s</item>
+        <item quantity="other">%1$d similar weekend drives around %2$s</item>
+    </plurals>
     <plurals name="usual_drives_around">
         <item quantity="one">%1$d similar drive around %2$s</item>
         <item quantity="other">%1$d similar drives around %2$s</item>
@@ -1343,12 +1468,12 @@
     <string name="usual_lately">Lately</string>
     <string name="usual_trend">The latest 5 took %1$s on average, the 5 before %2$s</string>
     <string name="usual_all">All similar drives</string>
-    <string name="usual_all_note">When you set off, other routes</string>
+    <string name="usual_all_note">By hour and month, other roads, every drive</string>
     <string name="usual_segments">Saved segments on this drive</string>
     <string name="usual_segment_last">Last time %1$s</string>
     <string name="usual_segment_two">Before: %1$s and %2$s</string>
     <string name="settings_map_wildlife">Wildlife on trips</string>
-    <string name="settings_map_wildlife_summary">Animals people recorded near the forests you drove through. Asks iNaturalist and GBIF about squares some 22 km wide and that time of year, never private places</string>
+    <string name="settings_map_wildlife_summary">Animals people recorded near the forests you drove through. Asks iNaturalist and GBIF about squares some 22 km wide and that time of year, never hidden places</string>
     <string name="wild_title">Wildlife</string>
     <string name="wild_note">Other people recorded these animals here in these months, in any year. It does not mean you saw them.\n\nThe animals on the map stand loosely in their forest, never where they were recorded: the places of rare ones are kept hidden on purpose.\n\nWhat you saw yourself is only on this phone and in your backups, never in anything you share. It comes back on later trips through the same place.</string>
     <string name="wild_through">%1$s through %2$s</string>
@@ -1405,18 +1530,16 @@
     <string name="animal_other">Other</string>
     <string name="usual_joined">%1$s · %2$s</string>
     <string name="vehicle_deleted">Vehicle deleted</string>
-    <string name="similar_none">No other drive goes the same way yet.</string>
     <string name="sighting_none">This trip has no route to place an animal on.</string>
-    <string name="similar_title">Similar drives</string>
-    <string name="similar_routes">Other routes</string>
     <string name="similar_via">Via %1$s</string>
-    <string name="similar_other">Another way</string>
     <string name="similar_usually">usually %1$s</string>
-    <string name="similar_took">took %1$s</string>
     <string name="similar_stood">Standing still %1$s</string>
     <string name="grave_title">Graveyard</string>
     <string name="grave_text">Features that once lived in Hejje. The engine was here too, but he got reincarnated.</string>
     <string name="grave_rip">R.I.P.</string>
+    <string name="grave_streak">Longest streak</string>
+    <string name="grave_streak_dates">12 Nov – 31 Dec 2026</string>
+    <string name="grave_streak_text">Broke on a day off. Everyone felt better.</string>
     <string name="grave_widget">The big widget</string>
     <string name="grave_widget_dates">12 Nov – 31 Dec 2026</string>
     <string name="grave_widget_text">Did three jobs. Three others took over.</string>
@@ -1613,7 +1736,7 @@
     <string name="road_highway">Highway</string>
     <string name="road_main">Main road</string>
     <string name="road_small">Small road</string>
-    <string name="road_unknown">%1$s not known: in private places, off the road, not on the map, or not looked up yet.</string>
+    <string name="road_unknown">%1$s not known: in hidden places, off the road, not on the map, or not looked up yet.</string>
     <string name="percent_under">&lt;%1$d%%</string>
     <string name="land_title">The land you crossed</string>
     <string name="land_note">Landscapes from Natural Earth. Their edges are approximate, by some kilometres. Where that map names nothing, it says not named.</string>
@@ -1668,6 +1791,8 @@
     <string name="db_upgrade_ok">%1$s: counted before and after, nothing missing</string>
     <string name="db_upgrade_none">None since Hejje keeps note of them</string>
     <string name="db_copies">Copies elsewhere</string>
+    <string name="db_alone">No second copy</string>
+    <string name="db_alone_note">Neither GitHub nor a folder is on, so these trips are only here, except in a file you exported yourself.</string>
     <string name="db_github">GitHub</string>
     <string name="db_off">Off</string>
     <string name="db_github_ok">Everything was there: %1$s</string>
@@ -1698,18 +1823,18 @@
     <string name="share_names">Place names on the map</string>
     <string name="share_names_note">Towns only</string>
     <string name="share_note">The map is always light. Moments and animals are never on the picture.</string>
-    <string name="share_note_cut">The map is always light. Private places are cut out of the line. Moments and animals are never on the picture.</string>
+    <string name="share_note_cut">The map is always light. Hidden places are cut out of the line. Moments and animals are never on the picture.</string>
     <string name="share_no_map">The map could not be fetched, so only the drive’s line is on it. With internet, open this page again.</string>
     <string name="share_map_coming">Fetching the map</string>
     <string name="share_send_picture">Share picture</string>
     <string name="share_picture_description">Preview of the picture</string>
     <string name="share_pdf_description">Preview of the first page</string>
     <string name="share_pdf_note">The whole report: map, figures, timeline with your moments, graphs and engine. Animals are not in it.</string>
-    <string name="share_pdf_note_cut">The whole report: map, figures, timeline with your moments, graphs and engine. Private places are cut out and not named. Animals are not in it.</string>
+    <string name="share_pdf_note_cut">The whole report: map, figures, timeline with your moments, graphs and engine. Hidden places are cut out and not named. Animals are not in it.</string>
     <string name="share_save_pdf">Save PDF</string>
     <string name="share_send_pdf">Share PDF</string>
     <string name="share_gpx_about">The drive’s line with time and height, for other map apps. No figures, moments or engine data.</string>
-    <string name="share_gpx_cut">Private places are cut out of it.</string>
+    <string name="share_gpx_cut">Hidden places are cut out of it.</string>
     <string name="share_save_gpx">Save GPX file</string>
     <string name="logbook">Logbook</string>
     <string name="logbook_summary">Your trips as a table: PDF or CSV</string>
@@ -1722,7 +1847,7 @@
     <string name="logbook_parked_note">Parked between parts of a trip, %1$s in all, is not in it.</string>
     <string name="logbook_gap_note">Some of the way was not measured, %1$s in all: the distance may be short.</string>
     <string name="logbook_no_purpose">No note was written on the trip.</string>
-    <string name="logbook_about">The purpose is the note you wrote on a trip. Private places are not named.</string>
+    <string name="logbook_about">The purpose is the note you wrote on a trip. Hidden places are not named.</string>
     <string name="logbook_none">No trips in this time.</string>
     <string name="logbook_save_pdf">Save PDF</string>
     <string name="logbook_save_csv">Save CSV</string>

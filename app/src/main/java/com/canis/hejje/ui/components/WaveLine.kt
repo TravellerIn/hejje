@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -64,7 +65,7 @@ fun waveLabel(kind: Kind): Int = when (kind) {
     Kind.UNRECORDED -> R.string.stat_unrecorded
 }
 
-private fun DrawScope.piece(kind: Kind, from: Float, to: Float, accent: Color, quiet: Color, small: Boolean = false) {
+internal fun DrawScope.piece(kind: Kind, from: Float, to: Float, accent: Color, quiet: Color, small: Boolean = false) {
     val d = 1.dp.toPx()
     val wide = (if (small) 3f else 4f) * d
     // Room for the round ends, so that two parts beside each other do not touch.

@@ -20,12 +20,12 @@ object ObdFormat {
         return if (i == com.canis.hejje.obd.ObdStats.RPM_BAND_COUNT - 1) "${i * step}%+" else "${i * step}–${(i + 1) * step}%"
     }
 
-    /** Distance per unit of fuel: "15.8 km/L", "37.2 mpg", "22.0 km/kg". */
+    /** Distance per unit of fuel, which is worked out, not measured: "≈ 15.8 km/L", "≈ 37.2 mpg", "≈ 22.0 km/kg". */
     fun economy(kmPerUnit: Float, unit: String, miles: Boolean): String = when {
         kmPerUnit.isNaN() || kmPerUnit <= 0f -> "–"
-        miles && unit == "L" -> String.format(Locale.getDefault(), "%.1f mpg (US)", kmPerUnit * 2.352146f)
-        miles -> String.format(Locale.getDefault(), "%.1f mi/%s", kmPerUnit / 1.609344f, unit)
-        else -> String.format(Locale.getDefault(), "%.1f km/%s", kmPerUnit, unit)
+        miles && unit == "L" -> String.format(Locale.getDefault(), "≈ %.1f mpg (US)", kmPerUnit * 2.352146f)
+        miles -> String.format(Locale.getDefault(), "≈ %.1f mi/%s", kmPerUnit / 1.609344f, unit)
+        else -> String.format(Locale.getDefault(), "≈ %.1f km/%s", kmPerUnit, unit)
     }
 
     /** A fuel colour scale's two ends as its legend shows them: "25" and "7 km/L" ("59" and "16 mpg"). */
