@@ -138,11 +138,11 @@ class Notifier(private val context: Context) {
     fun cancelMoment() = manager.cancel(ID_MOMENT)
 
     /** [fluidity]: the drive has a score worth showing (not as a passenger, not on a bicycle). */
-    fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true) {
+    fun summary(trip: TripEntity, f: Formatter = context.formatter(), fluidity: Boolean = true, about: Boolean = false) {
         if (!canPost()) return
         val title = context.getString(R.string.notif_summary_title, f.distance(trip.distanceM), f.duration(trip.driveMs))
         val stops = context.resources.getQuantityString(R.plurals.stop_count, trip.stopCount, trip.stopCount)
-        val text = if (fluidity) context.getString(R.string.notif_summary_text, f.speed(trip.avgMovingSpeed), stops, trip.smoothness)
+        val text = if (fluidity) context.getString(R.string.notif_summary_text, f.speed(trip.avgMovingSpeed), stops, (if (about) "≈ " else "") + trip.smoothness)
         else context.getString(R.string.notif_summary_text_plain, f.speed(trip.avgMovingSpeed), stops)
         val n = NotificationCompat.Builder(context, CH_SUMMARY)
             .setSmallIcon(R.drawable.ic_stat_hejje)

@@ -21,7 +21,18 @@ class Coverage(
     /** The car was asked for its check engine light and codes; null: nobody knows any more. */
     val healthRead: Boolean?,
     private val totalMs: Long,
+    /** What Fluidity rests on: how evenly the speed changed is told by far less than hard braking is. */
+    val fluidity: Score = Score.MEASURED,
 ) {
+    enum class Score {
+        MEASURED,
+        /** Its speed is known often enough, but hard events could not be seen, or nobody knows whether they could. */
+        ABOUT,
+        /** Its speed is known too seldom to say how evenly it changed. */
+        NOT,
+    }
+
+
     /** So much is not known that the drive's times say nothing beside others. */
     val patchy: Boolean get() = (noGpsMs + unrecordedMs) * 10 >= totalMs
 
@@ -36,6 +47,10 @@ class Coverage(
         private const val LATE_MPS = 30.0
         /** Without the positions themselves, only a clear way driven tells a gap from standing. */
         private const val ROUTE_GAP_M = 200.0
+        /** How far apart two positions may lie for the 5 seconds of [Profile] to be more than a straight line between them. */
+        private const val EVEN_STEP_MS = 6_500L
+        /** Windows one after the other that differ by less, m, were drawn between two positions, not driven. */
+        private const val SAME_M = 0.02f
         /** What [HarshEventDetector] needs between two speeds. */
         private const val SPEED_STEP_MS = 2_600L
 
@@ -56,6 +71,8 @@ class Coverage(
             var between = false
             var driven = 0L
             var seen = 0L
+            var known = 0.0
+            var moved = 0L
             val told = ArrayList<Boolean?>()
             for (s in sorted) {
                 val mine = TripProcessor.clean(fixes.filter { it.t in s.start..s.end })
@@ -73,17 +90,40 @@ class Coverage(
                     if (dt <= SPEED_STEP_MS && !a.speed.isNaN() && !b.speed.isNaN()) seen += dt
                 }
                 if (mine.isEmpty()) told += routeTells(s)
+                val ms = s.data.profile.moving.sumOf { it.toLong() }
+                moved += ms
+                known += ms * speedKnown(s, mine)
             }
             val apart = unrecorded(sorted)
             val health = raw.flatMap { it.codes }.any { it != null }
             val lit = sorted.any { it.data.obd?.let { o -> o.mil || o.codes.isNotEmpty() } == true }
+            val hard = if (seen * 2 < driven || false in told) false else if (null in told) null else true
             return Coverage(
                 gone, moving.toLong(), between,
                 sorted.zipWithNext().filter { it.first.end in apart }.sumOf { (a, b) -> b.start - a.end }, apart,
-                if (seen * 2 < driven || false in told) false else if (null in told) null else true,
+                hard,
                 if (health || lit) true else if (raw.any { it.obdT.isNotEmpty() }) false else null,
                 sorted.last().end - sorted.first().start,
+                if (hard == true) Score.MEASURED else if (moved > 0 && known * 2 >= moved) Score.ABOUT else Score.NOT,
             )
+        }
+
+        /** The share of the driving, 0 to 1, whose speed was measured at least every few seconds: by GPS, the car or the phone's sensors. */
+        private fun speedKnown(s: Segment, fixes: List<RawPoint>): Double {
+            val p = s.data.profile
+            val r = s.data.roads?.gpsRoute ?: s.data.route
+            if (p.size == 0) return 0.0
+            val pairs = fixes.zipWithNext()
+            if (pairs.isNotEmpty()) {
+                val all = pairs.sumOf { (a, b) -> Geo.distance(a.lat, a.lon, b.lat, b.lon) }
+                return if (all <= 0) 0.0 else pairs.sumOf { (a, b) -> if (b.t - a.t <= EVEN_STEP_MS) Geo.distance(a.lat, a.lon, b.lat, b.lon) else 0.0 } / all
+            }
+            // Recorded by Hejje: never more than 5 seconds apart but in a gap, which counts apart.
+            if (r.acc.isNotEmpty() || p.hasSensors || s.data.obd != null) return 1.0
+            // From a Hejje that did not keep how precise a position was, or an imported track: positions far
+            // apart leave window after window with the very same distance.
+            val steps = (1 until p.size).filter { p.moving[it] > 0 && p.moving[it - 1] > 0 }
+            return if (steps.isEmpty()) 0.0 else steps.count { kotlin.math.abs(p.dist[it] - p.dist[it - 1]) > SAME_M }.toDouble() / steps.size
         }
 
         private fun gaps(s: Segment, fixes: List<RawPoint>): List<LongRange> =

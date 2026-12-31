@@ -167,9 +167,11 @@ class MotionEstimator {
     fun onFix(t: Long, speed: Float): SensorSummary? {
         val dt = if (lastFixT == 0L) 0f else (t - lastFixT) / 1e9f
         val fullySettled = samples > 0 && settledSamples >= samples * 0.9
-        if (fullySettled && dt in 0.5f..3.5f && !lastSpeed.isNaN() && !speed.isNaN()) {
+        // The mean of the sensors over the interval against the mean from GPS: as true over the battery
+        // saver's five seconds as over one, only gentler, for a push seldom lasts that long.
+        if (fullySettled && dt in 0.5f..LEARN_MAX_S && !lastSpeed.isNaN() && !speed.isNaN()) {
             val gpsAccel = (speed - lastSpeed) / dt
-            if (abs(gpsAccel) >= LEARN_ACCEL && max(speed, lastSpeed) >= LEARN_SPEED) {
+            if (abs(gpsAccel) >= (if (dt > 3.5f) LEARN_ACCEL_SLOW else LEARN_ACCEL) && max(speed, lastSpeed) >= LEARN_SPEED) {
                 for (i in 0..2) calib[i] += gpsAccel * hSum[i] / settledSamples
                 calibCount++
                 if (calibCount >= LEARN_SAMPLES) {
@@ -216,6 +218,8 @@ class MotionEstimator {
         private const val SETTLE_NS = 2_000_000_000L
         private const val SMOOTH_S = 0.2f
         private const val LEARN_ACCEL = 0.6f
+        private const val LEARN_ACCEL_SLOW = 0.35f
+        private const val LEARN_MAX_S = 6.5f
         private const val LEARN_SPEED = 3f
         private const val LEARN_SAMPLES = 6
     }

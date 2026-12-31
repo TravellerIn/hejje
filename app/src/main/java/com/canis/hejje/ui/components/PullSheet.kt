@@ -65,6 +65,36 @@ class PullSheet internal constructor(private val scope: CoroutineScope, saved: M
         }
     }
 
+    /**
+     * From all the way up, brings the edge down to show what is behind, while what was touched [at] px below the
+     * edge stays where it is on the screen: [scroll] moves the page along (it returns how far it could). The edge
+     * stops [keep] px above it. Only when that is higher than [least] does the page come down with it, and never
+     * so far that what was touched goes below [most].
+     */
+    fun uncover(at: Float, keep: Float, least: Float, most: Float, scroll: (Float) -> Float) {
+        if (rest != Stop.UP) return
+        val from = at(Stop.UP)
+        val hold = (from + at - keep).coerceAtLeast(from)
+        val to = maxOf(hold, least).coerceAtMost(at(Stop.MIDDLE))
+        val room = (most - (from + at)).coerceAtLeast(0f)
+        rest = Stop.MIDDLE
+        job?.cancel()
+        var held = 0f
+        var sunk = 0f
+        fun move(edge: Float) {
+            val by = edge - top
+            if (by <= 0f) return
+            // As far as the page can be held, it is; the rest it comes along.
+            val used = scroll(minOf(by, hold - from - held))
+            held += used
+            val sinks = (by - used).coerceAtMost(room - sunk)
+            sunk += sinks
+            top += used + sinks
+        }
+        if (still) { move(to); return }
+        job = scope.launch { animate(top, to, 0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) { v, _ -> move(v) } }
+    }
+
     /** The next of the three heights, for a tap on its handle: from half way up to the page alone, then the map alone, and back. */
     fun step() = go(when (rest) { Stop.MIDDLE -> Stop.UP; Stop.UP -> Stop.DOWN; Stop.DOWN -> Stop.MIDDLE })
 

@@ -145,7 +145,7 @@
     <string name="notif_saving">Saving trip…</string>
     <string name="notif_waiting_gps">Waiting for GPS…</string>
     <string name="notif_summary_title">Trip finished: %1$s in %2$s</string>
-    <string name="notif_summary_text">Average while moving %1$s · %2$s · fluidity %3$d</string>
+    <string name="notif_summary_text">Average while moving %1$s · %2$s · fluidity %3$s</string>
     <string name="notif_summary_text_plain">Average while moving %1$s · %2$s</string>
     <string name="recording_now">Recording</string>
 
@@ -286,6 +286,8 @@
     <string name="stat_smoothness">Fluidity</string>
     <string name="fluidity_note">Fluidity is Hejje\'s own score: how evenly the speed changed, with something taken off for each hard event. Traffic lowers it too. It says nothing about safety.</string>
     <string name="chart_average">average %1$s</string>
+    <string name="fluidity_about_note">On this drive hard braking could not always be seen, so the score is an estimate (≈) and may be a little high.</string>
+    <string name="fluidity_not_note">There is no score for this drive: its positions are too far apart to tell how evenly the speed changed.</string>
     <string name="stat_smoothness_value">%1$d / 100</string>
     <string name="stat_cornering">Cornering</string>
     <string name="food_name_hint">Name of the place</string>

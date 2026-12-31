@@ -210,6 +210,8 @@ internal fun StyleSection(
     unset: Boolean = false,
     /** Hard braking could have been seen; null: not known, and then nothing is said of there being none. */
     seen: Boolean? = true,
+    /** Whether the speed is known well enough for a score. */
+    score: Coverage.Score = Coverage.Score.MEASURED,
     /** The other graphs of the trip, for this one to be in line with them. */
     chart: ChartSeries? = null,
 ) {
@@ -233,15 +235,19 @@ internal fun StyleSection(
             kind.twoWheeler -> stringResource(R.string.detail_two_wheeler_note)
             s.sensorShare >= 0.05f -> stringResource(R.string.detail_sensor_note, (s.sensorShare * 100).roundToInt())
             else -> stringResource(R.string.detail_gps_note)
-        } + if (kind == VehicleKind.BICYCLE) "" else "\n\n" + stringResource(R.string.fluidity_note),
+        } + if (kind == VehicleKind.BICYCLE) "" else "\n\n" + stringResource(R.string.fluidity_note) + when (score) {
+            Coverage.Score.MEASURED -> ""
+            Coverage.Score.ABOUT -> "\n\n" + stringResource(R.string.fluidity_about_note)
+            Coverage.Score.NOT -> "\n\n" + stringResource(R.string.fluidity_not_note)
+        },
     )
     StatRow {
         // Fluidity rests on how smoothly speed changes; a bicycle's pedalling makes that meaningless.
-        // Nor is there a score when hard events could not be seen: it would be a full one, made from nothing.
+        // Where hard events could not be seen it is an estimate, and without the speed there is none.
         when {
             kind == VehicleKind.BICYCLE -> {}
-            seen == false -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.not_measured), Modifier.weight(1f))
-            kind == VehicleKind.CAR -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.stat_smoothness_value, s.smoothness), Modifier.weight(1f))
+            score == Coverage.Score.NOT -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.not_measured), Modifier.weight(1f))
+            kind == VehicleKind.CAR && score == Coverage.Score.MEASURED -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.stat_smoothness_value, s.smoothness), Modifier.weight(1f))
             else -> StatTile(stringResource(R.string.stat_smoothness), stringResource(R.string.fluidity_approx, s.smoothness), Modifier.weight(1f))
         }
         if (kind.twoWheeler) {
@@ -338,7 +344,7 @@ internal fun StatsSections(s: TripStats, baro: Boolean, f: Formatter, cover: Cov
         TimeSection(s, f, cover)
         SpeedSection(s, f)
         ElevationSection(s, baro, f)
-        StyleSection(s, f, emptyList(), passenger = passenger, unset = unset, seen = cover?.hardSeen)
+        StyleSection(s, f, emptyList(), passenger = passenger, unset = unset, seen = cover?.hardSeen, score = cover?.fluidity ?: Coverage.Score.MEASURED)
         RouteSection(s.shape, f)
     }
 }

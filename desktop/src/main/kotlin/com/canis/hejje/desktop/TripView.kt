@@ -406,7 +406,7 @@ fun TripView(desk: Desk, state: Desk.State, id: String, onBack: (() -> Unit)?, t
                     picked = e; spot = e?.let { it.lat to it.lon }; if (e != null) { follow = e.lat to e.lon; showPartAt(e.at) }
                     if (e != null && chart.size > 0) selected = chart.times.indices.minBy { abs(chart.times[it] - e.at) }
                 },
-                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset, seen = o.cover.hardSeen, chart = chart,
+                cursorAt = chart.times.getOrNull(selected), passenger = trip.passenger, unset = vehicle.unset, seen = o.cover.hardSeen, score = o.cover.fluidity, chart = chart,
             )
         }
         if (o.obd != null) item(key = "obd") { ObdSections(o.obd, f, faultCodes(o.obd), o.cover.healthRead) { IntakeSection(o.intake, selected, pick, remember(chart, f) { chart.over(f) }) } }

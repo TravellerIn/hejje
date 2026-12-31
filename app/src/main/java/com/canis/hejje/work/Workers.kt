@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.HejjeApp
 import com.canis.hejje.data.SettingsData
 import java.util.concurrent.TimeUnit
@@ -51,9 +52,9 @@ class SummaryWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val trip = c.trips.trip(inputData.getLong(KEY_TRIP, -1)) ?: return Result.success()
         // Still asking which vehicle it was: that question already shows the trip.
         if (trip.vehicleId == com.canis.hejje.domain.Vehicle.UNSET_ID && !trip.passenger) return Result.success()
-        // No score when hard events could not be seen on this drive.
-        val seen = runCatching { c.trips.segments(trip.id).let { it.isEmpty() || com.canis.hejje.domain.Coverage.of(it, c.trips.raw(trip.id)).hardSeen != false } }.getOrDefault(true)
-        c.notifier.summary(trip, fluidity = seen && c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger))
+        // No score when its speed is hardly known, and an estimate when hard events could not be seen on this drive.
+        val score = runCatching { c.trips.segments(trip.id).let { if (it.isEmpty()) Coverage.Score.MEASURED else Coverage.of(it, c.trips.raw(trip.id)).fluidity } }.getOrDefault(Coverage.Score.MEASURED)
+        c.notifier.summary(trip, fluidity = score != Coverage.Score.NOT && c.trips.vehicleOf(trip.vehicleId).hasFluidity(trip.passenger), about = score == Coverage.Score.ABOUT)
         return Result.success()
     }
 

@@ -79,6 +79,23 @@ class CoverageTest {
         assertEquals("an imported track has no speeds", false, seen(gpx, kept = false))
     }
 
+    @Test fun fluidity_isEstimatedWhereOnlyHardBrakingCouldNotBeSeen() {
+        fun score(p: List<RawPoint>, kept: Boolean = true, old: Boolean = false): Coverage.Score {
+            val s = TripProcessor.process(p, p.first().t, p.last().t)!!
+            val r = s.data.route
+            val seg = if (old) Segment(s.start, s.end, SegmentData(Route(r.lat, r.lon, r.t, r.v), s.data.profile)) else s
+            return Coverage.of(listOf(seg), if (kept) raw(p) else emptyList()).fluidity
+        }
+        fun town(sim: DriveSim) = sim.also { repeat(12) { _ -> it.drive(60, 14f, turnPerSec = 1.0).drive(40, 6f).idle(20) } }.points
+        assertEquals(Coverage.Score.MEASURED, score(town(DriveSim())))
+        assertEquals("battery saver", Coverage.Score.ABOUT, score(town(DriveSim(stepMs = 5_000))))
+        val old = town(DriveSim()).map { RawPoint(it.t, it.lat + Math.sin(it.t / 900.0) * 1e-6, it.lon) }
+        assertEquals("from before the precision of a position was kept", Coverage.Score.ABOUT, score(old, kept = false, old = true))
+        val far = town(DriveSim(stepMs = 30_000))
+        assertEquals("a position every half minute", Coverage.Score.NOT, score(far))
+        assertEquals("an imported track with one", Coverage.Score.NOT, score(far.map { RawPoint(it.t, it.lat, it.lon) }, kept = false, old = true))
+    }
+
     @Test fun theCarsHealth_isReadNotReadOrUnknown() {
         val sim = DriveSim().drive(60, 14f)
         val s = sim.segment()

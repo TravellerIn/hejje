@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.canis.hejje.domain.FusedReading
+import com.canis.hejje.domain.GravityFilter
 import com.canis.hejje.domain.MotionEstimator
 import com.canis.hejje.domain.RawPoint
 import com.canis.hejje.domain.SpeedFusion
@@ -42,6 +43,8 @@ class MotionSensors(
     private var handler: Handler? = null
     private val gravity = FloatArray(3)
     private val gyro = FloatArray(3)
+    /** For a phone without Android's own gravity and motion readings. */
+    private val filter = GravityFilter()
     private var haveGravity = false
     private var haveGyro = false
     private var lastPublished = 0L
@@ -65,6 +68,7 @@ class MotionSensors(
         if (thread != null) return haveSensors
         estimator.reset()
         fusion.reset()
+        filter.reset()
         haveGravity = false
         haveGyro = false
         lastPublished = 0
@@ -76,17 +80,20 @@ class MotionSensors(
         handler = h
         val linear = sm?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
         val gravitySensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        haveSensors = linear != null && gravitySensor != null
-        if (!haveSensors) return false
+        val plain = if (linear == null || gravitySensor == null) sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) else null
+        haveSensors = plain != null || (linear != null && gravitySensor != null)
+        if (!haveSensors || sm == null) return false
         screenOn = context.getSystemService(PowerManager::class.java)?.isInteractive != false
         ContextCompat.registerReceiver(
             context, screenReceiver,
             IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF) },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        sm.registerListener(this, gravitySensor, PERIOD_US, h)
         sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)?.let { sm.registerListener(this, it, PERIOD_US, h) }
-        sm.registerListener(this, linear, PERIOD_US, h)
+        if (plain != null) sm.registerListener(this, plain, PERIOD_US, h) else {
+            sm.registerListener(this, gravitySensor, PERIOD_US, h)
+            sm.registerListener(this, linear, PERIOD_US, h)
+        }
         return true
     }
 
@@ -155,15 +162,18 @@ class MotionSensors(
         when (event.sensor.type) {
             Sensor.TYPE_GRAVITY -> { event.values.copyInto(gravity, endIndex = 3); haveGravity = true }
             Sensor.TYPE_GYROSCOPE -> { event.values.copyInto(gyro, endIndex = 3); haveGyro = true }
-            Sensor.TYPE_LINEAR_ACCELERATION -> if (haveGravity) {
-                val forward = estimator.onMotion(event.timestamp, event.values, gravity, if (haveGyro) gyro else null, screenOn)
-                fusion.onAccel(event.timestamp, forward, trusted = !forward.isNaN())
-                if (event.timestamp - lastPublished >= PUBLISH_NS) {
-                    lastPublished = event.timestamp
-                    val r = fusion.reading(event.timestamp)
-                    main.post { onReading(r) }
-                }
-            }
+            Sensor.TYPE_LINEAR_ACCELERATION -> if (haveGravity) moved(event.timestamp, event.values, gravity)
+            Sensor.TYPE_ACCELEROMETER -> { filter.add(event.timestamp, event.values); moved(event.timestamp, filter.linear, filter.gravity) }
+        }
+    }
+
+    private fun moved(t: Long, linear: FloatArray, gravity: FloatArray) {
+        val forward = estimator.onMotion(t, linear, gravity, if (haveGyro) gyro else null, screenOn)
+        fusion.onAccel(t, forward, trusted = !forward.isNaN())
+        if (t - lastPublished >= PUBLISH_NS) {
+            lastPublished = t
+            val r = fusion.reading(t)
+            main.post { onReading(r) }
         }
     }
 

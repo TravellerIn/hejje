@@ -30,6 +30,25 @@ class PullSheetTest {
         assertEquals(230f, low[PullSheet.next(260f, -3000f, low).ordinal])
     }
 
+    @Test fun aGraphTouched_staysUnderTheFinger_whileTheMapComesOut() {
+        fun sheet() = PullSheet(CoroutineScope(Dispatchers.Unconfined), mutableStateOf(Stop.UP), still = true).also { it.measure(200f, 1100f, 1800f) }
+        // Where on the screen the touched spot is after: the edge, and how far the page was scrolled.
+        fun after(at: Float, canScroll: Float = 9_000f): Pair<Float, Float> {
+            val s = sheet()
+            var scrolled = 0f
+            s.uncover(at, keep = 400f, least = 720f, most = 1_750f) { d -> minOf(d, canScroll - scrolled).also { scrolled += it } }
+            assertEquals(Stop.MIDDLE, s.rest)
+            return s.top to s.top + at - scrolled
+        }
+        assertEquals("far down: half the map, nothing moves", 1100f to 1500f, after(1300f))
+        assertEquals("half way: the edge stops above the graph", 900f to 1300f, after(1100f))
+        assertEquals("high up: it comes down as little as the map needs", 720f to 1120f, after(500f))
+        assertEquals("the end of the page: never off the screen", 1750f, after(1400f, canScroll = 0f).second)
+        val s = sheet().also { it.go(Stop.MIDDLE) }
+        s.uncover(500f, 400f, 720f, 1_750f) { error("the map is there already") }
+        assertEquals(1100f, s.top)
+    }
+
     @Test fun pulling_stopsAtTheEnds_andTellsWhatItUsed() {
         val s = PullSheet(CoroutineScope(Dispatchers.Unconfined), mutableStateOf(Stop.MIDDLE), still = true)
         s.measure(500f, 900f, 1500f)

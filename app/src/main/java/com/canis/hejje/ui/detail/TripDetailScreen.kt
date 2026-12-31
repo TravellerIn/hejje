@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.canis.hejje.R
 import com.canis.hejje.data.PlaceRepository
+import com.canis.hejje.domain.Coverage
 import com.canis.hejje.domain.Extras
 import com.canis.hejje.domain.Formatter
 import com.canis.hejje.domain.HardEvent
@@ -323,13 +324,10 @@ fun TripDetailScreen(
                 strip.toPx().coerceAtMost(low).also { sheet.measure(it, (height * 0.55f).coerceIn(it, low), low) }
             }
         }
-        // With the page all the way up the map is a strip: it comes down half way, and what was touched stays in view.
-        fun showMap() {
-            if (sheet.rest != PullSheet.Stop.UP) return
-            val at = sheet.at(PullSheet.Stop.MIDDLE) + touched
-            val over = at - (height - with(density) { 200.dp.toPx() })
-            sheet.go(PullSheet.Stop.MIDDLE)
-            if (over > 0) scope.launch { list.animateScrollBy(over) }
+        // With the page all the way up the map is a strip: the sheet's edge comes down over what is above the
+        // graph or place touched, which stays where it is, under the finger.
+        fun showMap() = with(density) {
+            sheet.uncover(touched, keep = 190.dp.toPx(), least = height * 0.36f, most = height - navigation.toPx() - 96.dp.toPx(), list::dispatchRawDelta)
         }
         val frame = mapFrame(full = false, topButtons = true, cover = with(density) { (height - sheet.at(if (sheet.rest == PullSheet.Stop.UP) PullSheet.Stop.MIDDLE else sheet.rest)).toDp() })
         // Read by a screen reader, the list scrolls without a finger: the sheet comes up with it.
@@ -614,7 +612,7 @@ fun TripDetailScreen(
                                 }
                             },
                             cursorAt = chart.times.getOrNull(selected),
-                            passenger = trip.passenger, unset = vehicle.unset, seen = cover?.hardSeen, chart = chart,
+                            passenger = trip.passenger, unset = vehicle.unset, seen = cover?.hardSeen, score = cover?.fluidity ?: Coverage.Score.MEASURED, chart = chart,
                         )
                     }
                     if (obdStats != null) item(key = "obd") {
@@ -699,7 +697,7 @@ fun TripDetailScreen(
                     listOf(
                         ShareCard.Stat(labelDuration, f.duration(trip.driveMs)), ShareCard.Stat(labelShareAvg, f.speed(trip.avgMovingSpeed)),
                         ShareCard.Stat(labelTop, f.speed(trip.maxSpeed)),
-                        if (state.settings.vehicle(trip.vehicleId).hasFluidity(trip.passenger) && cover?.hardSeen != false) ShareCard.Stat(labelFluidity, "${trip.smoothness} / 100")
+                        if (state.settings.vehicle(trip.vehicleId).hasFluidity(trip.passenger) && cover?.fluidity != Coverage.Score.NOT) ShareCard.Stat(labelFluidity, (if (cover?.fluidity == Coverage.Score.ABOUT) "≈ " else "") + "${trip.smoothness} / 100")
                         else ShareCard.Stat(labelMoving, f.duration(trip.movingMs)),
                     ),
                 )

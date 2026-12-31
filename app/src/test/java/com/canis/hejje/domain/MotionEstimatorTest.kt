@@ -32,12 +32,13 @@ class MotionEstimatorTest {
      */
     private fun drive(
         est: MotionEstimator, seconds: Int, phone: (Int) -> Array<DoubleArray>, screenOn: (Int) -> Boolean = { false },
-        seed: Int = 3,
+        seed: Int = 3, fixEvery: Int = 1, plain: GravityFilter? = null, withGyro: Boolean = true,
     ): Result {
         val rnd = Random(seed)
         var speed = 0.0
         val out = ArrayList<Pair<SensorSummary?, Double>>()
         val lateral = ArrayList<Double>()
+        var whole = 0.0
         for (sec in 0 until seconds) {
             val phase = sec % 20
             val lon = when (phase) { in 0..5 -> 2.2; in 6..10 -> 0.0; in 11..14 -> -3.0; else -> 0.0 }
@@ -53,10 +54,16 @@ class MotionEstimatorTest {
                 val vib = 1.2 * sin(2 * PI * 13 * t / 1e9)
                 val car = doubleArrayOf(a + rnd.nextDouble(-0.3, 0.3) + vib * 0.3, lat + rnd.nextDouble(-0.3, 0.3), vib)
                 val gyro = apply(r, doubleArrayOf(rnd.nextDouble(-0.02, 0.02), rnd.nextDouble(-0.02, 0.02), if (turning) 0.25 else 0.0))
-                est.onMotion(t, apply(r, car), apply(r, doubleArrayOf(0.0, 0.0, 9.81)), gyro, screenOn(sec))
+                if (plain != null) {
+                    plain.add(t + 1, apply(r, doubleArrayOf(car[0], car[1], car[2] + 9.81)))
+                    est.onMotion(t, plain.linear, plain.gravity, gyro.takeIf { withGyro }, screenOn(sec))
+                } else est.onMotion(t, apply(r, car), apply(r, doubleArrayOf(0.0, 0.0, 9.81)), gyro, screenOn(sec))
             }
+            whole += trueSum / 50
+            if ((sec + 1) % fixEvery != 0) continue
             val gpsSpeed = (speed + rnd.nextDouble(-0.2, 0.2)).toFloat()
-            out += est.onFix((sec + 1) * 1_000_000_000L, gpsSpeed) to trueSum / 50
+            out += est.onFix((sec + 1) * 1_000_000_000L, gpsSpeed) to whole / fixEvery
+            whole = 0.0
             if (turning) lateral += lat
         }
         return Result(out, lateral)
@@ -79,6 +86,30 @@ class MotionEstimatorTest {
         // Cornering: about 2.6 m/s² sideways during turns.
         val peak = late.maxOf { it.first!!.peakLat }
         assertEquals(2.6, peak.toDouble(), 0.7)
+    }
+
+    @Test fun batterySaver_fiveSecondsBetweenFixes_stillLearnsForward() {
+        val est = MotionEstimator()
+        val r = drive(est, 600, { mounted }, fixEvery = 5)
+        assertTrue(est.isCalibrated)
+        val late = r.summaries.drop(60).filter { it.first != null }
+        assertTrue("${late.size} of ${r.summaries.size - 60}", late.size >= 50)
+        val errors = late.map { abs(it.first!!.meanLon - it.second) }.sorted()
+        assertTrue("median error ${errors[errors.size / 2]}", errors[errors.size / 2] < 0.25)
+        assertTrue("braking is seen between the fixes", late.minOf { it.first!!.minLon } < -2.5f)
+    }
+
+    @Test fun plainAccelerometer_measuresTheCar_andNoticesAMovedPhone() {
+        val est = MotionEstimator()
+        val other = rotation(Math.toRadians(-20.0), Math.toRadians(40.0), Math.toRadians(150.0))
+        val r = drive(est, 400, { sec -> if (sec < 200) mounted else other }, plain = GravityFilter(), withGyro = false)
+        for (part in listOf(60 until 200, 300 until 400)) {
+            val seen = r.summaries.subList(part.first, part.last + 1).filter { it.first != null }
+            assertTrue("$part: ${seen.size}", seen.size > part.count() / 2)
+            val errors = seen.map { abs(it.first!!.meanLon - it.second) }.sorted()
+            assertTrue("$part: median error ${errors[errors.size / 2]}", errors[errors.size / 2] < 0.6)
+        }
+        assertTrue(r.summaries.subList(200, 203).all { it.first == null })
     }
 
     @Test fun screenOn_inAMount_stillMeasures() {
